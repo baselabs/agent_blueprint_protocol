@@ -14,7 +14,7 @@ Every successful verification is non-authorizing: it reports protocol facts and 
 - **Deployment Manifest** binds a Blueprint release to environment-specific descriptors and bounds.
 - **Federation TaskEnvelope** records a task's identity, state, and terminal commitments for carriage in Agent2Agent (A2A) task metadata and Model Context Protocol (MCP) `_meta`.
 
-This is the complete example from [`priv/examples/echo-blueprint.json`](https://github.com/baselabs/agent_blueprint_protocol/blob/v1.5.1-rc.1/priv/examples/echo-blueprint.json), formatted for reading:
+This is the complete example from [`priv/examples/echo-blueprint.json`](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.5.1-rc.1/priv/examples/echo-blueprint.json), formatted for reading:
 
 ```json
 {

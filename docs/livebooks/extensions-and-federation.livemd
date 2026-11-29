@@ -2,7 +2,7 @@
 livebook:{"persist_outputs":true}
 -->
 
-[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/v1.5.1-rc.1/docs/livebooks/extensions-and-federation.livemd)
+[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.5.1-rc.1/docs/livebooks/extensions-and-federation.livemd)
 
 # Extensions and federation
 

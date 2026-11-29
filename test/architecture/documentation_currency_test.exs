@@ -9,7 +9,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
 
   @readme_path "README.md"
   @security_path "SECURITY.md"
-  @last_bare_release %Version{major: 1, minor: 5, patch: 1, pre: ["rc", 1]}
+  @last_bare_release %Version{major: 1, minor: 5, patch: 0}
 
   test "contributor release instructions describe dispatch, refusal, and maintainer-created tags" do
     for path <- ["AGENTS.md", "CONTRIBUTING.md"] do
@@ -388,7 +388,8 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
 
     refute current_release_ref?("README.md", "0123abc", "2.0.0", "version")
     last_bare = Version.to_string(@last_bare_release)
-    next_release = Version.to_string(%{@last_bare_release | pre: ["rc", 2]})
+    next = %{@last_bare_release | patch: @last_bare_release.patch + 1, pre: ["rc", 1]}
+    next_release = Version.to_string(next)
     assert current_release_ref?("README.md", "v" <> last_bare, last_bare, "version")
     refute current_release_ref?("README.md", "v" <> next_release, next_release, "version")
     refute current_release_ref?("README.md", "v2.0.0", "2.0.0", "version")

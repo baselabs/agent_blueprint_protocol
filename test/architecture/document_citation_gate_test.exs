@@ -125,7 +125,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
   end
 
   test "versioned repository links pin the release and resolve locally" do
-    expected_ref = "v" <> Mix.Project.config()[:version]
+    expected_ref = Mix.Project.config()[:docs][:source_ref]
 
     documents =
       Enum.map(versioned_documents(), &{&1, link_targets(File.read!(&1))}) ++

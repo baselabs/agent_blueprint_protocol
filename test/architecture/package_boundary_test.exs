@@ -264,6 +264,34 @@ defmodule AgentBlueprintProtocol.Architecture.PackageBoundaryTest do
     on_exit(fn -> File.rm_rf!(@build_dir) end)
     {unpack_dir, shipped} = build_and_list_archive()
 
+    # Infra's release tagger reads the release package from this declaration;
+    # it must name exactly the archive this build produces.
+    metadata_path = Path.join(unpack_dir, "hex_metadata.config")
+    {:ok, metadata} = :file.consult(String.to_charlist(metadata_path))
+    config = Mix.Project.config()
+
+    requirements =
+      metadata
+      |> Map.new()
+      |> Map.fetch!("requirements")
+      |> Map.new(fn requirement ->
+        requirement = Map.new(requirement)
+        {requirement["name"], Map.take(requirement, ~w(app optional requirement repository))}
+      end)
+
+    declared = ".github/hex-packages.json" |> File.read!() |> :json.decode()
+
+    expected = %{
+      to_string(config[:package][:name] || config[:app]) => %{
+        "directory" => ".",
+        "app" => to_string(config[:app]),
+        "files" => List.delete(shipped, "hex_metadata.config"),
+        "requirements" => requirements
+      }
+    }
+
+    assert declared == expected
+
     {corpus_files, code_files} =
       shipped |> Enum.split_with(&String.starts_with?(&1, "priv/conformance/"))
 

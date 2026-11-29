@@ -196,5 +196,5 @@ The published version tag must identify that manifest commit.
 ## Next steps
 
 - [Read the conformance guide](conformance.md)
-- [Inspect the release metadata](https://github.com/baselabs/agent_blueprint_protocol/blob/v1.5.1-rc.1/priv/release-metadata.json)
+- [Inspect the release metadata](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.5.1-rc.1/priv/release-metadata.json)
 - [Read the stability policy](stability.md)

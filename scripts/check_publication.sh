@@ -10,7 +10,8 @@ fi
 
 HEX_PACKAGE=agent_blueprint_protocol
 NPM_PACKAGE=@agent-blueprint-protocol/verifier
-NPM_TAG_STEM=$(printf '%s' "${NPM_PACKAGE#@}" | LC_ALL=C tr -c 'a-z0-9_' '_')
+NPM_TAG_STEM=${NPM_PACKAGE#@}
+NPM_TAG_STEM=${NPM_TAG_STEM//[!abcdefghijklmnopqrstuvwxyz0123456789_]/_}
 REMOTE_TAG=$(git ls-remote --tags origin \
   "refs/tags/baselabs_${HEX_PACKAGE}-v${VERSION}" \
   "refs/tags/baselabs_${NPM_TAG_STEM}-v${VERSION}" \

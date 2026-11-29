@@ -1269,8 +1269,8 @@ second-language verifier.
   raise. Multi-failure reasons follow a fixed canonical keyword order
   (mirrored for the TS verifier).
 
-[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.1-rc.1...HEAD
-[1.5.1-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0...v1.5.1-rc.1
+[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.5.1-rc.1...HEAD
+[1.5.1-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0...baselabs_agent_blueprint_protocol-v1.5.1-rc.1
 [1.5.0]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0-rc.1...v1.5.0
 [1.5.0-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.1.2...v1.5.0-rc.1
 [1.1.2]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.1.2-rc.3...v1.1.2

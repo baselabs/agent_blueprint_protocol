@@ -3,7 +3,7 @@
 A typed, non-authorizing verifier library and conformance CLI. Node 24 or
 newer; zero runtime dependencies. For Elixir, see
 [agent_blueprint_protocol](https://hex.pm/packages/agent_blueprint_protocol).
-The specification is [published with the project](https://github.com/baselabs/agent_blueprint_protocol/blob/v1.5.1-rc.1/spec/protocol.md).
+The specification is [published with the project](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.5.1-rc.1/spec/protocol.md).
 
 ```sh
 npm install @agent-blueprint-protocol/verifier@1.5.1-rc.1
@@ -39,7 +39,7 @@ const result = decodeBlueprint(readFileSync(new URL("./dist/examples/echo-bluepr
 console.log(result.ok ? "valid" : result.error.code); // valid
 ```
 
-Decoding checks canonical bytes, structure, portability, and digest. The example is unsigned; it establishes no cryptographic signature. For a source-checkout alternative, use the `v1.5.1-rc.1` tag and its `priv/examples/` files.
+Decoding checks canonical bytes, structure, portability, and digest. The example is unsigned; it establishes no cryptographic signature. For a source-checkout alternative, use the `baselabs_agent_blueprint_protocol-v1.5.1-rc.1` tag and its `priv/examples/` files.
 
 The [complete TypeScript guide and package-root reference](https://hexdocs.pm/agent_blueprint_protocol/1.5.1-rc.1/typescript.html#package-root-reference) covers every root export, options, success and denial results, runnable pair reconciliation, signature checks, JSON evidence readers, and corpus workflows. It gives filenames and type-check/run commands for each TypeScript example.
 

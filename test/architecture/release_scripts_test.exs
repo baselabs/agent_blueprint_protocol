@@ -764,7 +764,10 @@ defmodule AgentBlueprintProtocol.Architecture.ReleaseScriptsTest do
     AgentBlueprintProtocol.Scratch.with_dir("promotion-tags", fn dir ->
       script = Path.expand("scripts/check_release_promotion.mjs")
       package = Path.join(dir, "package.json")
-      promotion = fn args -> System.cmd("node", [script | args], cd: dir, stderr_to_stdout: true) end
+      promotion = fn args ->
+        System.cmd("node", [script | args], cd: dir, stderr_to_stdout: true)
+      end
+
       AgentBlueprintProtocol.Scratch.init_git!(dir)
 
       write_package = fn version ->
