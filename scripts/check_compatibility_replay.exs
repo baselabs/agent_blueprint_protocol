@@ -257,7 +257,10 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
   end
 
   defp version_tuple(tag) do
-    tag |> String.replace_prefix(@hex_tag_prefix, "") |> String.trim_leading("v") |> Version.parse!()
+    tag
+    |> String.replace_prefix(@hex_tag_prefix, "")
+    |> String.trim_leading("v")
+    |> Version.parse!()
   end
 
   # ---- census replay --------------------------------------------------------------
@@ -643,7 +646,9 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
     node = AgentBlueprintProtocol.GateNode.find_node!()
 
     legacy =
-      Enum.filter(tags, fn {tag, _} -> match?(%Version{major: 0, minor: 8}, version_tuple(tag)) end)
+      Enum.filter(tags, fn {tag, _} ->
+        match?(%Version{major: 0, minor: 8}, version_tuple(tag))
+      end)
 
     if legacy == [], do: raise("installed compatibility replay: no 0.8.x release tags found")
 
