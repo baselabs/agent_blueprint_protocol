@@ -236,7 +236,7 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
     end
   end
 
-  test "project dependency fetches are locked and qualification includes both audits" do
+  test "project dependency fetches are locked and qualification includes every audit" do
     for name <- ["ci", "publish"] do
       source = workflow(name)
       assert source =~ "mix deps.get --check-locked"
@@ -246,7 +246,14 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
     quality = Mix.Project.config()[:aliases][:quality]
     assert "hex.audit" in quality
     assert "deps.audit" in quality
-    assert Map.new(jobs(workflow("ci")))["quality"] =~ "run: mix quality"
+    ci_quality = Map.new(jobs(workflow("ci")))["quality"]
+    assert ci_quality =~ "run: mix quality"
+
+    # The one npm lock is audited at high severity right after its locked install.
+    assert ci_quality =~
+             "npm ci --ignore-scripts --no-audit --no-fund\n          npm audit --audit-level=high\n"
+
+    assert length(Regex.scan(~r/\bnpm audit\b/, workflow("ci"))) == 1
   end
 
   test "the quality test run fails on any warning in test code" do
