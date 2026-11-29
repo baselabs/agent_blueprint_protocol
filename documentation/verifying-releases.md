@@ -70,13 +70,19 @@ A mismatch in the installed package version or either corpus identity exits `1`.
 
 GitHub reports a SHA-256 digest for each release asset. This public-API recipe queries the expected digest, downloads the matching archive, compares the bytes, and saves the verified file. It requires no GitHub CLI session and refuses to overwrite an existing file:
 
+Set `VERSION` to the package version and `RELEASE_TAG` to the exact Hex tag
+shown on its GitHub release. New Hex releases use
+`baselabs_agent_blueprint_protocol-v<version>`. Historical releases may use
+`v<version>`. Use those same values throughout these GitHub verification steps.
+
 ```sh
-VERSION=1.5.1-rc.1
+: "${VERSION:?Set VERSION to the package version}"
+: "${RELEASE_TAG:?Set RELEASE_TAG to the Hex release tag}"
 node --input-type=module -e '
   import { createHash } from "node:crypto";
   import { writeFileSync } from "node:fs";
-  const version = process.argv[1];
-  const response = await fetch(`https://api.github.com/repos/baselabs/agent_blueprint_protocol/releases/tags/v${version}`);
+  const [version, tag] = process.argv.slice(1);
+  const response = await fetch(`https://api.github.com/repos/baselabs/agent_blueprint_protocol/releases/tags/${encodeURIComponent(tag)}`);
   if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
   const release = await response.json();
   const filename = `verifier-${version}.tar.gz`;
@@ -89,7 +95,7 @@ node --input-type=module -e '
   if (actual !== asset.digest) throw new Error("Release asset digest mismatch");
   writeFileSync(filename, bytes, {flag: "wx"});
   console.log(actual);
-' "$VERSION"
+' "$VERSION" "$RELEASE_TAG"
 ```
 
 The command prints the matching digest and exits `0`; a missing asset, failed download, or mismatch exits nonzero. The archive contains `release-metadata.json` and `conformance/index.json` for the same corpus comparison. Run these recipes in a fresh working directory; keep verified archives deliberately or remove the downloaded archives and extracted example directories when finished.
@@ -101,12 +107,11 @@ checksums for the Hex and npm packages. It is covered by `SHA256SUMS`.
 After authenticating that asset, keep it with your build inputs to check
 an installed package without the archives. [Elixir example](verifying-in-ci.md#check-an-installed-package) · [TypeScript example](typescript.md#check-an-installed-package)
 
-For releases carrying SHA256SUMS, download all assets from the GitHub release
-`v<version>` into a fresh directory, using GitHub CLI or the release page:
+For releases carrying SHA256SUMS, download all assets from the Hex package's
+GitHub release into a fresh directory, using GitHub CLI or the release page:
 
 ```sh
-VERSION=1.5.1-rc.1
-gh release download "v$VERSION" --repo baselabs/agent_blueprint_protocol
+gh release download "$RELEASE_TAG" --repo baselabs/agent_blueprint_protocol
 sha256sum --check SHA256SUMS
 ```
 
@@ -160,9 +165,8 @@ using the recipe above before inspecting `release.json`. In a source checkout,
 fetch the release tag and compare its commit with the manifest:
 
 ```sh
-VERSION=1.5.1-rc.1
-git fetch origin tag "v$VERSION"
-COMMIT=$(git rev-parse "v$VERSION^{commit}")
+git fetch origin tag "$RELEASE_TAG"
+COMMIT=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
 mkdir hex-docs
 tar -xzf "hex-docs-$VERSION.tar.gz" -C hex-docs
 node --input-type=module -e '

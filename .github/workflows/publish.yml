@@ -174,13 +174,7 @@ jobs:
           if [[ "$VERSION" == *-* ]]; then
             echo "Candidate publication: final promotion does not apply"
           else
-            mapfile -t CANDIDATES < <(git tag --list "v${VERSION}-rc.*" --sort=-version:refname)
-            CANDIDATE="${CANDIDATES[0]:-}"
-            if [ -z "$CANDIDATE" ]; then
-              echo "::error::A final release requires a candidate tag"
-              exit 1
-            fi
-            mix release.promote --check "$CANDIDATE"
+            mix release.promote --check-final "$VERSION"
           fi
 
       - name: Run the complete quality battery on the release commit

@@ -98,14 +98,14 @@ defmodule AgentBlueprintProtocol.ArchitectureScan do
   @non_version_hump_stems ["Base", "Ed", "IPV", "IPv", "Ipv"]
 
   @contract_identities MapSet.new([
-                         {"mix.exs", :package_source_ref, ~S(source_ref: "v#{@version}")}
+                         {"mix.exs", :package_source_ref, "source_ref: @release_tag"}
                        ])
 
   @doc false
   def package_source_ref_observations do
     "mix.exs"
     |> File.read!()
-    |> then(&Regex.scan(~r/source_ref:\s*"v(?:#\{@version\}|\d+)"/, &1))
+    |> then(&Regex.scan(~r/source_ref:\s*(?:@\w+|"[^"\n]*")/, &1))
     |> Enum.map(fn [name] -> %{path: "mix.exs", kind: :package_source_ref, name: name} end)
   end
 
@@ -130,16 +130,13 @@ defmodule AgentBlueprintProtocol.ArchitectureScan do
       MapSet.member?(@contract_identities, identity) ->
         :ok
 
-      version_token?(name) or package_source_ref?(name) ->
+      kind == :package_source_ref or version_token?(name) ->
         {:error, :implementation_version_identifier}
 
       true ->
         :ok
     end
   end
-
-  defp package_source_ref?(name),
-    do: Regex.match?(~r/\bsource_ref\b.*\bv(?:#\{@version\}|\d)/i, name)
 
   defp version_hump_digit?(string) do
     ~r/[A-Z]+[a-z]*\d+/

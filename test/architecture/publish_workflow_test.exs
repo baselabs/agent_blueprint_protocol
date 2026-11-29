@@ -325,7 +325,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert verify =~ "hex_checksum: ${{ steps.hex.outputs.checksum }}"
     assert verify =~ "mix deps.get --check-locked"
     assert verify =~ "npm ci --ignore-scripts --no-audit --no-fund"
-    assert verify =~ "mix release.promote --check"
+    assert verify =~ ~s|mix release.promote --check-final "$VERSION"|
     assert verify =~ "fetch-depth: 0"
     assert verify =~ "MIX_ENV=test mix release.asset --write"
     assert verify =~ "Check public privacy over full history"
@@ -350,10 +350,45 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert check =~ "NPM_PACKAGE_STATUS="
     assert check =~ "HEX_PACKAGE_STATUS="
     assert check =~ "this workflow never creates a package"
-    assert check =~ ~s|git ls-remote --tags origin "refs/tags/v${VERSION}"|
+    assert check =~ ~s|"refs/tags/v${VERSION}"|
     refute check =~ "--after-npm"
     refute check =~ "NPM_STATUS="
     refute check =~ "/releases/${VERSION}"
+  end
+
+  @tag skip: match?({:win32, _}, :os.type())
+  test "publication refuses either package tag and any existing historical bare tag" do
+    AgentBlueprintProtocol.Scratch.with_dir("publication-tags", fn dir ->
+      script = Path.expand("scripts/check_publication.sh")
+      remote = AgentBlueprintProtocol.Scratch.dir!(dir, "origin")
+      checkout = AgentBlueprintProtocol.Scratch.dir!(dir, "checkout")
+      AgentBlueprintProtocol.Scratch.init_git!(remote)
+      AgentBlueprintProtocol.Scratch.init_git!(checkout)
+
+      assert {_, 0} =
+               System.cmd("git", ["commit", "--allow-empty", "--no-gpg-sign", "-m", "release"],
+                 cd: remote
+               )
+
+      assert {_, 0} = System.cmd("git", ["remote", "add", "origin", remote], cd: checkout)
+
+      for {version, tag} <- [
+            {"9.8.7", "baselabs_agent_blueprint_protocol-v9.8.7"},
+            {"9.8.6", "baselabs_agent_blueprint_protocol_verifier-v9.8.6"},
+            {"9.8.5", "v9.8.5"}
+          ] do
+        assert {_, 0} = System.cmd("git", ["tag", tag], cd: remote)
+
+        assert {output, 1} =
+                 System.cmd("bash", [script],
+                   cd: checkout,
+                   env: [{"VERSION", version}],
+                   stderr_to_stdout: true
+                 )
+
+        assert output =~ "Refusing an existing release tag"
+      end
+    end)
   end
 
   test "docs provenance and release assets include every consumer file and checksum" do

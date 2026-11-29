@@ -41,7 +41,7 @@ defmodule AgentBlueprintProtocol.Architecture.IdentifierNamingTest do
              %{
                path: "mix.exs",
                kind: :package_source_ref,
-               name: ~S(source_ref: "v#{@version}")
+               name: "source_ref: @release_tag"
              }
            ]
 
@@ -49,5 +49,12 @@ defmodule AgentBlueprintProtocol.Architecture.IdentifierNamingTest do
              ArchitectureScan.package_source_ref_observations(),
              &(ArchitectureScan.check_durable_identifier(&1) == :ok)
            )
+
+    config = Mix.Project.config()
+    tag = "baselabs_#{config[:app]}-v#{config[:version]}"
+    assert config[:docs][:source_ref] == tag
+
+    assert config[:package][:links]["Specification"] ==
+             "#{config[:source_url]}/blob/#{tag}/spec/protocol.md"
   end
 end

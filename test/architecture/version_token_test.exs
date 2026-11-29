@@ -38,15 +38,16 @@ defmodule AgentBlueprintProtocol.Architecture.VersionTokenTest do
              ArchitectureScan.check_durable_identifier(%{
                path: "mix.exs",
                kind: :package_source_ref,
-               name: ~s(source_ref: "v\#{@version}")
+               name: "source_ref: @release_tag"
              })
 
     for fixture <- [
           %{
             path: "docs/package.exs",
             kind: :package_source_ref,
-            name: ~s(source_ref: "v\#{@version}")
+            name: "source_ref: @release_tag"
           },
+          %{path: "mix.exs", kind: :package_source_ref, name: ~S(source_ref: "v#{@version}")},
           %{path: "mix.exs", kind: :package_source_ref, name: ~s(source_ref: "v2")},
           %{path: "lib/agent_blueprint_protocol/v2.ex", kind: :path, name: "v2"},
           %{path: "lib/agent_blueprint_protocol/release_v2.ex", kind: :path, name: "release_v2"},

@@ -155,7 +155,7 @@ defmodule AgentBlueprintProtocol.Architecture.ScriptInvocationTest do
     assert publish =~ "ABP_VERSION: ${{ needs.verify.outputs.version }}"
 
     replay = File.read!("scripts/check_compatibility_replay.exs")
-    assert replay =~ ~s|["tag", "-l", "v*"]|
+    assert replay =~ ~s|["tag", "-l", "v*", @hex_tag_prefix <> "*"]|
 
     assert replay =~
              ~s|Version.compare(released["package_version"], manifest["package_version"]) != :gt|

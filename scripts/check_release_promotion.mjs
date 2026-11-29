@@ -7,17 +7,48 @@ import assert from 'node:assert/strict';
 const git=args=>{const r=capture('git',args,{maxBuffer:20_000_000});if(r.status!==0)throw Error('release promotion: git reference unavailable');return r.stdout;};
 const hash=bytes=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 const paths=()=>git(['ls-files','--cached','--others','--exclude-standard','-z']).toString().split('\0').filter(Boolean);
+const hexTagPrefix='baselabs_agent_blueprint_protocol-v';
+const candidateTagPattern=new RegExp(`^(?:${hexTagPrefix}|v)((\\d+\\.\\d+\\.\\d+)-rc\\.(\\d+))$`);
+
+function latestCandidate(final){
+  if(!/^\d+\.\d+\.\d+$/.test(final))throw Error('release promotion: expected a final version');
+  const tags=git(['tag','--list',hexTagPrefix+final+'-rc.*','v'+final+'-rc.*'])
+    .toString().split('\n');
+  let latest;
+  let latestNumber=-1n;
+  for(const tag of tags){
+    const candidate=tag.match(candidateTagPattern);
+    if(!candidate)continue;
+    const number=BigInt(candidate[3]);
+    if(number>latestNumber||(number===latestNumber&&tag.startsWith(hexTagPrefix))){
+      latest=tag;
+      latestNumber=number;
+    }
+  }
+  if(!latest)throw Error('A final release requires a candidate tag');
+  return latest;
+}
+
+function promoteVersionPins(source,rc,final){
+  const legacyLinks=/(https:\/\/github\.com\/baselabs\/agent_blueprint_protocol\/(?:blob|tree|releases\/(?:download|tag))\/|https:\/\/raw\.githubusercontent\.com\/baselabs\/agent_blueprint_protocol\/)v([^/\s)"'#?]+)/g;
+  return source.replace(legacyLinks,(link,base,version)=>
+    version===rc ? base+hexTagPrefix+rc : link
+  ).replaceAll(rc,final);
+}
+
 // The final release adds its own dated entry directly above the candidate's
 // entry; every earlier entry, the candidate's included, stays byte-identical.
-function changelogPromotes(a,b,rc,final){
+function changelogPromotes(a,b,rc,final,candidateTag){
   // Promotion also advances Unreleased and adds exactly the final comparison.
   // Every candidate and earlier reference stays byte-identical.
-  const unreleased=a.match(/^\[Unreleased\]: (https:\/\/github\.com\/[^/\s]+\/[^/\s]+)\/compare\/v([^\s]+)\.\.\.HEAD$/m);
+  const unreleased=a.match(/^\[Unreleased\]: (https:\/\/github\.com\/[^/\s]+\/[^/\s]+)\/compare\/([^\s]+)\.\.\.HEAD$/m);
+  if(!unreleased&&/^\[Unreleased\]:/m.test(a))return false;
   if(unreleased){
-    if(unreleased[2]!==rc)return false;
+    if(unreleased[2]!==candidateTag)return false;
     const base=unreleased[1];
-    const finalLink='['+final+']: '+base+'/compare/v'+rc+'...v'+final+'\n';
-    const finalUnreleased='[Unreleased]: '+base+'/compare/v'+final+'...HEAD';
+    const finalTag=hexTagPrefix+final;
+    const finalLink='['+final+']: '+base+'/compare/'+candidateTag+'...'+finalTag+'\n';
+    const finalUnreleased='[Unreleased]: '+base+'/compare/'+finalTag+'...HEAD';
     if(!b.includes('\n'+finalLink)||!b.includes('\n'+finalUnreleased+'\n'))return false;
     b=b.replace('\n'+finalLink,'\n').replace(finalUnreleased,unreleased[0]);
   }
@@ -45,14 +76,14 @@ function promotionRule(path){
   if(path==='SECURITY.md')return 'security';
   return 'frozen';
 }
-function check(changes,rc,final){
+function check(changes,rc,final,candidateTag=hexTagPrefix+rc){
   const denied=[];
   for(const [path,before,after] of changes){
     if(before===null||after===null){denied.push(path);continue;}
     const a=before.toString(),b=after.toString();
     switch(promotionRule(path)){
       case 'version':
-        if(a.replaceAll(rc,final)!==b)denied.push(path);break;
+        if(promoteVersionPins(a,rc,final)!==b)denied.push(path);break;
       case 'metadata':{
         // The published manifest derives package checksums from the promoted
         // archives. The source metadata allows only the version fields to move.
@@ -65,7 +96,7 @@ function check(changes,rc,final){
         if(!row||JSON.stringify(old)!==JSON.stringify(next))denied.push(path);break;
       }
       case 'changelog':
-        if(!changelogPromotes(a,b,rc,final))denied.push(path);break;
+        if(!changelogPromotes(a,b,rc,final,candidateTag))denied.push(path);break;
       case 'security':{
         const line=final.split('.').slice(0,2).join('.')+'.x';
         const rcRow='| '+rc+' | yes |\n';
@@ -116,10 +147,28 @@ function selfTest(){
   const finalChangelog=changelog.replace(rcHeading,'## ['+final+'] - 2026-12-01\n\nPromotes '+rc+' unchanged.\n\n'+rcHeading);
   check([['CHANGELOG.md',Buffer.from(changelog),Buffer.from(finalChangelog)]],rc,final);
   const base='https://github.com/example/project';
-  const linked=changelog+'\n[Unreleased]: '+base+'/compare/v'+rc+'...HEAD\n['+rc+']: '+base+'/compare/v0.8.4...v'+rc+'\n';
-  const finalLinked=linked.replace(rcHeading,'## ['+final+'] - 2026-12-01\n\nPromotes '+rc+' unchanged.\n\n'+rcHeading).replace('[Unreleased]: '+base+'/compare/v'+rc+'...HEAD','[Unreleased]: '+base+'/compare/v'+final+'...HEAD\n['+final+']: '+base+'/compare/v'+rc+'...v'+final);
-  check([['CHANGELOG.md',Buffer.from(linked),Buffer.from(finalLinked)]],rc,final);
-  for(const altered of [finalLinked.replace('/compare/v'+rc+'...v'+final,'/compare/v0.8.4...v'+final),finalLinked.replace('/compare/v0.8.4...v'+rc,'/compare/v0.8.3...v'+rc),finalLinked.replace('/compare/v'+final+'...HEAD','/compare/v'+rc+'...HEAD'),finalLinked.replace('Earlier package.','Edited earlier package.')])assert.throws(()=>check([['CHANGELOG.md',Buffer.from(linked),Buffer.from(altered)]],rc,final),/forbidden differences/);
+  const finalTag='baselabs_agent_blueprint_protocol-v'+final;
+  for(const candidateTag of ['v'+rc,'baselabs_agent_blueprint_protocol-v'+rc]){
+    const candidateLink='['+rc+']: '+base+'/compare/v0.8.4...'+candidateTag;
+    const linked=changelog+'\n[Unreleased]: '+base+'/compare/'+candidateTag+'...HEAD\n'+candidateLink+'\n';
+    const finalLink='['+final+']: '+base+'/compare/'+candidateTag+'...'+finalTag;
+    const finalLinked=finalChangelog+'\n[Unreleased]: '+base+'/compare/'+finalTag+'...HEAD\n'+finalLink+'\n'+candidateLink+'\n';
+    const checkLinks=after=>check([['CHANGELOG.md',Buffer.from(linked),Buffer.from(after)]],rc,final,candidateTag);
+    checkLinks(finalLinked);
+    for(const altered of [
+      finalLinked.replace(finalLink,finalLink.replace(candidateTag,'v0.8.4')),
+      finalLinked.replace(candidateLink,candidateLink.replace('v0.8.4','v0.8.3')),
+      finalLinked.replace(finalTag+'...HEAD',candidateTag+'...HEAD'),
+      finalLinked.replaceAll(finalTag,'v'+final),
+      finalLinked.replace('Earlier package.','Edited earlier package.')
+    ])assert.throws(()=>checkLinks(altered),/forbidden differences/);
+  }
+  const sourceLink='https://github.com/baselabs/agent_blueprint_protocol/blob/';
+  const historicalLink=sourceLink+'v0.8.4/spec/protocol.md';
+  const legacyPins=Buffer.from(sourceLink+'v'+rc+'/spec/protocol.md\n'+historicalLink);
+  const nextPins=Buffer.from(sourceLink+finalTag+'/spec/protocol.md\n'+historicalLink);
+  check([['README.md',legacyPins,nextPins]],rc,final,'v'+rc);
+  assert.throws(()=>check([['README.md',legacyPins,Buffer.from(nextPins.toString().replace(finalTag,'v'+final))]],rc,final,'v'+rc),/forbidden differences/);
   for(const separator of [' \u2014 ',' \u2013 ',' '])assert.throws(()=>check([['CHANGELOG.md',Buffer.from(changelog.replaceAll(' - ',separator)),Buffer.from(finalChangelog.replaceAll(' - ',separator))]],rc,final),/forbidden differences/);
   assert.throws(()=>check([['CHANGELOG.md',Buffer.from(changelog),Buffer.from(changelog.replace(rcHeading,'## ['+final+']'))]],rc,final),/forbidden differences/);
   assert.throws(()=>check([['CHANGELOG.md',Buffer.from(changelog),Buffer.from(finalChangelog+'edited released text\n')]],rc,final),/forbidden differences/);
@@ -150,17 +199,21 @@ try {
   }
   else if(args.length===0){selfTest();checkCurrentTree();}
   else {
-    if(args.length!==2||args[0]!=='--check'||!/^v\d+\.\d+\.\d+-rc\.\d+$/.test(args[1]))throw Error('release promotion: usage --rules or --check <rc-tag>');
-    const tag=args[1],rc=tag.slice(1),final=rc.split('-')[0];
-    const tree=git(['ls-tree','-rz',tag]).toString().split('\0').filter(Boolean).map(x=>{const [entry,path]=x.split('\t');return [path,entry.split(' ')[2]];});
+    if(args.length!==2||!['--check','--check-final'].includes(args[0]))throw Error('release promotion: usage --rules, --check <rc-tag>, or --check-final <version>');
+    const tag=args[0]==='--check-final'?latestCandidate(args[1]):args[1];
+    const candidate=tag.match(candidateTagPattern);
+    if(!candidate)throw Error('release promotion: expected a Hex candidate tag');
+    const [,rc,final]=candidate;
+    const ref='refs/tags/'+tag;
+    const tree=git(['ls-tree','-rz',ref]).toString().split('\0').filter(Boolean).map(x=>{const [entry,path]=x.split('\t');return [path,entry.split(' ')[2]];});
     const baseline=new Map(tree),current=new Set(paths()),changes=[];
     for(const path of new Set([...baseline.keys(),...current])){
       if(promotionRule(path)==='repository')continue;
       const after=current.has(path)&&existsSync(path)?readFileSync(path):null;
       if(after&&hash(after)===baseline.get(path))continue;
-      const before=baseline.has(path)?git(['show',tag+':'+path]):null;changes.push([path,before,after]);
+      const before=baseline.has(path)?git(['show',ref+':'+path]):null;changes.push([path,before,after]);
     }
     if(JSON.parse(readFileSync('package.json')).version!==final)throw Error('release promotion: candidate tree does not name the final version');
-    check(changes,rc,final);console.log('release promotion: candidate differs only in permitted release identity, install pins and repository metadata');
+    check(changes,rc,final,tag);console.log('release promotion: candidate differs only in permitted release identity, install pins and repository metadata');
   }
 }catch(error){console.error(error.message);process.exitCode=1;}

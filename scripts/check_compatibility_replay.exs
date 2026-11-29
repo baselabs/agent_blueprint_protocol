@@ -73,6 +73,7 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
 
   @history_path "priv/release-history.json"
   @history_format "agent-blueprint-protocol-release-history"
+  @hex_tag_prefix "baselabs_agent_blueprint_protocol-v"
   @verdicts ~w(equivalent diverged_by_registry_census not_equivalent)
   @registry_surfaces ~w(extension.resolve negotiation.negotiate reconcile)
   @registry_path "spec/registry/registry.json"
@@ -183,9 +184,9 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
 
   # ---- tag census map -----------------------------------------------------------
 
-  # Every release tag that carries a manifest (the manifest era). Any git
-  # failure — or an empty result — refuses loudly: a tag-less checkout
-  # cannot support this gate.
+  # Read the historical bare tags and the Hex tags. The npm tag points at
+  # the same manifest, so the Hex tag represents the version in replay.
+  # A failed listing or an empty manifest-era tag set refuses replay.
   def manifest_tags!(cwd) do
     cd = if(cwd, do: [cd: cwd], else: [])
 
@@ -195,7 +196,7 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
     tags =
       case AgentBlueprintProtocol.GateCommand.capture(
              "git",
-             ["tag", "-l", "v*"],
+             ["tag", "-l", "v*", @hex_tag_prefix <> "*"],
              [stderr_to_stdout: true] ++ cd
            ) do
         {listing, 0} ->
@@ -255,7 +256,9 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
     |> Enum.sort_by(&(&1.tags |> hd() |> version_tuple()), {:desc, Version})
   end
 
-  defp version_tuple(tag), do: tag |> String.trim_leading("v") |> Version.parse!()
+  defp version_tuple(tag) do
+    tag |> String.replace_prefix(@hex_tag_prefix, "") |> String.trim_leading("v") |> Version.parse!()
+  end
 
   # ---- census replay --------------------------------------------------------------
 
@@ -638,7 +641,10 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
 
   defp replay_signed_goldens!(tags, kit) do
     node = AgentBlueprintProtocol.GateNode.find_node!()
-    legacy = Enum.filter(tags, fn {tag, _} -> String.starts_with?(tag, "v0.8.") end)
+
+    legacy =
+      Enum.filter(tags, fn {tag, _} -> match?(%Version{major: 0, minor: 8}, version_tuple(tag)) end)
+
     if legacy == [], do: raise("installed compatibility replay: no 0.8.x release tags found")
 
     for {tag, _} <- legacy do
@@ -826,6 +832,30 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
 
       unless refused?.(bare),
         do: raise("tag-absent seed: the empty-tag-set refusal did not fire")
+
+      File.mkdir!(Path.join(bare, "priv"))
+
+      File.write!(
+        Path.join(bare, "priv/release-metadata.json"),
+        :json.encode(%{"corpus_digest" => "fixture"})
+      )
+
+      legacy = "v9.8.7-rc.9"
+      hex = "baselabs_agent_blueprint_protocol-v9.8.7-rc.10"
+      npm = "baselabs_agent_blueprint_protocol_verifier-v9.8.7-rc.10"
+
+      for args <- [
+            ["add", "priv/release-metadata.json"],
+            ["commit", "--no-gpg-sign", "-m", "Release tag fixture"],
+            ["tag", legacy],
+            ["tag", "-a", hex, "-m", "Hex release fixture"],
+            ["tag", "-a", npm, "-m", "npm release fixture"]
+          ] do
+        {_, 0} = AgentBlueprintProtocol.GateCommand.capture("git", args, cd: bare)
+      end
+
+      unless match?([%{tags: [^hex, ^legacy]}], census_groups(manifest_tags!(bare))),
+        do: raise("compatibility replay: expected one census with ordered Hex release tags")
     end)
 
     IO.puts("seeded red fired: tag-absent refusal (git failure + empty tag set)")

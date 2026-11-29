@@ -93,8 +93,12 @@ Regenerate release metadata after specification, corpus, or registry changes wit
 ## Releases
 
 A release commit carries equal Hex and npm versions and current release metadata,
-install commands, documentation links, and notebook targets. Maintainers dispatch
-**Publish** from the default branch with exactly one required input,
+install commands, documentation links, and notebook targets. Use the scoped Hex
+tag for new source and shared release asset links. Base the changelog's new
+comparison on the previous release's actual tag, end it at the new Hex tag, and
+advance the Unreleased comparison to that tag. Keep earlier comparisons intact.
+
+Maintainers dispatch **Publish** from the default branch with exactly one required input,
 `release_commit`, a full 40-hex lowercase SHA. The first job validates it, proves ancestry
 from the default-branch head with full history, and requires a successful
 `qualified` check run on that exact SHA through the GitHub API. The source checkout,
@@ -183,9 +187,11 @@ certified results, CHANGELOG release notes, the inspected served
 `hex-docs-<version>.tar.gz`, and SHA256SUMS. Publish's separate
 published-package jobs run installed consumers on Linux, macOS, and Windows with
 historical tags, no key, and no environment. No workflow creates a release or tag.
-Maintainers verify the served packages and create the new tag at the published
-docs commit, compare the package archive with the registry, and create the GitHub
-release `v<version>` from those assets. Pages accepts only `workflow_dispatch`
+Maintainers compare each archive with its registry after publication. They create
+the new tags `baselabs_agent_blueprint_protocol-v<version>` for Hex and
+`baselabs_agent_blueprint_protocol_verifier-v<version>` for npm at the published
+docs commit and create each package's GitHub release from those assets.
+Existing bare tags remain valid. Pages accepts only `workflow_dispatch`
 from the default branch and uses its own `github-pages` environment.
 No tag push or workflow event starts Pages.
 

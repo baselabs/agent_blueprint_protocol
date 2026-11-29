@@ -760,6 +760,44 @@ defmodule AgentBlueprintProtocol.Architecture.ReleaseScriptsTest do
     String.trim(output)
   end
 
+  test "release promotion discovers both Hex tag forms and refuses a final without either" do
+    AgentBlueprintProtocol.Scratch.with_dir("promotion-tags", fn dir ->
+      script = Path.expand("scripts/check_release_promotion.mjs")
+      package = Path.join(dir, "package.json")
+      promotion = fn args -> System.cmd("node", [script | args], cd: dir, stderr_to_stdout: true) end
+      AgentBlueprintProtocol.Scratch.init_git!(dir)
+
+      write_package = fn version ->
+        File.write!(package, Jason.encode!(%{"version" => version}))
+      end
+
+      write_package.("9.8.7-rc.9")
+      git!(dir, ["add", "package.json"])
+      git!(dir, ["commit", "--no-gpg-sign", "-m", "Legacy candidate"])
+      git!(dir, ["tag", "baselabs_agent_blueprint_protocol_verifier-v9.8.7-rc.9"])
+      write_package.("9.8.7")
+
+      assert {output, 1} = promotion.(["--check-final", "9.8.7"])
+      assert output =~ "A final release requires a candidate tag"
+
+      git!(dir, ["tag", "v9.8.7-rc.9"])
+      assert {_, 0} = promotion.(["--check-final", "9.8.7"])
+      assert {_, 0} = promotion.(["--check", "v9.8.7-rc.9"])
+
+      write_package.("9.8.7-rc.10")
+      File.write!(Path.join(dir, "frozen.txt"), "New candidate content")
+      git!(dir, ["add", "package.json", "frozen.txt"])
+      git!(dir, ["commit", "--no-gpg-sign", "-m", "Scoped candidate"])
+      git!(dir, ["tag", "baselabs_agent_blueprint_protocol-v9.8.7-rc.10"])
+      write_package.("9.8.7")
+
+      assert {_, 0} = promotion.(["--check-final", "9.8.7"])
+      assert {_, 0} = promotion.(["--check", "baselabs_agent_blueprint_protocol-v9.8.7-rc.10"])
+      git!(dir, ["tag", "-d", "v9.8.7-rc.9"])
+      assert {_, 0} = promotion.(["--check-final", "9.8.7"])
+    end)
+  end
+
   test "release notes extract exactly one dated section and refuse missing versions" do
     AgentBlueprintProtocol.Scratch.with_dir("release-notes", fn dir ->
       script = Path.expand("scripts/release_notes.exs")

@@ -9,6 +9,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
 
   @readme_path "README.md"
   @security_path "SECURITY.md"
+  @last_bare_release %Version{major: 1, minor: 5, patch: 1, pre: ["rc", 1]}
 
   test "contributor release instructions describe dispatch, refusal, and maintainer-created tags" do
     for path <- ["AGENTS.md", "CONTRIBUTING.md"] do
@@ -28,6 +29,9 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
              "A second dispatch with the same `release_commit` finishes a held release"
 
     assert contributing =~ "new tag"
+    assert contributing =~ "baselabs_agent_blueprint_protocol-v<version>"
+    assert contributing =~ "baselabs_agent_blueprint_protocol_verifier-v<version>"
+    assert contributing =~ "Existing bare tags remain valid"
     assert contributing =~ "No workflow creates a release or tag"
     assert contributing =~ "`HEX_API_KEY` as an environment secret"
     assert contributing =~ "environment `publish`"
@@ -383,7 +387,40 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
            ) == ["0.9.9", "0123abc", "v0.9.9", "v0.9.9", "v0.9.9", "0.9.9", "0.9.9"]
 
     refute current_release_ref?("README.md", "0123abc", "2.0.0", "version")
-    assert current_release_ref?("README.md", "v2.0.0", "2.0.0", "version")
+    last_bare = Version.to_string(@last_bare_release)
+    next_release = Version.to_string(%{@last_bare_release | pre: ["rc", 2]})
+    assert current_release_ref?("README.md", "v" <> last_bare, last_bare, "version")
+    refute current_release_ref?("README.md", "v" <> next_release, next_release, "version")
+    refute current_release_ref?("README.md", "v2.0.0", "2.0.0", "version")
+
+    assert current_release_ref?(
+             "README.md",
+             "baselabs_agent_blueprint_protocol-v2.0.0",
+             "2.0.0",
+             "version"
+           )
+
+    assert current_release_ref?(
+             "documentation/conformance.md",
+             "baselabs_agent_blueprint_protocol_verifier-v2.0.0",
+             "2.0.0",
+             "version"
+           )
+
+    refute current_release_ref?(
+             "README.md",
+             "baselabs_other-v2.0.0",
+             "2.0.0",
+             "version"
+           )
+
+    refute current_release_ref?(
+             "README.md",
+             "baselabs_agent_blueprint_protocol-v1.9.9",
+             "2.0.0",
+             "version"
+           )
+
     refute current_release_ref?("README.md", "main", "2.0.0", "version")
     refute current_release_ref?("SUPPORT.md", "v2.0.0", "2.0.0", "frozen")
     refute current_release_ref?("SUPPORT.md", "0123abc", "2.0.0", "frozen")
@@ -496,10 +533,23 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   # Release documents name this version/tag or an existing allowed example.
   defp current_release_ref?(_file, ref, _version, "frozen"), do: ref == "main"
 
+  defp current_release_ref?(file, "v" <> bare_version, version, _rule) do
+    with {:ok, release} <- Version.parse(bare_version),
+         true <- Version.compare(release, @last_bare_release) != :gt do
+      allowed_document_version?(file, bare_version, version)
+    else
+      _ -> false
+    end
+  end
+
   defp current_release_ref?(file, ref, version, _rule) do
-    ref in [version, "v" <> version] or
-      (ref =~ ~r/^v?\d+\.\d+\.\d+/ and
-         allowed_document_version?(file, String.trim_leading(ref, "v"), version))
+    scoped_tags = [
+      "baselabs_agent_blueprint_protocol-v" <> version,
+      "baselabs_agent_blueprint_protocol_verifier-v" <> version
+    ]
+
+    ref in scoped_tags or
+      (ref =~ ~r/^\d+\.\d+\.\d+/ and allowed_document_version?(file, ref, version))
   end
 
   # The migration guide must show the exact previous package pin it

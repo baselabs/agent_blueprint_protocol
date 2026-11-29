@@ -2,11 +2,13 @@ defmodule AgentBlueprintProtocol.MixProject do
   use Mix.Project
 
   @version "1.5.1-rc.1"
+  @package_name :agent_blueprint_protocol
+  @release_tag "baselabs_#{@package_name}-v#{@version}"
   @source_url "https://github.com/baselabs/agent_blueprint_protocol"
 
   def project do
     [
-      app: :agent_blueprint_protocol,
+      app: @package_name,
       version: @version,
       elixir: "~> 1.19",
       deps: deps(),
@@ -134,7 +136,7 @@ defmodule AgentBlueprintProtocol.MixProject do
         "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md",
         "Security policy" => "#{@source_url}/blob/main/SECURITY.md",
         "Documentation" => "https://hexdocs.pm/agent_blueprint_protocol",
-        "Specification" => "#{@source_url}/blob/v#{@version}/spec/protocol.md",
+        "Specification" => "#{@source_url}/blob/#{@release_tag}/spec/protocol.md",
         "npm" => "https://www.npmjs.com/package/@agent-blueprint-protocol/verifier"
       }
     ]
@@ -143,7 +145,7 @@ defmodule AgentBlueprintProtocol.MixProject do
   defp docs do
     [
       main: "readme",
-      source_ref: "v#{@version}",
+      source_ref: @release_tag,
       # Released changelog entries retain names that are now implementation details.
       skip_code_autolink_to: [
         "AgentBlueprintProtocol.Extension",
