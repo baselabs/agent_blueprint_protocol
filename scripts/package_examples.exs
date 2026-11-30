@@ -3,7 +3,7 @@ defmodule PackageExamples do
 
   # Package-independent consumer gate. Only the archive and document paths are inputs.
   def cells(source, file) do
-    ~r/^```elixir([^\r\n]*)\r?\n(.*?)^```[ \t]*$/ms
+    ~r/^```elixir(?=\s)([^\r\n]*)\r?\n(.*?)^```[ \t]*$/ms
     |> Regex.scan(source, return: :index)
     |> Enum.with_index(1)
     |> Enum.flat_map(fn {[{fence_at, _}, {info_at, info_size}, {offset, size}], index} ->

@@ -22,7 +22,7 @@ export function run(archive, files) {
     for(const file of files) {
       const source=readFileSync(file,'utf8');
       let index=0;
-      for(const match of source.matchAll(/^```(?:js|javascript|ts|typescript)([^\r\n]*)\r?\n([\s\S]*?)^```[ \t]*$/gm)) {
+      for(const match of source.matchAll(/^```(?:js|javascript|ts|typescript)(?=\s)([^\r\n]*)\r?\n([\s\S]*?)^```[ \t]*$/gm)) {
         index++;
         if(match[1].trim()!=='')throw new Error(`${file} block ${index}: unknown fence marking`);
         if(/(?:^|\n)<!-- fragment -->\r?\n$/.test(source.slice(0,match.index)))continue;
