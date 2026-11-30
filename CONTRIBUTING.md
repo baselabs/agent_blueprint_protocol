@@ -98,108 +98,56 @@ tag for new source and shared release asset links. Base the changelog's new
 comparison on the previous release's actual tag, end it at the new Hex tag, and
 advance the Unreleased comparison to that tag. Keep earlier comparisons intact.
 
-Maintainers dispatch **Publish** from the default branch with exactly one required input,
-`release_commit`, a full 40-hex lowercase SHA. The first job validates it, proves ancestry
-from the default-branch head with full history, and requires a successful
-`qualified` check run on that exact SHA through the GitHub API. The source checkout,
-build, release record, and read-back use that SHA. The Hex planner and uploader
-come from the revision that supplied the dispatched workflow. The version reader
-compares `mix.exs`, `priv/release-metadata.json` (`package_version`), and `package.json`
-at that commit before building. Both package names must already exist, and an
-existing remote tag refuses publication. Qualification on `kci/**`, with every
-job required by `qualified`, precedes acceptance on the default branch.
+Maintainers dispatch **Publish** from the default branch with one required input,
+`release_commit`, a full 40-hex lowercase SHA. Publish verifies ancestry,
+a successful `qualified` check on that SHA, matching source versions, and the
+absence of both package-scoped tags and the historical bare tag. Both package
+names must already exist. A final release must pass
+`mix release.promote --check-final` against its candidate.
 
-When resuming publication, use the same `qualified` release commit to build the
-same declared version and package bytes. The release commit is independent of
-the default branch's current head.
+On `kci/**`, the shared Hex action qualifies the package and ExDoc archives
+against `.github/hex-packages.json`. The docs archive contains a root
+`release.json` naming the package, version, and qualified commit. Publish
+selects the earliest successful qualification on that commit that still
+retains the archives. Its build job uses the `scripts/toolchain.sh` reader,
+builds and inspects the npm archive, and runs the consumer checks against that
+archive and the qualified Hex package.
 
-Publish verifies the source, builds and inspects both archives, and compares
-served package bytes before uploading only missing packages or docs. The package
-is the release: a served version must match the built package checksum. ExDoc
-uses its default HTML, Markdown, and EPUB formatters. Docs are a rendering whose
-bytes can vary between builds, so served docs are kept and never compared with a
-rebuild. Planning checks only docs presence.
+The `upload` job runs in environment `publish`. It stages missing npm
+versions with npm trusted publishing and provenance. After npm approval,
+dispatch Publish again with the same `release_commit`. Publish verifies the
+served npm bytes and exercises the installed verifier before Hex upload.
 
-After `mix docs`, Publish writes root `release.json` with the package, version,
-and `release_commit` before packing. Read-back requires a readable served gzip
-tar containing `index.html` and valid `release.json` for this package and version.
-Its commit must be `release_commit` or an ancestor on the default branch,
-checked against full Git history. Invalid or missing provenance refuses publication;
-success prints the published commit from the served docs.
+For Hex, the shared action verifies the qualification artifact and checks
+that the package exists. It uses the BaseLabs organization inventory to
+refuse versions already released for the same OTP application. It plans
+against the served package and docs before exchanging a package-scoped
+token and uploading any missing archives. The organization read key
+`HEX_ORG_KEY_PUBLISH_API_READ` is an environment secret passed only to the
+shared action's upload step. Maintainers configure the trusted publishers
+for `publish.yml` and environment `publish`, with maintainer review and
+default-branch deployment protection.
 
-npm uses staged trusted publishing with provenance in environment `publish`.
-Hex runs `mix run --no-mix-exs` from a directory with no Mix project and uses the
-pinned client's API.
+A second dispatch with the same `release_commit` finishes a held release
+after approval on npmjs.com or Hex. The qualification archives are retained
+for seven days. Requalification after expiry can resume publication only
+if the archives match bytes already served.
 
-```text
-scripts/publish_hex_artifacts.exs [--organization ORG] NAME VERSION
-  --counterpart-repository REPO --counterpart-package NAME [--counterpart-package NAME ...]
-  --checksum SHA256 [--package ARCHIVE] [--docs DOCS]
-```
+The `read-back` job verifies the served Hex package and docs against the same
+qualification, verifies npm integrity, and assembles `release-assets`. The
+bundle contains both packages, the served
+`agent_blueprint_protocol-<version>-docs.tar.gz`, the standalone verifier,
+`release-manifest.json`, certified results, and SHA256SUMS. Separate jobs
+exercise the published packages on Linux, macOS, and Windows.
 
-Before uploading either archive, the uploader checks the version in the
-counterpart repository for every named package, including historical names
-for the same OTP application. For public uploads, `REPO` names the counterpart
-organization. For organization uploads, use `hexpm`. Release API GETs for public
-packages are anonymous. For an organization counterpart, the same key must first
-read the organization itself; only then does a missing release count as absent.
-The counterpart check refuses redirects and any result that fails to establish
-that the version is absent.
-
-The upload step uses `HEX_API_KEY` for both POSTs and the staged-status GET. Any
-organization release read requires a non-empty `HEX_ORG_KEY_PUBLISH_API_READ`
-key scoped to `api:read`. The workflow gives that key only to its upload step.
-For uploads to an organization, the uploader confirms access to the destination
-package with an uncached GET that returns the expected package and repository.
-A docs-only retry carries the verified package checksum from the plan.
-Immediately before a live docs POST, the uploader rereads the release API and
-requires an unretired release with that checksum and `has_docs: false`.
-
-Before either POST, the uploader checks for pending release and docs stages. It
-keeps a matching release stage and any pending docs. For a stage created in the
-current run, it checks that the approval checksum is still the one from the
-package receipt. It then confirms the release is still unpublished as its final
-request before posting docs. Hex must confirm that the docs joined the matching
-release stage. Hex's stage response omits docs presence for an existing release
-stage, so the uploader attaches nothing to it and the run ends as a hold: approve
-the stage, then dispatch Publish again with the same `release_commit` so missing
-docs upload live. In that case the docs can go out after the package. A live docs
-write must answer 201 with an empty body; a held write must name the matching
-stage. Any other answer stops the run.
-
-The docs POST is unconditional.
-Another publisher can change the release or write docs between the check and the
-POST, and approval in that window can turn a staged docs POST into a live write.
-
-When the workflow reports a hold, approve on npmjs.com or hex.pm as appropriate,
-then dispatch Publish from the default branch again.
-A second dispatch with the same `release_commit` finishes a held release,
-however far that branch has moved. The next run uploads only what is missing.
-
-The npm and Hex upload jobs use the verified toolchain and archives in fresh
-workspaces. They run no release-commit code: each checks out only the workflow
-revision's `scripts/toolchain.sh` (and, for Hex, its uploader) and verifies
-the installed runtimes with that reader's `--installed`. Registry read-back runs in `npm-kit` and `hex-read-back` without
-publishing credentials. After package and docs read-back, all consumer files
-leave together as `release-assets`, including both package archives, the standalone verifier,
-the installed contents checksums in `release-manifest.json`,
-certified results, CHANGELOG release notes, the inspected served
-`hex-docs-<version>.tar.gz`, and SHA256SUMS. Publish's separate
-published-package jobs run installed consumers on Linux, macOS, and Windows with
-historical tags, no key, and no environment. No workflow creates a release or tag.
-Maintainers compare each archive with its registry after publication. They create
-the new tags `baselabs_agent_blueprint_protocol-v<version>` for Hex and
+No workflow creates a release or tag. Maintainers read both registries back,
+create the new tags `baselabs_agent_blueprint_protocol-v<version>` for Hex and
 `baselabs_agent_blueprint_protocol_verifier-v<version>` for npm at the published
-docs commit and create each package's GitHub release from those assets.
-Existing bare tags remain valid. Pages accepts only `workflow_dispatch`
-from the default branch and uses its own `github-pages` environment.
+docs commit, and create each GitHub release from the verified assets. Release
+notes come from the version section of the shipped changelog. Existing bare
+tags remain valid. Pages accepts only `workflow_dispatch` from the default
+branch and uses its own `github-pages` environment.
 No tag push or workflow event starts Pages.
-
-Before publication, maintainers configure npm's trusted publisher for this
-repository, `publish.yml`, and environment `publish`, together with
-`HEX_API_KEY` as an environment secret, `HEX_ORG_KEY_PUBLISH_API_READ` as an
-environment secret, and maintainer review and default-branch deployment protection.
-Publication credentials are available only to the upload steps.
 
 ## Next steps
 

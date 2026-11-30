@@ -185,7 +185,7 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
 
   test "the key disclosure detector finds each key in every known rendering" do
     {public, private} = :crypto.generate_key(:eddsa, :ed25519)
-    {other_public, other_private} = :crypto.generate_key(:eddsa, :ed25519)
+    {other_public, other_signing_key} = :crypto.generate_key(:eddsa, :ed25519)
     pairs = [{public, private}]
 
     renderings = [
@@ -216,10 +216,10 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
     clean =
       Enum.join(
         [
-          inspect({other_public, other_private}, limit: :infinity),
-          Base.encode16(other_private),
-          Base.url_encode64(other_private),
-          other_private,
+          inspect({other_public, other_signing_key}, limit: :infinity),
+          Base.encode16(other_signing_key),
+          Base.url_encode64(other_signing_key),
+          other_signing_key,
           inspect(Enum.to_list(1..64))
         ],
         "\n"

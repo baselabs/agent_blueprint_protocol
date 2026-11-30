@@ -13,11 +13,12 @@ Requirements:
 - Keep historical bare tags (`refs/tags/v*`) and package-scoped Hex tags
   (`refs/tags/baselabs_agent_blueprint_protocol-v*`) available for compatibility replay.
 - Publish is dispatched from the default branch with one required `release_commit`, a full
-  40-hex lowercase SHA reachable from that branch with a successful `qualified` check. It builds that
-  commit, refuses differing served package bytes and existing tags, keeps served docs, and
-  publishes only missing uploads through environment `publish`. Redispatch the same
-  `release_commit` to finish a held release. DevOps reads packages back,
-  tags the published commit printed from served docs provenance with each package's scoped tag,
+  40-hex lowercase SHA reachable from that branch with a successful `qualified` check. The shared
+  Hex action qualifies the archives in CI and verifies the same bytes during upload and read-back.
+  Publish builds and inspects the npm archive from that commit, refuses differing served bytes and
+  existing tags, and uploads only missing archives through environment `publish`. Redispatch the
+  same `release_commit` to finish a held release while the qualification is retained. DevOps
+  reads packages back, tags the commit from the served docs provenance with each package's scoped tag,
   creates the GitHub releases from `release-assets` including the served docs, and dispatches Pages,
   which deploys only by dispatch. See [contributor release instructions](CONTRIBUTING.md#releases).
 - Publication guards run at the point of publication: the pre-push hook

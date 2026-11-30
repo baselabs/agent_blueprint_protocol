@@ -151,7 +151,7 @@ defmodule AgentBlueprintProtocol.Architecture.ScriptInvocationTest do
     end
 
     publish = File.read!(".github/workflows/publish.yml")
-    assert publish =~ "needs: [verify, hex-publish]"
+    assert publish =~ "needs: [verify, read-back]"
     assert publish =~ "ABP_VERSION: ${{ needs.verify.outputs.version }}"
 
     replay = File.read!("scripts/check_compatibility_replay.exs")

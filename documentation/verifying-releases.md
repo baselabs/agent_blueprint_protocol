@@ -160,15 +160,16 @@ recorded as `commit` in the docs archive's root `release.json` and identified by
 the GitHub release's version tag. The manifest also names the package and version.
 
 The GitHub release includes the served docs archive as
-`hex-docs-<version>.tar.gz`, with its digest in SHA256SUMS. Verify that checksum
-using the recipe above before inspecting `release.json`. In a source checkout,
-fetch the release tag and compare its commit with the manifest:
+`agent_blueprint_protocol-<version>-docs.tar.gz` or, for earlier releases,
+`hex-docs-<version>.tar.gz`. Verify its digest in SHA256SUMS using the recipe
+above. Set `DOCS_ARCHIVE` to the downloaded filename, then fetch the release
+tag from a source checkout and compare its commit with the manifest:
 
 ```sh
 git fetch origin tag "$RELEASE_TAG"
 COMMIT=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
 mkdir hex-docs
-tar -xzf "hex-docs-$VERSION.tar.gz" -C hex-docs
+tar -xzf "$DOCS_ARCHIVE" -C hex-docs
 node --input-type=module -e '
   import fs from "node:fs";
   const [version, commit] = process.argv.slice(1);
@@ -188,10 +189,9 @@ does not match. Remove the extracted `hex-docs` directory when finished.
 Docs are a rendering whose bytes can vary between builds. Served docs are
 preserved, so compare the inspected archive with the GitHub release asset rather
 than with a rebuild. Equal package bytes alone do not identify the docs commit
-because the renderer and build state also affect documentation. The manifest's
-`commit` field records the qualified `release_commit` used to build those docs.
-Preserved docs can identify an earlier source commit with the same package bytes.
-The published version tag must identify that manifest commit.
+because the renderer and build state also affect documentation. Shared Hex
+qualification stamps the `release_commit` into the docs manifest. The published
+version tag must identify the commit named in that manifest.
 
 ## Next steps
 

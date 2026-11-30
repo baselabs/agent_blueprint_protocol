@@ -276,6 +276,47 @@ jobs:
         # includes release.asset: the standalone verifier kit must run
         # green over the shipped archive's corpus on every landing
 
+  hex-qualification:
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10 # No green run yet.
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up BEAM
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-type: strict
+          elixir-version: ${{ needs.toolchain.outputs.elixir }}
+          otp-version: ${{ needs.toolchain.outputs.otp }}
+          install-hex: false
+
+      - name: Verify installed BEAM versions
+        shell: bash
+        env:
+          TOOLCHAIN_ELIXIR: ${{ needs.toolchain.outputs.elixir }}
+          TOOLCHAIN_ERLANG: ${{ needs.toolchain.outputs.otp }}
+        run: scripts/toolchain.sh --installed elixir="$TOOLCHAIN_ELIXIR" erlang="$TOOLCHAIN_ERLANG"
+
+      - name: Install the Hex client pinned by the release action
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          version="$(curl -fsSL 'https://raw.githubusercontent.com/baselabs/.github/654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2/.github/actions/hex-publish/hex-version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test ! -e mix.exs
+          mix local.hex "$version" --force
+
+      - name: Qualify the Hex package and documentation
+        uses: baselabs/.github/.github/actions/hex-publish@654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2
+        with:
+          operation: qualify
+          package: agent_blueprint_protocol
+          package-directory: .
+
   platforms:
     needs: toolchain
     name: Consumer and contributor — ${{ matrix.os }}
@@ -428,7 +469,7 @@ jobs:
 
   qualified:
     if: always()
-    needs: [toolchain, workflow-syntax, secret-scan, spec-extraction, compatibility, quality, platforms, typescript-consumers]
+    needs: [toolchain, workflow-syntax, secret-scan, spec-extraction, compatibility, quality, hex-qualification, platforms, typescript-consumers]
     runs-on: ubuntu-24.04
     # Twice the slowest green run, at least 5 min: 0.1 min, run 44284713586.
     timeout-minutes: 5

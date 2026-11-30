@@ -31,25 +31,17 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     assert contributing =~ "new tag"
     assert contributing =~ "baselabs_agent_blueprint_protocol-v<version>"
     assert contributing =~ "baselabs_agent_blueprint_protocol_verifier-v<version>"
-    assert contributing =~ "Existing bare tags remain valid"
+    assert contributing =~ ~r/Existing bare\s+tags remain valid/
     assert contributing =~ "No workflow creates a release or tag"
-    assert contributing =~ "`HEX_API_KEY` as an environment secret"
     assert contributing =~ "environment `publish`"
-    assert contributing =~ "maintainer review and default-branch deployment"
+    assert contributing =~ ~r/maintainer review and\s+default-branch deployment/
     assert contributing =~ "kci/**"
     assert contributing =~ "qualified"
     assert contributing =~ "scripts/toolchain.sh"
 
-    assert contributing =~
-             "scripts/publish_hex_artifacts.exs [--organization ORG] NAME VERSION"
-
-    assert contributing =~
-             "--counterpart-repository REPO --counterpart-package NAME [--counterpart-package NAME ...]"
-
-    assert contributing =~ "packages are anonymous"
-    assert contributing =~ "`HEX_ORG_KEY_PUBLISH_API_READ` as an\nenvironment secret"
-
-    assert contributing =~ "come from the revision that supplied the dispatched workflow"
+    assert contributing =~ "shared Hex action qualifies the package and ExDoc archives"
+    assert contributing =~ "`HEX_ORG_KEY_PUBLISH_API_READ` is an environment secret"
+    assert contributing =~ "same OTP application"
 
     assert contributing =~ "`github-pages` environment"
     assert contributing =~ "Pages accepts only `workflow_dispatch`"
@@ -61,7 +53,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       source = File.read!(path)
       assert source =~ "release_commit", path
       assert source =~ "qualified", path
-      assert source =~ "same declared version and package bytes", path
+      assert source =~ ~r/same `release_commit` (to finish|finishes) a held release/, path
       refute source =~ "without inputs", path
       refute source =~ "no inputs", path
       refute source =~ "does not re-check `qualified`", path

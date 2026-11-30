@@ -3,107 +3,265 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
 
   @owners ~s|contains(fromJSON('["corepay","palermo-git"]'), github.actor) && | <>
             ~s|contains(fromJSON('["corepay","palermo-git"]'), github.triggering_actor)|
+  @package "agent_blueprint_protocol"
+  @hex_action "baselabs/.github/.github/actions/hex-publish@654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2"
+  @release_commit "${{ inputs.release_commit }}"
   @changelog_stamp "Refuse a package whose changelog is not stamped for its version"
   @changelog_stamp_sha256 "2a912ae3e07700555d8827da491b8875207341808b4a6c1137c07129f0cbfa30"
 
-  test "publication takes one required release commit and serializes owner-gated default-ref jobs" do
-    workflow = workflow("publish")
-    [_, triggers] = String.split(workflow, "\non:\n", parts: 2)
-    [triggers | _] = String.split(triggers, "\npermissions:", parts: 2)
+  test "publication uses one commit input and one owner-gated upload environment" do
+    workflow = read_workflow("publish")
+    jobs = workflow["jobs"]
+    assert %{"workflow_dispatch" => %{"inputs" => inputs}} = workflow["on"]
+    assert Map.keys(workflow["on"]) == ["workflow_dispatch"]
+    assert Map.keys(inputs) == ["release_commit"]
+    assert %{"required" => true, "type" => "string"} = inputs["release_commit"]
+    assert workflow["permissions"] == %{"contents" => "read"}
+    assert workflow["concurrency"] == %{"group" => "publish", "cancel-in-progress" => false}
+    assert Enum.sort(Map.keys(jobs)) == ~w(livebooks read-back smoke upload verify)
 
-    expected = """
-    workflow_dispatch:
-        inputs:
-          release_commit:
-            description: Full 40-hex lowercase SHA of the qualified release commit
-            required: true
-            type: string
-    """
+    for {name, job} <- jobs do
+      assert job["if"] == @owners
+      assert hd(job["steps"])["name"] == "Refuse refs outside the default branch"
 
-    assert String.trim(triggers) == String.trim(expected)
-    assert workflow =~ "group: publish\n  cancel-in-progress: false"
+      if name == "upload" do
+        assert job["environment"] == "publish"
 
-    assert Enum.map(jobs(workflow), &elem(&1, 0)) ==
-             ~w(verify npm-publish npm-kit hex-publish hex-read-back smoke livebooks)
-
-    for {name, job} <- jobs(workflow) do
-      assert job =~ "    if: " <> @owners <> "\n"
-      assert_default_branch_first(job)
-
-      if name in ~w(npm-publish hex-publish),
-        do: assert(job =~ "environment: publish"),
-        else: refute(job =~ "environment:")
+        assert job["permissions"] == %{
+                 "actions" => "read",
+                 "contents" => "read",
+                 "id-token" => "write"
+               }
+      else
+        refute Map.has_key?(job, "environment")
+        refute (job["permissions"] || %{})["id-token"] == "write"
+      end
     end
 
-    refute workflow =~ "contents: write"
-    refute Regex.match?(~r/\bgh\s+release\b|^\s+git (?:push|tag)\b/m, workflow)
+    source = workflow("publish")
+    refute source =~ "contents: write"
+    refute source =~ ~r/\bgh\s+release\b|^\s+git (?:push|tag)\b/m
+    refute source =~ ~r{^\s+uses:\s*\./}m
     refute File.exists?(".github/workflows/postpublish.yml")
   end
 
-  test "the release SHA is validated before use and pins every source checkout" do
-    workflow = workflow("publish")
-    verify = job(workflow, "verify")
-    validation = step(verify, "Validate the release commit")
-    assert validation =~ "RELEASE_COMMIT: ${{ inputs.release_commit }}"
-    assert validation =~ ~s|if [[ ! "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then|
-    assert validation =~ "exit 1"
-    assert validation =~ ~s|printf 'commit=%s\\n' "$RELEASE_COMMIT" >> "$GITHUB_OUTPUT"|
-    assert_before(verify, "Validate the release commit", "uses: actions/checkout@")
-    assert verify =~ "release_commit: ${{ steps.release.outputs.commit }}"
-    refute Regex.match?(~r/\bHEAD\b/, workflow)
-    assert length(Enum.filter(steps(workflow), &(&1 =~ "uses: actions/checkout@"))) == 8
+  test "source, qualification and consumer checks precede the registry uploads" do
+    publish = read_workflow("publish")["jobs"]
+    verify = publish["verify"]
+    upload = publish["upload"]
+    assert upload["needs"] == "verify"
 
-    for {name, job} <- jobs(workflow), name not in ~w(npm-publish hex-publish) do
-      [checkout] =
-        Enum.filter(steps(job), fn step ->
-          step =~ "uses: actions/checkout@" and
-            not String.starts_with?(step, "Check out the workflow's Hex tool\n")
+    assert verify["permissions"] == %{
+             "actions" => "read",
+             "checks" => "read",
+             "contents" => "read"
+           }
+
+    assert named(verify, "Check out source")["with"]["ref"] ==
+             "${{ steps.release.outputs.commit }}"
+
+    assert verify["outputs"]["release_commit"] == "${{ steps.release.outputs.commit }}"
+    assert verify["outputs"]["qualification-run"] == "${{ steps.qualification.outputs.run }}"
+    assert verify["outputs"]["package-sha256"] == "${{ steps.packages.outputs.package-sha256 }}"
+
+    choice = named(verify, "Select the earliest retained Hex qualification")
+    assert choice["env"]["RELEASE_COMMIT"] == "${{ steps.release.outputs.commit }}"
+    assert choice["run"] =~ "actions/workflows/ci.yml/runs?head_sha="
+    assert choice["run"] =~ ~s|.head_branch == ("kci/" + $sha)|
+    assert choice["run"] =~ "sort_by([.run_started_at, .id])"
+    assert choice["run"] =~ ".expired == false"
+
+    assert named(verify, "Download qualified Hex archives for the consumer gates")["with"] == %{
+             "name" => "hex-hexpm-#{@package}",
+             "path" => "${{ runner.temp }}/qualified-hex",
+             "github-token" => "${{ github.token }}",
+             "run-id" => "${{ steps.qualification.outputs.run }}",
+             "digest-mismatch" => "error"
+           }
+
+    body = workflow("publish") |> job("verify")
+    assert_before(body, "Validate the release commit", "uses: actions/checkout@")
+    assert_before(body, "Require default-branch ancestry", "Select the earliest retained")
+    assert_before(body, "Require successful qualification", "Select the earliest retained")
+    assert_before(body, "Download qualified Hex archives", "Verify both release packages")
+    assert_before(body, "Verify the packed npm artifact", "Verify both release packages")
+    assert_before(body, "Verify both release packages", "Plan the npm upload")
+    assert_before(body, "Check final-release promotion", "npm pack ./dist/package")
+    assert body =~ ~S(mix release.promote --check-final "$VERSION")
+    assert body =~ ~S|expected="$(jq -er .package_sha256 "$qualified")"|
+    assert body =~ ~S(test "$sha" = "$expected")
+    refute body =~ "mix hex.build"
+
+    absent = named(verify, "Refuse serving Hex before npm")
+    assert absent["if"] == "steps.npm.outputs.npm == 'upload'"
+    assert absent["run"] =~ "https://hex.pm/api/packages/#{@package}/releases/"
+    assert absent["run"] =~ ~S("$status" != 404)
+
+    served = named(verify, "Exercise the served npm kit before Hex upload")
+    assert served["if"] == "steps.npm.outputs.npm == 'served'"
+    assert served["run"] =~ ~s(npm install --ignore-scripts --no-audit --no-fund)
+    assert served["run"] =~ "npx --no-install verifier"
+
+    assert served["run"] =~
+             ~S(cmp "$RUNNER_TEMP/kit-report.json" "$RUNNER_TEMP/verified-report.json")
+  end
+
+  test "qualification, upload and read-back use the same action and Hex client pins" do
+    ci = read_workflow("ci")["jobs"]
+    publish = read_workflow("publish")["jobs"]
+    qualification = ci["hex-qualification"]
+    upload = publish["upload"]
+    read_back = publish["read-back"]
+    step = hex_step(qualification)
+
+    assert step["with"] == %{
+             "operation" => "qualify",
+             "package" => @package,
+             "package-directory" => "."
+           }
+
+    assert List.last(qualification["steps"]) == step
+    assert "hex-qualification" in ci["qualified"]["needs"]
+    refute Map.has_key?(qualification, "environment")
+    refute Map.has_key?(step, "if")
+
+    [_, pin] = String.split(@hex_action, "@")
+
+    version_url =
+      "https://raw.githubusercontent.com/baselabs/.github/#{pin}/.github/actions/hex-publish/hex-version"
+
+    for job <- [qualification, upload, read_back] do
+      hex = hex_step(job)
+      setup = named(job, "Set up BEAM")
+      installed = named(job, "Verify installed BEAM versions")
+      client = named(job, "Install the Hex client pinned by the release action")
+      assert client["working-directory"] == "${{ runner.temp }}"
+      assert client["run"] =~ version_url
+      assert client["run"] =~ ~S(mix local.hex "$version" --force)
+
+      [setup_at, installed_at, hex_at, action_at] =
+        Enum.map([setup, installed, client, hex], fn step ->
+          Enum.find_index(job["steps"], &(&1 == step))
         end)
 
-      refute checkout =~ "path:"
+      assert setup_at < installed_at and installed_at < hex_at and hex_at < action_at
+    end
 
-      reference =
-        if name == "verify",
-          do: "${{ steps.release.outputs.commit }}",
-          else: "${{ needs.verify.outputs.release_commit }}"
+    for job <- [publish["verify"], upload, read_back] do
+      checkout = named(job, "Check out source")
+      assert checkout["with"]["fetch-depth"] == 0
+      assert checkout["with"]["persist-credentials"] == false
+    end
 
-      assert checkout =~ "ref: " <> reference
+    for job <- [upload, read_back] do
+      assert named(job, "Check out source")["with"]["ref"] == @release_commit
+    end
+
+    declared = ".github/hex-packages.json" |> File.read!() |> :json.decode()
+    assert Map.keys(declared) == [@package]
+    assert %{"app" => @package, "directory" => ".", "files" => files} = declared[@package]
+    refute Map.has_key?(declared[@package], "aliases")
+    assert files == Enum.sort(Enum.uniq(files))
+    assert Enum.all?(["CHANGELOG.md", "mix.exs", "lib/#{@package}.ex"], &(&1 in files))
+  end
+
+  test "upload stages npm first and gives only the pinned Hex action the organization key" do
+    workflow = read_workflow("publish")
+    upload = workflow["jobs"]["upload"]
+    hex = hex_step(upload)
+    assert hex["if"] == "needs.verify.outputs.npm == 'served'"
+
+    assert hex["with"] == %{
+             "operation" => "upload",
+             "package" => @package,
+             "package-directory" => ".",
+             "release-commit" => @release_commit,
+             "qualification-run" => "${{ needs.verify.outputs.qualification-run }}",
+             "organization-read-key" => "${{ secrets.HEX_ORG_KEY_PUBLISH_API_READ }}"
+           }
+
+    for output <- ~w(qualification-run qualification-sha256 version) do
+      assert upload["outputs"][output] == "${{ steps.hex.outputs.#{output} }}"
+    end
+
+    assert length(Regex.scan(~r/secrets\.HEX_ORG_KEY_PUBLISH_API_READ/, workflow("publish"))) == 1
+
+    for path <- Path.wildcard(".github/workflows/*.yml") do
+      refute File.read!(path) =~ "HEX_API_KEY"
+    end
+
+    stage = named(upload, "Publish the npm kit (staged trusted publishing, provenance)")
+    assert stage["if"] == "needs.verify.outputs.npm == 'upload'"
+    assert stage["working-directory"] == "${{ runner.temp }}"
+    assert stage["run"] =~ "npm stage publish"
+    assert stage["run"] =~ "--ignore-scripts --access public --provenance"
+    assert String.ends_with?(stage["run"], "exit 1\n")
+    assert stage["run"] =~ "Approve the staged npm version"
+    download = named(upload, "Download the verified release artifacts")
+    assert download["with"]["digest-mismatch"] == "error"
+
+    body = workflow("publish") |> job("upload")
+    assert_before(body, "npm stage publish", "Check out source")
+    assert_before(body, "Check out source", "Upload qualified Hex archives")
+
+    for step <- upload["steps"], command = step["run"] || "" do
+      refute command =~ ~r/mix (?:run|compile|deps|docs|hex\.build)/
+      refute command =~ "npm run"
+      refute command =~ ~r{(?<!workflow-tools/)scripts/}
     end
   end
 
-  test "Hex planning and upload use workflow-revision scripts over release-commit archives" do
-    workflow = workflow("publish")
-    verify = job(workflow, "verify")
-    hex = job(workflow, "hex-publish")
+  test "read-back binds both registries and every consumer file into one release asset bundle" do
+    publish = read_workflow("publish")["jobs"]
+    read_back = publish["read-back"]
+    assert read_back["needs"] == ["verify", "upload"]
+    assert read_back["permissions"] == %{"actions" => "read", "contents" => "read"}
 
-    for job <- [verify, hex] do
-      checkout = step(job, "Check out the workflow's Hex tool")
-      assert checkout =~ "uses: actions/checkout@"
-      assert checkout =~ "ref: ${{ github.sha }}"
-      assert checkout =~ "path: workflow-tools"
-      assert checkout =~ "sparse-checkout-cone-mode: false"
+    assert hex_step(read_back)["with"] == %{
+             "operation" => "read-back",
+             "package" => @package,
+             "package-directory" => ".",
+             "release-commit" => @release_commit,
+             "qualification-run" => "${{ needs.upload.outputs.qualification-run }}",
+             "qualification-sha256" => "${{ needs.upload.outputs.qualification-sha256 }}",
+             "release-assets-directory" => "${{ runner.temp }}/release-assets"
+           }
+
+    compare = named(read_back, "Verify and assemble consumer release assets")
+    assert compare["env"]["SERVED_COMMIT"] == "${{ steps.served.outputs.commit }}"
+
+    assert compare["env"]["VERIFIED_PACKAGE_SHA256"] ==
+             "${{ needs.verify.outputs.package-sha256 }}"
+
+    assert compare["run"] =~ ~S(test "$SERVED_COMMIT" = "$RELEASE_COMMIT")
+    assert compare["run"] =~ ~S(test "$HEX_VERSION" = "$VERSION")
+    assert compare["run"] =~ "sha256sum --check SHA256SUMS"
+    assert compare["run"] =~ "node scripts/npm_release_state.mjs read-back"
+
+    for file <- ~w(release-manifest.json certified-results.json verifier-${VERSION}.tar.gz) do
+      assert compare["run"] =~ file
     end
 
-    plan_checkout = step(verify, "Check out the workflow's Hex tool")
+    artifacts =
+      for {_name, job} <- publish,
+          step <- job["steps"],
+          step["with"]["name"] == "release-assets",
+          do: step
 
-    assert plan_checkout =~
-             "sparse-checkout: |\n            /scripts/hex_release_state.exs\n            /scripts/gate_command.exs"
+    assert [assets] = artifacts
+    assert assets["uses"] =~ "actions/upload-artifact@"
 
-    assert_before(verify, "Check out source", "Prepare the verified release artifacts")
-    assert_before(verify, "Prepare the verified documentation archive", plan_checkout)
-    assert_before(verify, plan_checkout, "Plan the Hex uploads")
+    assert assets["with"] == %{
+             "name" => "release-assets",
+             "path" => "${{ runner.temp }}/release-assets/",
+             "if-no-files-found" => "error",
+             "retention-days" => 7
+           }
 
-    upload_checkout = step(hex, "Check out the workflow's Hex tool")
-
-    assert upload_checkout =~
-             "sparse-checkout: |\n            /scripts/publish_hex_artifacts.exs\n            /scripts/toolchain.sh\n"
-
-    download = step(hex, "Download the verified release artifacts")
-    assert download =~ "name: verified-release"
-    assert download =~ "path: verified-release"
-    assert_before(hex, upload_checkout, download)
-    assert_before(hex, download, "Publish the verified Hex archive and docs")
-    assert_before(hex, upload_checkout, "Publish the verified Hex archive and docs")
+    body = workflow("publish") |> job("read-back")
+    assert_before(body, "Verify served Hex archives", compare["name"])
+    assert_before(body, "Verify and assemble consumer release assets", "name: release-assets")
+    assert List.last(read_back["steps"])["if"] == "always()"
   end
 
   test "the first job checks ancestry, exact-commit qualification, versions and tag before building" do
@@ -145,218 +303,6 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert_before(verify, "bash scripts/check_publication.sh", "mix deps.get --check-locked")
   end
 
-  test "only the qualification reader gets checks read permission" do
-    workflow = workflow("publish")
-    verify = job(workflow, "verify")
-    [_, permissions] = Regex.run(~r/^    permissions:\n((?:      [^\n]+\n)+)/m, verify)
-    assert permissions == "      contents: read\n      checks: read\n"
-    assert length(Regex.scan(~r/^\s+checks: read$/m, workflow)) == 1
-    refute workflow =~ "checks: write"
-    refute workflow =~ "actions: read"
-
-    for {name, job} <- jobs(workflow), name != "verify" do
-      refute job =~ "checks:"
-      refute job =~ "GITHUB_TOKEN:"
-    end
-  end
-
-  test "credential-free published-package checks need the upload and retain their measured platforms" do
-    workflow = workflow("publish")
-
-    for {name, duration, run, limit} <- [
-          {"smoke", "0.5", "44085034568", 5},
-          {"livebooks", "2.9", "44022461020", 6}
-        ] do
-      job = job(workflow, name)
-      assert job =~ "needs: [verify, hex-read-back]"
-      assert job =~ "permissions:\n      contents: read"
-      assert job =~ "ABP_VERSION: ${{ needs.verify.outputs.version }}"
-      assert job =~ "os: [ubuntu-24.04, macos-15, windows-2025]"
-      assert job =~ "# Measured as this repository's postpublish.yml #{name} job."
-      assert job =~ "#{duration} min, run #{run}.\n    timeout-minutes: #{limit}"
-      refute job =~ "environment:"
-      refute job =~ "secrets."
-      refute job =~ "HEX_HOME"
-    end
-
-    assert job(workflow, "smoke") =~ "node scripts/postpublish_smoke.mjs"
-    livebooks = job(workflow, "livebooks")
-    assert livebooks =~ "fetch-depth: 0"
-    assert livebooks =~ "elixir scripts/verify_release_packages.exs --registry"
-  end
-
-  test "the published npm kit is checked without credentials before the Hex upload" do
-    workflow = workflow("publish")
-    kit = job(workflow, "npm-kit")
-    assert kit =~ "needs: [verify, npm-publish]"
-    assert kit =~ "permissions:\n      contents: read"
-
-    assert kit =~
-             "    # Split out of hex-publish; that whole job, including this check, bounds it.\n" <>
-               "    # Twice the slowest green run, at least 5 min: 1.1 min, run 44085034568.\n" <>
-               "    timeout-minutes: 5\n"
-
-    refute kit =~ "environment:"
-    refute kit =~ "secrets."
-    assert kit =~ "node scripts/release_artifact_info.mjs npm-integrity"
-    assert kit =~ ~s|if [ "$LIVE_INTEGRITY" != "$VERIFIED_INTEGRITY" ]; then|
-    assert kit =~ ~s|cmp "$RUNNER_TEMP/kit-report.json" "$RUNNER_TEMP/escript-report.json"|
-    hex = job(workflow, "hex-publish")
-    refute hex =~ "npm install"
-    refute hex =~ "npx"
-  end
-
-  test "only npm gets OIDC and only the conditional no-project Hex upload gets the keys" do
-    workflow = workflow("publish")
-    npm = job(workflow, "npm-publish")
-    hex = job(workflow, "hex-publish")
-    assert length(Regex.scan(~r/^\s+id-token: write$/m, workflow)) == 1
-    assert npm =~ "id-token: write"
-    assert npm =~ "needs: verify"
-    assert hex =~ "needs: [verify, npm-kit]"
-    key_step = step(hex, "Publish the verified Hex archive and docs to public hexpm")
-    assert key_step =~ "working-directory: workflow-tools"
-
-    assert key_step =~
-             "if: needs.verify.outputs.hex_package == 'upload' || needs.verify.outputs.hex_docs == 'upload'"
-
-    assert key_step =~ "HEX_PACKAGE: ${{ needs.verify.outputs.hex_package }}"
-    assert key_step =~ "HEX_DOCS: ${{ needs.verify.outputs.hex_docs }}"
-    assert key_step =~ "HEX_CHECKSUM: ${{ needs.verify.outputs.hex_checksum }}"
-    assert key_step =~ "HEX_API_KEY: ${{ secrets.HEX_API_KEY }}"
-
-    assert key_step =~
-             "HEX_ORG_KEY_PUBLISH_API_READ: ${{ secrets.HEX_ORG_KEY_PUBLISH_API_READ }}"
-
-    assert_before(
-      key_step,
-      ~s|set -- agent_blueprint_protocol "$VERSION" --checksum "$HEX_CHECKSUM"|,
-      ~s|if [ "$HEX_PACKAGE" = upload ]|
-    )
-
-    assert key_step =~ ~s|if [ "$HEX_PACKAGE" = upload ]; then set -- "$@" --package|
-    assert key_step =~ ~s|if [ "$HEX_DOCS" = upload ]; then set -- "$@" --docs|
-    assert key_step =~ "--counterpart-repository baselabs"
-
-    assert Regex.scan(~r/--counterpart-package ([a-z_]+)/, key_step, capture: :all_but_first) == [
-             ["agent_blueprint_protocol"]
-           ]
-
-    assert key_step =~ ~s|--package "../verified-release/agent_blueprint_protocol-${VERSION}.tar"|
-    assert key_step =~ "--docs ../verified-release/hex-docs.tar.gz"
-
-    assert key_step =~
-             ~s|mix run --no-mix-exs scripts/publish_hex_artifacts.exs "$@"|
-
-    refute key_step =~ "--organization"
-    assert length(Regex.scan(~r/^ +HEX_ORG_KEY_PUBLISH_API_READ:/m, workflow)) == 1
-    assert length(Enum.filter(steps(workflow), &(&1 =~ "HEX_API_KEY"))) == 1
-    refute npm =~ "HEX_API_KEY"
-  end
-
-  test "credential jobs consume verified inputs and run only workflow-owned commands" do
-    workflow = workflow("publish")
-    verify = job(workflow, "verify")
-    npm = job(workflow, "npm-publish")
-    hex = job(workflow, "hex-publish")
-
-    for version <- ~w(nodejs elixir otp) do
-      assert verify =~ version <> ": ${{ steps.versions.outputs." <> version <> " }}"
-    end
-
-    assert npm =~ "node-version: ${{ needs.verify.outputs.nodejs }}"
-    assert hex =~ "elixir-version: ${{ needs.verify.outputs.elixir }}"
-    assert hex =~ "otp-version: ${{ needs.verify.outputs.otp }}"
-    assert length(Regex.scan(~r/uses: actions\/checkout@/, npm)) == 1
-    assert npm =~ "sparse-checkout: /scripts/toolchain.sh\n"
-
-    assert Regex.scan(~r/scripts\/[^\s]+/, npm) == [
-             ["scripts/toolchain.sh"],
-             ["scripts/toolchain.sh"]
-           ]
-
-    assert length(Regex.scan(~r/uses: actions\/checkout@/, hex)) == 1
-
-    assert Regex.scan(~r/scripts\/[^\s]+/, hex) ==
-             [
-               ["scripts/publish_hex_artifacts.exs"],
-               ["scripts/toolchain.sh"],
-               ["scripts/toolchain.sh"],
-               ["scripts/publish_hex_artifacts.exs"]
-             ]
-
-    for job <- [npm, hex] do
-      refute job =~ "needs.verify.outputs.release_commit"
-      refute job =~ ~s|scripts/toolchain.sh >> "$GITHUB_OUTPUT"|
-      refute Regex.match?(~r/run: (?:\.\.\/)?scripts\//, job)
-      refute job =~ "Read back"
-    end
-
-    for name <- ~w(npm-kit hex-read-back) do
-      read_back = job(workflow, name)
-      refute read_back =~ "environment:"
-      refute read_back =~ "id-token:"
-      refute read_back =~ "HEX_API_KEY"
-      refute read_back =~ "HEX_ORG_KEY_PUBLISH_API_READ"
-    end
-  end
-
-  test "source and artifacts are verified before read-only plans compare package bytes" do
-    workflow = workflow("publish")
-    verify = job(workflow, "verify")
-    assert_before(verify, "bash scripts/check_publication.sh", "mix quality")
-    assert_before(verify, "run: mix quality", "npm pack ./dist/package --ignore-scripts")
-    assert_before(verify, "mix hex.build --output", "verify_release_packages.exs --local")
-    assert_before(verify, "verify_release_packages.exs --local", "id: npm")
-    assert verify =~ "--write-manifest verified-release/release-manifest.json"
-
-    assert_before(
-      verify,
-      "verified-release/certified-results.json verified-release/release-manifest.json",
-      "sha256sum -- * > SHA256SUMS"
-    )
-
-    assert_before(verify, "Docs checksum:", "id: hex")
-    assert verify =~ "VERSION=$(node scripts/release_artifact_info.mjs version)"
-    assert verify =~ "version: ${{ steps.inputs.outputs.version }}"
-    assert verify =~ "npm: ${{ steps.npm.outputs.npm }}"
-    assert verify =~ "hex_package: ${{ steps.hex.outputs.package }}"
-    assert verify =~ "hex_docs: ${{ steps.hex.outputs.docs }}"
-    assert verify =~ "hex_checksum: ${{ steps.hex.outputs.checksum }}"
-    assert verify =~ "mix deps.get --check-locked"
-    assert verify =~ "npm ci --ignore-scripts --no-audit --no-fund"
-    assert verify =~ ~s|mix release.promote --check-final "$VERSION"|
-    assert verify =~ "fetch-depth: 0"
-    assert verify =~ "MIX_ENV=test mix release.asset --write"
-    assert verify =~ "Check public privacy over full history"
-    assert verify =~ ~s|cmp "$RUNNER_TEMP/packed-report.json" "$RUNNER_TEMP/verified-report.json"|
-    assert verify =~ "node scripts/npm_release_state.mjs plan"
-    hex_plan = step(verify, "Plan the Hex uploads")
-    assert hex_plan =~ "working-directory: verified-release"
-
-    assert_before(
-      hex_plan,
-      "mix run --no-mix-exs ../workflow-tools/scripts/hex_release_state.exs plan",
-      ~s|if ! grep -Eq '^checksum=[0-9a-f]{64}$' "$GITHUB_OUTPUT"|
-    )
-
-    assert hex_plan =~ "exit 1"
-    assert verify =~ ~s|[ "$NPM_STATE" = upload ]|
-    assert verify =~ ~s|[ "$HEX_PACKAGE" = served ] \|\| [ "$HEX_DOCS" = served ]|
-    refute workflow =~ "continue-on-error"
-
-    check = File.read!("scripts/check_publication.sh")
-    assert check =~ "set -euo pipefail"
-    assert check =~ "NPM_PACKAGE_STATUS="
-    assert check =~ "HEX_PACKAGE_STATUS="
-    assert check =~ "this workflow never creates a package"
-    assert check =~ ~s|"refs/tags/v${VERSION}"|
-    refute check =~ "--after-npm"
-    refute check =~ "NPM_STATUS="
-    refute check =~ "/releases/${VERSION}"
-  end
-
-  @tag skip: match?({:win32, _}, :os.type())
   test "publication refuses either package tag and any existing historical bare tag" do
     AgentBlueprintProtocol.Scratch.with_dir("publication-tags", fn dir ->
       script = Path.expand("scripts/check_publication.sh")
@@ -391,109 +337,30 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     end)
   end
 
-  test "docs provenance and release assets include every consumer file and checksum" do
+  test "npm keeps the standard changelog gate before staging" do
     workflow = workflow("publish")
     verify = job(workflow, "verify")
-    assert verify =~ ~s|SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$RELEASE_COMMIT")|
+    [stamp] = changelog_steps(workflow)
+    [^stamp] = changelog_steps(verify)
+    archive = ~S|"verified-release/agent-blueprint-protocol-verifier-${VERSION}.tgz"|
+    assert stamp =~ ~s|python3 -I - #{archive} "$VERSION" <<'PY'|
 
-    assert verify =~
-             ~s|tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner|
+    normalized =
+      ("- name: " <> String.trim_trailing(stamp, "\n") <> "\n")
+      |> String.replace(~r/^ {6}/m, "")
+      |> String.replace(archive, "path/to/package-archive", global: false)
 
-    assert verify =~ "-cf - -C doc . | gzip -n > verified-release/hex-docs.tar.gz"
-    assert verify =~ "Docs checksum:"
-    assert File.read!("scripts/hex_release_state.exs") =~ "Package checksum:"
-    assets = step(verify, "Prepare consumer release assets")
+    assert Base.encode16(:crypto.hash(:sha256, normalized), case: :lower) ==
+             @changelog_stamp_sha256
 
-    for file <- [
-          "agent_blueprint_protocol-${VERSION}.tar",
-          "agent-blueprint-protocol-verifier-${VERSION}.tgz",
-          "verifier-${VERSION}.tar.gz",
-          "certified-results.json",
-          "release-notes.md"
-        ] do
-      assert assets =~ file
-    end
-
-    assert assets =~ "elixir scripts/release_notes.exs"
-    assert assets =~ "sha256sum -- * > SHA256SUMS"
-    refute assets =~ "hex-docs.tar.gz"
-    archive = step(verify, "Prepare the verified documentation archive")
-    assert archive =~ "RELEASE_COMMIT: ${{ steps.release.outputs.commit }}"
-    assert archive =~ ~s|os.environ["RELEASE_COMMIT"]|
-    assert archive =~ "json.dumps(release"
-    assert_before(archive, ~s|Path("doc/release.json").write_text|, "tar --sort=name")
-    assert_before(archive, "tar --sort=name", "hex_release_state.exs docs-provenance")
-    assert archive =~ ~s|hex-docs.tar.gz "$RELEASE_COMMIT" "$GITHUB_WORKSPACE"|
-    plan = step(verify, "Plan the Hex uploads")
-
-    assert plan =~
-             ~s|agent_blueprint_protocol "$VERSION" "agent_blueprint_protocol-${VERSION}.tar"|
-
-    refute plan =~ "hex-docs"
-    hex = job(workflow, "hex-read-back")
-    assert hex =~ "needs: [verify, hex-publish]"
-    assert step(hex, "Check out source") =~ "fetch-depth: 0"
-    read_back = step(hex, "Read back the served Hex package and docs")
-    assert read_back =~ "RELEASE_COMMIT: ${{ needs.verify.outputs.release_commit }}"
-
-    assert read_back =~
-             ~s|"release-assets/hex-docs-${VERSION}.tar.gz" "$RELEASE_COMMIT" "$GITHUB_WORKSPACE"|
-
-    assert read_back =~ ~s|sha256sum -- "hex-docs-${VERSION}.tar.gz" >> SHA256SUMS|
-    assert_before(read_back, "hex_release_state.exs read-back", "sha256sum")
-    assert_before(hex, "hex_release_state.exs read-back", "name: release-assets")
-    upload = step(hex, "Hand consumer release assets to maintainers")
-    assert upload =~ "path: verified-release/release-assets/"
-    assert upload =~ "if-no-files-found: error"
-  end
-
-  test "release notes rely on CHANGELOG.md shipping in the compared package" do
-    assert "CHANGELOG.md" in Mix.Project.config()[:package][:files],
-           "release-notes.md comes from the release commit's CHANGELOG.md; read-back's package " <>
-             "comparison makes it the published commit's only while CHANGELOG.md ships in the package"
-  end
-
-  test "both packages get the verbatim changelog gate before upload planning or publication" do
-    workflow = workflow("publish")
-    verify = job(workflow, "verify")
-    stamps = changelog_steps(verify)
-    assert stamps == changelog_steps(workflow)
-    assert length(stamps) == 2
-
-    archives = [
-      ~s|"verified-release/agent_blueprint_protocol-${VERSION}.tar"|,
-      ~s|"verified-release/agent-blueprint-protocol-verifier-${VERSION}.tgz"|
-    ]
-
-    for {stamp, archive} <- Enum.zip(stamps, archives) do
-      assert stamp =~ ~s|python3 -I - #{archive} "$VERSION" <<'PY'|
-
-      normalized =
-        ("- name: " <> String.trim_trailing(stamp, "\n") <> "\n")
-        |> String.replace(~r/^ {6}/m, "")
-        |> String.replace(archive, "path/to/package-archive", global: false)
-
-      assert Base.encode16(:crypto.hash(:sha256, normalized), case: :lower) ==
-               @changelog_stamp_sha256
-
-      assert_before(verify, "Verify both built release packages", stamp)
-      assert_before(verify, ~s|printf 'VERSION=%s\\n' "$VERSION" >> "$GITHUB_ENV"|, stamp)
-
-      for later <- [
-            "Plan the npm upload",
-            "Plan the Hex uploads",
-            "uses: actions/upload-artifact@",
-            "npm stage publish",
-            "mix run --no-mix-exs scripts/publish_hex_artifacts.exs"
-          ] do
-        assert_before(workflow, stamp, later)
-      end
-    end
+    assert_before(verify, "Verify both release packages", stamp)
+    assert_before(workflow, stamp, "Plan the npm upload")
+    assert_before(workflow, stamp, "npm stage publish")
   end
 
   @tag skip: match?({:win32, _}, :os.type())
-  test "the actual changelog gates accept stamped archives and refuse Unreleased entries" do
-    [hex_stamp, npm_stamp] = changelog_steps(workflow("publish"))
+  test "the npm changelog gate accepts a stamped archive and refuses Unreleased entries" do
+    [stamp] = changelog_steps(workflow("publish"))
     version = Mix.Project.config()[:version]
     changelog = File.read!("CHANGELOG.md")
 
@@ -504,9 +371,9 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
 
     AgentBlueprintProtocol.Scratch.with_dir("changelog-stamp", fn dir ->
       script_path = Path.join(dir, "check.py")
-      hex = Path.join(dir, "package.tar")
-      contents = Path.join(dir, "contents.tar.gz")
       npm = Path.join(dir, "package.tgz")
+      [_, script] = Regex.run(~r/<<'PY'\n(.*?)^ {10}PY$/ms, stamp)
+      File.write!(script_path, String.replace(script, ~r/^ {10}/m, ""))
 
       for {text, expected_status, message} <- [
             {changelog, 0, "the packaged CHANGELOG is stamped for #{version}"},
@@ -514,64 +381,18 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
           ] do
         assert :ok =
                  :erl_tar.create(
-                   String.to_charlist(contents),
-                   [{~c"CHANGELOG.md", text}],
-                   [:compressed]
-                 )
-
-        assert :ok =
-                 :erl_tar.create(
-                   String.to_charlist(hex),
-                   [{~c"contents.tar.gz", File.read!(contents)}],
-                   []
-                 )
-
-        assert :ok =
-                 :erl_tar.create(
                    String.to_charlist(npm),
                    [{~c"package/CHANGELOG.md", text}],
                    [:compressed]
                  )
 
-        for {stamp, archive} <- [{hex_stamp, hex}, {npm_stamp, npm}] do
-          [_, script] = Regex.run(~r/<<'PY'\n(.*?)^ {10}PY$/ms, stamp)
-          File.write!(script_path, String.replace(script, ~r/^ {10}/m, ""))
+        {output, status} =
+          System.cmd("python3", ["-I", script_path, npm, version], stderr_to_stdout: true)
 
-          {output, status} =
-            System.cmd("python3", ["-I", script_path, archive, version], stderr_to_stdout: true)
-
-          assert status == expected_status, output
-          assert output =~ message
-        end
+        assert status == expected_status, output
+        assert output =~ message
       end
     end)
-  end
-
-  test "served plans skip upload only and always complete registry read-back" do
-    workflow = workflow("publish")
-    npm = job(workflow, "npm-publish")
-    hex = job(workflow, "hex-publish")
-    npm_read_back = job(workflow, "npm-kit")
-    hex_read_back = job(workflow, "hex-read-back")
-
-    assert step(npm, "Publish the npm kit (staged trusted publishing, provenance)") =~
-             "if: needs.verify.outputs.npm == 'upload'"
-
-    assert npm =~ "npm stage publish"
-    assert npm =~ "--ignore-scripts --access public --provenance"
-    assert npm =~ ~s|grep -ih 'oidc' "$HOME"/.npm/_logs/*-debug-0.log|
-    assert npm_read_back =~ "node scripts/npm_release_state.mjs read-back"
-    refute step(npm_read_back, "Read back the served npm version") =~ "if:"
-    assert hex_read_back =~ "mix run --no-mix-exs ../scripts/hex_release_state.exs read-back"
-    refute step(hex_read_back, "Read back the served Hex package and docs") =~ "if:"
-    refute hex =~ "check_hex_release.mjs"
-    refute hex =~ "check_publication.sh"
-
-    for job <- [npm, hex] do
-      assert job =~ "name: verified-release"
-      refute job =~ "mix hex.build"
-      refute job =~ "npm run build"
-    end
   end
 
   test "actions stay fully pinned and uncached and shell inputs enter through env" do
@@ -582,7 +403,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
       refute source =~ "BASELABS_RUNNER"
 
       for [_, action] <- Regex.scan(~r/^\s+uses: (.+)$/m, source) do
-        assert Regex.match?(~r/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, action)
+        assert action == @hex_action or Regex.match?(~r/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, action)
       end
 
       for step <- steps(source) do
@@ -603,14 +424,6 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     end
   end
 
-  test "publication executes no repository automation from the release commit" do
-    # Promotion lets repository metadata under .github/ differ between candidate
-    # and final only because Publish never runs a release-commit file from it.
-    source = workflow("publish")
-    refute Regex.match?(~r/^\s+uses:\s*\.\//m, source)
-    refute source =~ ".github/"
-  end
-
   test "every uploaded artifact expires after one day in-run or seven days for maintainers" do
     retention =
       for name <- ~w(ci pages publish),
@@ -628,6 +441,31 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
 
     assert Enum.sort(retention) ==
              [{"pages:pages", "1"}, {"release-assets", "7"}, {"verified-release", "1"}]
+  end
+
+  test "credential-free published-package checks need the upload and retain their measured platforms" do
+    workflow = workflow("publish")
+
+    for {name, duration, run, limit} <- [
+          {"smoke", "0.5", "44085034568", 5},
+          {"livebooks", "2.9", "44022461020", 6}
+        ] do
+      job = job(workflow, name)
+      assert job =~ "needs: [verify, read-back]"
+      assert job =~ "permissions:\n      contents: read"
+      assert job =~ "ABP_VERSION: ${{ needs.verify.outputs.version }}"
+      assert job =~ "os: [ubuntu-24.04, macos-15, windows-2025]"
+      assert job =~ "# Measured as this repository's postpublish.yml #{name} job."
+      assert job =~ "#{duration} min, run #{run}.\n    timeout-minutes: #{limit}"
+      refute job =~ "environment:"
+      refute job =~ "secrets."
+      refute job =~ "HEX_HOME"
+    end
+
+    assert job(workflow, "smoke") =~ "node scripts/postpublish_smoke.mjs"
+    livebooks = job(workflow, "livebooks")
+    assert livebooks =~ "fetch-depth: 0"
+    assert livebooks =~ "elixir scripts/verify_release_packages.exs --registry"
   end
 
   test "Pages stays an owner's default-branch dispatch" do
@@ -715,6 +553,15 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
                  env: [{"VERSION", version}]
                )
     end
+  end
+
+  defp read_workflow(name), do: YamlElixir.read_from_file!(".github/workflows/#{name}.yml")
+
+  defp named(job, name), do: Enum.find(job["steps"], &(&1["name"] == name))
+
+  defp hex_step(job) do
+    assert [step] = Enum.filter(job["steps"], &(&1["uses"] == @hex_action))
+    step
   end
 
   defp workflow(name), do: File.read!(".github/workflows/#{name}.yml")

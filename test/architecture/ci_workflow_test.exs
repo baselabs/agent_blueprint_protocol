@@ -2,7 +2,7 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
   use ExUnit.Case, async: true
 
   @workflows ~w(ci publish pages)
-  @publish_upload_jobs ~w(npm-publish hex-publish)
+  @publish_upload_jobs ~w(upload)
   @runtimes [
     {"erlef/setup-beam", [{"elixir", "elixir-version"}, {"erlang", "otp-version"}]},
     {"actions/setup-node", [{"nodejs", "node-version"}]},
@@ -174,7 +174,7 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
       |> steps()
       |> Enum.filter(&(&1 =~ "path: workflow-tools\n"))
 
-    assert checkout =~ "ref: ${{ github.sha }}\n", job_name
+    assert checkout =~ "ref: ${{ github.workflow_sha }}\n", job_name
     assert checkout =~ "persist-credentials: false\n", job_name
 
     assert checkout =~
@@ -187,17 +187,23 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
     assert reader_at < artifacts_at, job_name
   end
 
-  test "every runner job has twice its measured green duration with a five-minute floor" do
+  test "measured runner jobs have twice their green duration with a five-minute floor" do
+    unmeasured = [{"ci", "hex-qualification"}, {"publish", "upload"}, {"publish", "read-back"}]
+
     for name <- @workflows, {job_name, job} <- jobs(workflow(name)) do
       assert job =~ "    runs-on:", "#{name}/#{job_name} must be a measured runner job"
 
-      assert [_, duration, _run, timeout] =
-               Regex.run(
-                 ~r/# Twice the slowest green run, at least 5 min: (\d+\.\d+) min, run (\d+)\.\n    timeout-minutes: (\d+)\n/,
-                 job
-               )
+      if {name, job_name} in unmeasured do
+        assert job =~ "timeout-minutes: 10 # No green run yet."
+      else
+        assert [_, duration, _run, timeout] =
+                 Regex.run(
+                   ~r/# Twice the slowest green run, at least 5 min: (\d+\.\d+) min, run (\d+)\.\n    timeout-minutes: (\d+)\n/,
+                   job
+                 )
 
-      assert String.to_integer(timeout) == max(5, ceil(2 * String.to_float(duration)))
+        assert String.to_integer(timeout) == max(5, ceil(2 * String.to_float(duration)))
+      end
     end
   end
 

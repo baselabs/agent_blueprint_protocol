@@ -49,22 +49,10 @@ defmodule AgentBlueprintProtocol.ReleaseCandidateCheck do
 
     files = Mix.Project.config()[:package][:files] || []
 
-    findings =
-      if @protocol_path in files do
-        findings
-      else
-        ["release candidate: #{@protocol_path} missing from package.files" | findings]
-      end
-
-    boundary_test = read!("test/architecture/package_boundary_test.exs")
-
-    if String.contains?(boundary_test, @protocol_path) do
+    if @protocol_path in files do
       findings
     else
-      [
-        "release candidate: #{@protocol_path} missing from the package-boundary allowlists"
-        | findings
-      ]
+      ["release candidate: #{@protocol_path} missing from package.files" | findings]
     end
   end
 
