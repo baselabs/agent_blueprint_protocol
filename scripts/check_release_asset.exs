@@ -77,7 +77,8 @@ defmodule AgentBlueprintProtocol.ReleaseAssetGate do
     # erl_tar.add wants binaries, not charlists, for name/value pairs
     entries =
       Enum.map(
-        files ++
+        [{"README.md", File.read!("README.md")}] ++
+          files ++
           corpus ++
           specification ++
           for(

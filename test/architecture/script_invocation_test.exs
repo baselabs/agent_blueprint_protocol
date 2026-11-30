@@ -115,7 +115,7 @@ defmodule AgentBlueprintProtocol.Architecture.ScriptInvocationTest do
     [platforms | _] = String.split(platforms, "  typescript-consumers:\n", parts: 2)
     assert platforms =~ "os: [ubuntu-24.04, macos-15, windows-2025]"
     assert platforms =~ "mix hex.build --output"
-    assert platforms =~ "npm pack ./dist/package --ignore-scripts"
+    assert platforms =~ "npm pack . --ignore-scripts --pack-destination"
     assert platforms =~ "elixir scripts/verify_release_packages.exs --local"
 
     published = File.read!(".github/workflows/publish.yml")

@@ -50,12 +50,13 @@ the installed Hex and npm verifiers. The corresponding CI verification after
 ```sh
 VERSION=$(node scripts/release_artifact_info.mjs version)
 mix hex.build --output package.tar
-npm pack ./dist/package --ignore-scripts --pack-destination .
+npm pack . --ignore-scripts --pack-destination .
 elixir scripts/verify_release_packages.exs --local package.tar "agent-blueprint-protocol-verifier-$VERSION.tgz"
 ```
 
 Remove the two archives after verification. Local mode consumes those exact
-builds without contacting either package registry. For a published version,
+builds without contacting either package registry and checks the npm archive's
+root files against the checked-out commit. For a published version,
 use `elixir scripts/verify_release_packages.exs --registry VERSION` with that
 release's version. Registry mode checks the Hex API release checksum and npm
 `dist.integrity` before extraction.

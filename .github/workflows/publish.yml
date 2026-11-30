@@ -216,7 +216,7 @@ jobs:
         run: |
           mkdir verified-release
           cp spec/conformance/certified-results.json verified-release/certified-results.json
-          npm pack ./dist/package --ignore-scripts --pack-destination verified-release
+          npm pack . --ignore-scripts --pack-destination verified-release
           env MIX_ENV=test mix release.asset --write
           mv "verifier-${VERSION}.tar.gz" verified-release/
 
@@ -225,7 +225,7 @@ jobs:
           mkdir "$RUNNER_TEMP/packed-kit"
           tar -xzf "verified-release/agent-blueprint-protocol-verifier-${VERSION}.tgz" \
             -C "$RUNNER_TEMP/packed-kit"
-          diff --recursive --brief --exclude='package' --exclude='self_checks.*' \
+          diff --recursive --brief --exclude='self_checks.*' \
             --exclude='.DS_Store' --exclude='._*' dist "$RUNNER_TEMP/packed-kit/package/dist"
           node "$RUNNER_TEMP/packed-kit/package/dist/kit/cli.mjs" \
             > "$RUNNER_TEMP/packed-report.json"

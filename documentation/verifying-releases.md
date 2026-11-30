@@ -140,9 +140,10 @@ elixir scripts/verify_release_packages.exs --registry 1.5.1-rc.1
 The script verifies the Hex archive against the Hex API release checksum and
 the npm archive against `dist.integrity`, then extracts both in-process. It
 loads the gates and example documents from the packages. `--local HEX.tar
-NPM.tgz` accepts archives built by `mix hex.build` and
-`npm pack ./dist/package --ignore-scripts` and runs the same verification.
-Local mode verifies candidate bytes without requiring them to be published.
+NPM.tgz` accepts archives built by `mix hex.build` and, after the npm build,
+`npm pack . --ignore-scripts --pack-destination .` from the repository root.
+Local mode runs the same verification and checks the archived npm root files
+against the checked-out commit.
 Both modes read the checkout's release tags to replay historical censuses and
 the signed 0.8.x goldens under both installed packages. A missing tag history
 fails verification; fetch the historical release tags before running either

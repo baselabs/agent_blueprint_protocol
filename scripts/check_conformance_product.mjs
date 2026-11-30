@@ -42,7 +42,6 @@ try {
   run(['dist/kit/cli.mjs','conformance','run','--corpus',prior,'--results',result,...identity,'--prior-corpus-digest',index.corpus_digest,'--',...priorAdapter],2);
   run(['dist/kit/cli.mjs','conformance','run','--corpus',join(scratch,'absent'),'--',...adapter],2);
   assert.deepEqual(readFileSync('dist/release-history.json'),readFileSync('priv/release-history.json'));
-  assert.deepEqual(readFileSync('dist/package/dist/release-history.json'),readFileSync('priv/release-history.json'));
   run(['dist/kit/cli.mjs','conformance','run','--corpus','priv/conformance','--results',result,...identity,'--prior-corpus-digest',document.corpus_digest,'--',...adapter]);
   // This batch runs the full corpus once per mutation.
   run(['scripts/check_reconcile_mutations.mjs'], 0, 60_000);

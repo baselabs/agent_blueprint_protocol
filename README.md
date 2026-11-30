@@ -46,7 +46,7 @@ Verification decodes bounded JSON, negotiates protocol support, binds related ar
 | Language | Package | Install |
 | --- | --- | --- |
 | Elixir | Hex `agent_blueprint_protocol` | `{:agent_blueprint_protocol, "~> 1.5.1-rc.1"}` |
-| TypeScript | npm `@agent-blueprint-protocol/verifier` | `npm install @agent-blueprint-protocol/verifier@1.5.1-rc.1` |
+| TypeScript | npm `@agent-blueprint-protocol/verifier` | [TypeScript setup](#typescript) |
 
 The Elixir package requires Elixir 1.19 or newer on Erlang/OTP 27, 28, or 29. The npm package requires Node.js 24 or newer. Both implement protocol revision 1; the [stability policy](documentation/stability.md) lists the tested combinations.
 
@@ -59,25 +59,25 @@ bytes = File.read!(example_path)
 AgentBlueprintProtocol.canonical_bytes(blueprint) == {:ok, bytes} # => true
 ```
 
-First TypeScript verification: install the npm package above and read its [packaged samples](documentation/typescript.md#install-and-decode). Save this as `verify.mjs` and run `node verify.mjs`; it prints `valid`:
+The conformance corpus contains 747 cases. It is a collection of inputs and expected results for implementations. See the [glossary](documentation/glossary.md#conformance-corpus).
 
-```js
-import { readFileSync } from "node:fs";
-import { decodeBlueprint } from "@agent-blueprint-protocol/verifier";
+## TypeScript
 
-const result = decodeBlueprint(readFileSync(new URL("./dist/examples/echo-blueprint.json", import.meta.resolve("@agent-blueprint-protocol/verifier/package.json"))));
-console.log(result.ok ? "valid" : result.error.code); // valid
+Install the verifier and run its CLI to check the embedded conformance corpus.
+
+```sh
+npm install @agent-blueprint-protocol/verifier@1.5.1-rc.1
+npx @agent-blueprint-protocol/verifier@1.5.1-rc.1
 ```
 
 `npm view @agent-blueprint-protocol/verifier dist-tags` lists the published version for each npm tag.
 
-The conformance corpus contains 747 cases. It is a collection of inputs and expected results for implementations; see the [glossary](documentation/glossary.md#conformance-corpus).
+Import `decodeBlueprint`, `decodeDeployment`, and `decodeFederationEnvelope` from `@agent-blueprint-protocol/verifier` to read artifacts. Use `reconcile` to check a Blueprint and Deployment Manifest against host inputs. The [TypeScript guide](documentation/typescript.md) has runnable examples, CLI modes, and the full export reference.
 
 ## Documentation
 
 - [HexDocs](https://hexdocs.pm/agent_blueprint_protocol/1.5.1-rc.1/)
 - [Quickstart](documentation/quickstart.md)
-- [TypeScript guide](documentation/typescript.md)
 - [Procedure identity guide](documentation/procedure-identity.md)
 - [Conformance guide](documentation/conformance.md)
 - [Protocol specification](spec/protocol.md)

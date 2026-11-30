@@ -69,7 +69,7 @@ function promotionRule(path){
   if(path==='.github/dependabot.yml'||path.startsWith('.github/ISSUE_TEMPLATE/'))return 'repository';
   // Namespace pages also carry release-pinned documentation links.
   if(path.startsWith('site/extensions/'))return 'version';
-  if(['mix.exs','package.json','package-lock.json','README.md','verifier/README.md'].includes(path)||['documentation/','docs/','site/'].some(dir=>path.startsWith(dir)))return 'version';
+  if(['mix.exs','package.json','package-lock.json','README.md'].includes(path)||['documentation/','docs/','site/'].some(dir=>path.startsWith(dir)))return 'version';
   if(path==='priv/release-metadata.json')return 'metadata';
   if(path==='priv/release-history.json')return 'history';
   if(path==='CHANGELOG.md')return 'changelog';
@@ -133,12 +133,11 @@ function selfTest(){
   const checksum='sha-256:'+'A'.repeat(43);
   const contaminated={...promotedMetadata,package_checksums:{hex:checksum,npm:checksum}};
   assert.throws(()=>check([['priv/release-metadata.json',Buffer.from(JSON.stringify(metadata)),Buffer.from(JSON.stringify(contaminated))]],rc,final),/forbidden differences/);
-  check([['verifier/README.md',Buffer.from('npm install @agent-blueprint-protocol/verifier@'+rc),Buffer.from('npm install @agent-blueprint-protocol/verifier@'+final)]],rc,final);
-  checkTree([['verifier/README.md',Buffer.from(rc)]],rc);
   assert.equal(promotionRule('site/extensions/example/index.html'),'version');
   assert.equal(promotionRule('README.md'),'version');
   check([['mix.exs',Buffer.from('@version "'+rc+'"'),Buffer.from('@version "'+final+'"')]],rc,final);
   const readme=Buffer.from('# Example\n\n{:agent_blueprint_protocol, "~> '+rc+'"}\n\nnpm install @agent-blueprint-protocol/verifier@'+rc+'\nnpx @agent-blueprint-protocol/verifier@'+rc+' --help\n');
+  checkTree([['README.md',readme]],rc);
   const security=Buffer.from('# Security policy\n\n| Version | Supported |\n| --- | --- |\n| '+rc+' | yes |\n| 1.0.x | yes |\n| 0.8.x | yes |\n');
   const finalReadme=Buffer.from(readme.toString().replaceAll(rc,final));
   const finalSecurity=Buffer.from(security.toString().replace('| '+rc+' | yes |\n',''));

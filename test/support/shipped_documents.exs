@@ -7,7 +7,7 @@ defmodule AgentBlueprintProtocol.ShippedDocuments do
     entries =
       Mix.Project.config()[:package][:files] ++
         npm["files"] ++
-        ["verifier/README.md", "documentation", "docs"]
+        ["documentation", "docs"]
 
     entries
     |> Enum.flat_map(&documents/1)

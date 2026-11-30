@@ -3,6 +3,7 @@
 # needs this checkout's release tags and scripts. The examples run from the
 # extracted packages.
 Code.require_file("consumer_examples.exs", __DIR__)
+Code.require_file("gate_command.exs", __DIR__)
 
 unless Code.ensure_loaded?(AgentBlueprintProtocol.PackageContents) do
   Code.require_file("../lib/agent_blueprint_protocol/error.ex", __DIR__)
@@ -13,6 +14,7 @@ end
 defmodule VerifyReleasePackages do
   @moduledoc false
 
+  alias AgentBlueprintProtocol.GateCommand
   alias AgentBlueprintProtocol.PackageContents
 
   def main(["--local", hex, npm, "--write-manifest", output]),
@@ -22,6 +24,8 @@ defmodule VerifyReleasePackages do
 
   defp verify(args, output) do
     ConsumerExamples.with_packages("verify_release_packages.exs", args, fn packages ->
+      if match?(["--local" | _], args), do: verify_local_npm_contents!(packages.installed)
+
       manifest = contents_manifest!(packages)
       manifest_path = Path.join(packages.scratch, "release-manifest.json")
       bytes = IO.iodata_to_binary(:json.encode(manifest)) <> "\n"
@@ -35,6 +39,21 @@ defmodule VerifyReleasePackages do
         "release packages: installed contents, compatibility replay and package gates passed"
       )
     end)
+  end
+
+  defp verify_local_npm_contents!(installed) do
+    npm = Path.join(installed, "package")
+
+    sources =
+      Enum.map(~w(package.json README.md CHANGELOG.md LICENSE NOTICE), &{&1, &1}) ++
+        [{"dist/release-history.json", "priv/release-history.json"}]
+
+    for {packed, source} <- sources do
+      {expected, 0} = GateCommand.capture("git", ["show", "HEAD:" <> source])
+
+      unless File.read!(Path.join(npm, packed)) == expected,
+        do: raise("npm archive file #{packed} differs from committed #{source}")
+    end
   end
 
   defp contents_manifest!(%{package: hex, installed: installed}) do

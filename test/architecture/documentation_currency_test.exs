@@ -158,7 +158,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   end
 
   test "locally installed npm commands use pinned npx" do
-    readme = File.read!("verifier/README.md")
+    readme = File.read!(@readme_path)
 
     refute Regex.match?(~r/^agent-blueprint-protocol\s/m, readme),
            "npm README must use pinned npx for its locally installed CLI"
@@ -207,7 +207,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       Enum.uniq(
         shipped_markdown() ++
           Mix.Project.config()[:docs][:extras] ++
-          Path.wildcard("lib/**/*.ex") ++ ["verifier/README.md"]
+          Path.wildcard("lib/**/*.ex")
       )
 
     offenders =
@@ -345,14 +345,11 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     assert version_claims("1.0.0-rc.1") == ["1.0.0-rc.1"]
 
     # The promotion classifier owns which documents can change release pins.
-    # Read it once, including package READMEs and pages outside the Hex package.
+    # Read it once, including pages outside the Hex package.
     {rules_json, 0} = System.cmd("node", ["scripts/check_release_promotion.mjs", "--rules"])
     rules = Jason.decode!(rules_json)
 
-    documents =
-      Enum.uniq(
-        shipped_markdown() ++ Path.wildcard("verifier/*.md") ++ Path.wildcard("site/**/*.html")
-      )
+    documents = Enum.uniq(shipped_markdown() ++ Path.wildcard("site/**/*.html"))
 
     pin_offenders =
       for file <- documents,
@@ -569,8 +566,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
               "documentation/stability.md",
               "documentation/typescript.md",
               "docs/adr/0013-stability-policy.md",
-              "spec/protocol.md",
-              "verifier/README.md"
+              "spec/protocol.md"
             ] do
     package = :json.decode(File.read!("package.json"))
 

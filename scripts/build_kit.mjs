@@ -9,14 +9,13 @@
 // required, no default, no vacuous run); the WRAPPER supplies the
 // embedded corpus as the default so `npx` verifies out of the box.
 
-import { copyFileSync, cpSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 if(process.argv[2]==="--clean"){rmSync(join(root,"dist"),{recursive:true,force:true});process.exit(0);}
 
-rmSync(join(root,"dist/package"),{recursive:true,force:true});
 rmSync(join(root,"dist/corpus"),{recursive:true,force:true});
 rmSync(join(root,"dist/examples"),{recursive:true,force:true});
 cpSync(join(root,"priv/examples"),join(root,"dist/examples"),{recursive:true});
@@ -59,12 +58,3 @@ writeFileSync(binPath, kitCli, { mode: 0o755 });
 console.log("kit: staged dist/corpus, dist/release-metadata.json (embedded, byte-identical), and dist/kit/cli.mjs");
 
 cpSync(join(root,"spec"),join(root,"dist/spec"),{recursive:true});
-const packageRoot=join(root,"dist/package");
-mkdirSync(join(packageRoot,"dist"),{recursive:true});
-for(const name of ["verifier","kit","corpus","spec","examples"])cpSync(join(root,"dist",name),join(packageRoot,"dist",name),{recursive:true});
-for(const name of ["release-metadata.json","release-history.json"])copyFileSync(join(root,"dist",name),join(packageRoot,"dist",name));
-for(const name of ["CHANGELOG.md","LICENSE","NOTICE"])copyFileSync(join(root,name),join(packageRoot,name));
-copyFileSync(join(root,"verifier/README.md"),join(packageRoot,"README.md"));
-const manifest=JSON.parse(readFileSync(join(root,"package.json"),"utf8"));
-delete manifest.scripts;delete manifest.devDependencies;
-writeFileSync(join(packageRoot,"package.json"),JSON.stringify(manifest,null,2)+"\n");

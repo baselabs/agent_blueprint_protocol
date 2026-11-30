@@ -32,7 +32,7 @@ defmodule AgentBlueprintProtocol.ConsumerExamplesTest do
   end
 
   test "npm integrity rejects changed bytes and missing or unsupported integrity" do
-    bytes = File.read!("verifier/README.md")
+    bytes = File.read!("README.md")
 
     for algorithm <- [:sha256, :sha384, :sha512] do
       integrity =

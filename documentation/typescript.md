@@ -4,16 +4,11 @@ This guide is for TypeScript developers integrating the verifier. You will insta
 
 ## Prerequisites
 
-Use Node.js 24 or newer. The package is ESM-only and has no runtime dependencies. Import from the package root.
+Use Node.js 24 or newer. The package is ESM-only and has no runtime dependencies. It exports the package root and `package.json`. Importing the library does not run the CLI or access the filesystem. Public byte inputs use `Uint8Array`, and the public types work without Node global declarations.
 
 ## Install and decode
 
-In a new working directory, install the exact release. The package ships the canonical samples under `dist/examples/`:
-
-```sh
-npm init -y
-npm install @agent-blueprint-protocol/verifier@1.5.1-rc.1
-```
+In a new working directory, run `npm init -y` and use the [pinned install command](../README.md#typescript). The package ships the canonical samples under `dist/examples/`.
 
 Save the following block as `verify.mjs`, then run `node verify.mjs`. It prints `valid`.
 
@@ -321,6 +316,10 @@ The package installs the `agent-blueprint-protocol` and `verifier` commands. Bot
 
 For `conformance run`, the harness writes a results document only after receiving all expected responses and a clean adapter exit. See the [execution protocol](../spec/conformance/execution.md) for the line format and outcomes.
 
+The `--corpus`, `--prior-corpus`, `--results`, and `--serve` modes report on standard error whether the corpus digest matches the release-certified corpus. The corpus reader accepts regular files and directories, rejects symbolic links, and limits each corpus to 1,000 entries and 5,000,000 file bytes. Reports and results on standard output are JSON Canonicalization Scheme (JCS, RFC 8785) bytes without a trailing newline.
+
+To run an external adapter and publish a claim, follow the [conformance guide](conformance.md#publish-a-claim). To claim agreement with an earlier released corpus, add `--prior-corpus-digest <exact-digest>` before the adapter separator `--`. The npm package ships the runner and execution contracts under `dist/spec/`.
+
 ## Package-root reference
 
 All functions below return `Result<T>`. On denial, read `error.code` and the value-free `error.subject` path; never read `value` before checking `ok`. Parameters are required unless a default is shown. Read-only types describe data, not permission. The source contracts are [facade.ts](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.5.1-rc.1/verifier/facade.ts) and [index.ts](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.5.1-rc.1/verifier/index.ts).
@@ -348,6 +347,8 @@ All functions below return `Result<T>`. On denial, read `error.code` and the val
 | `buildResultsDocument(value: Corpus)` → `ResultsDocument` | Executes projections for the loaded corpus. Returns an object containing format, digests, and per-case rows. It does not serialize bytes or write a file. Use the CLI's `--results` for canonical output. |
 
 Decoder `Bounds` has eight optional tighten-only keys: `bytes`, `depth`, `members`, `items`, `nodes`, `string`, `key`, and `number_lexeme`. These are input parsing limits, distinct from the thirteen operational/protected fields of `BoundSet`. For example, `decodeBlueprint(bytes, {bounds: {depth: 32}})`; placing `depth` outside `bounds` does not configure it.
+
+The compiled extension registry contains the protocol's active and deprecated federation registrations. Supply other namespaces through `Support.registry` with their criticality, lifecycle state, and `schemaDigest`, and pass held schema documents in `Support.schemas`. Hosts cannot change a compiled entry's criticality or schema pin. See [host registration](extensions.md#register-a-namespace-with-the-host).
 
 ### Exported data types and constants
 

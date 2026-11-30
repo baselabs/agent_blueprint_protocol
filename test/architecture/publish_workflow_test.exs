@@ -86,7 +86,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert_before(body, "Download qualified Hex archives", "Verify both release packages")
     assert_before(body, "Verify the packed npm artifact", "Verify both release packages")
     assert_before(body, "Verify both release packages", "Plan the npm upload")
-    assert_before(body, "Check final-release promotion", "npm pack ./dist/package")
+    assert_before(body, "Check final-release promotion", "npm pack . --ignore-scripts")
     assert body =~ ~S(mix release.promote --check-final "$VERSION")
     assert body =~ ~S|expected="$(jq -er .package_sha256 "$qualified")"|
     assert body =~ ~S(test "$sha" = "$expected")

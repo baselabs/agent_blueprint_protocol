@@ -258,7 +258,7 @@ defmodule AgentBlueprintProtocol.VerifierAgreementGate do
     {json, 0} =
       AgentBlueprintProtocol.GateCommand.capture(
         AgentBlueprintProtocol.GateNode.find_node!(),
-        ["scripts/npm.mjs", "pack", "./dist/package", "--dry-run", "--json", "--ignore-scripts"],
+        ["scripts/npm.mjs", "pack", ".", "--dry-run", "--json", "--ignore-scripts"],
         cd: @root,
         stderr_to_stdout: false
       )
@@ -275,7 +275,7 @@ defmodule AgentBlueprintProtocol.VerifierAgreementGate do
       for path <- paths,
           String.starts_with?(path, "dist/"),
           String.starts_with?(path, "dist/verifier/self_checks") or
-            File.read!(Path.join([@root, "dist/package", path])) =~ ~r/testdata|self_checks/,
+            File.read!(Path.join(@root, path)) =~ ~r/testdata|self_checks/,
           do: path
 
     unless offenders == [] do

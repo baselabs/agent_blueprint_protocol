@@ -422,7 +422,7 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
         System.cmd("node", [
           "scripts/npm.mjs",
           "pack",
-          "./dist/package",
+          ".",
           "--ignore-scripts",
           "--json",
           "--pack-destination",

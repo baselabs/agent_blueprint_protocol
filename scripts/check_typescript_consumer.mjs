@@ -9,7 +9,7 @@ const root=resolve('.'),scratch=mkdtempSync(join(tmpdir(),'abp-consumer-'));
 function command(program,args,cwd=scratch,status=0,captured=false){const r=(captured?capture:stream)(program==='npm'?process.execPath:program,program==='npm'?[npm,...args]:args,{cwd,encoding:'utf8',maxBuffer:5_000_000});assert.equal(r.status,status);return r;}
 try {
   cpSync('.tool-versions',join(scratch,'.tool-versions'));
-  const packed=command('npm',['pack','./dist/package','--ignore-scripts','--json','--pack-destination',scratch],root,0,true);
+  const packed=command('npm',['pack','.','--ignore-scripts','--json','--pack-destination',scratch],root,0,true);
   const file=JSON.parse(packed.stdout)[0].filename;
   writeFileSync(join(scratch,'package.json'),'{"private":true,"type":"module"}');
   command('npm',['install','--ignore-scripts','--no-audit','--no-fund',join(scratch,file)]);

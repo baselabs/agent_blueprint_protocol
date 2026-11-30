@@ -38,7 +38,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
     assert "spec/protocol.md" in documents
     assert Enum.any?(documents, &String.starts_with?(&1, "lib/"))
     assert Enum.any?(documents, &String.match?(&1, ~r{^site/.*\.html$}))
-    assert "verifier/README.md" in documents
+    assert "README.md" in documents
 
     offenders =
       for {file, source, first_line} <-
@@ -57,7 +57,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
     config = Mix.Project.config()
     build = File.read!("scripts/build_kit.mjs")
 
-    # Source inputs to the kit (including the README renamed in the archive).
+    # Source inputs to the kit.
     inputs =
       for [_, arguments] <- Regex.scan(~r/join\(root,\s*((?:"[^"]+"\s*,?\s*)+)/, build) do
         ~r/"([^"]+)"/
@@ -174,7 +174,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
   end
 
   defp versioned_documents do
-    (["README.md", "verifier/README.md"] ++
+    (["README.md"] ++
        Enum.flat_map(~w(documentation spec docs/livebooks site), fn directory ->
          for relative <- :filelib.wildcard(~c"**/*", String.to_charlist(directory)),
              do: Path.join(directory, List.to_string(relative))
