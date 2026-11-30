@@ -76,7 +76,9 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
           name == "publish" and job_name in @publish_upload_jobs ->
             refute job =~ "id: versions", job_name
             refute job =~ ~s|scripts/toolchain.sh >> "$GITHUB_OUTPUT"|, job_name
-            assert_workflow_reader(job, job_name)
+            # The publish environment runs no repository code.
+            refute job =~ "workflow-tools", job_name
+            refute job =~ "scripts/toolchain.sh", job_name
 
           true ->
             assert job =~ "id: versions", "#{name}/#{job_name}"
@@ -134,15 +136,16 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
           tool <> ~s|="$#{variable}"|
         end
 
-      reader =
-        if name == "publish" and job_name in @publish_upload_jobs do
-          assert_workflow_reader(job, job_name)
-          "workflow-tools/scripts/toolchain.sh"
-        else
-          "scripts/toolchain.sh"
-        end
+      if name == "publish" and job_name in @publish_upload_jobs do
+        refute check =~ "toolchain.sh", "#{name}/#{job_name}: no repository code"
 
-      assert check =~ "run: #{reader} --installed " <> Enum.join(arguments, " ") <> "\n"
+        for {tool, _input} <- tools do
+          assert check =~ ~s|$TOOLCHAIN_#{String.upcase(tool)}"|, "#{name}/#{job_name}"
+        end
+      else
+        assert check =~
+                 "run: scripts/toolchain.sh --installed " <> Enum.join(arguments, " ") <> "\n"
+      end
 
       assert length(Regex.scan(~r/^          TOOLCHAIN_[A-Z]+:/m, check)) == length(tools)
 
@@ -168,25 +171,6 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
 
   # A credential job runs no release_commit code: its toolchain reader is the
   # workflow revision's byte copy, checked out alone before any artifact arrives.
-  defp assert_workflow_reader(job, job_name) do
-    [checkout] =
-      job
-      |> steps()
-      |> Enum.filter(&(&1 =~ "path: workflow-tools\n"))
-
-    assert checkout =~ "ref: ${{ github.workflow_sha }}\n", job_name
-    assert checkout =~ "persist-credentials: false\n", job_name
-
-    assert checkout =~
-             ~r{sparse-checkout: (?:\|\n(?: +/scripts/[a-z_.]+\n)*? +)?/scripts/toolchain\.sh\n},
-           job_name
-
-    refute job =~ ~r{(?<!workflow-tools/)scripts/toolchain\.sh --installed}, job_name
-    {reader_at, _} = :binary.match(job, "path: workflow-tools\n")
-    {artifacts_at, _} = :binary.match(job, "actions/download-artifact@")
-    assert reader_at < artifacts_at, job_name
-  end
-
   test "measured runner jobs have twice their green duration with a five-minute floor" do
     unmeasured = [{"ci", "hex-qualification"}, {"publish", "upload"}, {"publish", "read-back"}]
 

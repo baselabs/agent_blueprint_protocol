@@ -96,6 +96,8 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert absent["if"] == "steps.npm.outputs.npm == 'upload'"
     assert absent["run"] =~ "https://hex.pm/api/packages/#{@package}/releases/"
     assert absent["run"] =~ ~S("$status" != 404)
+    assert absent["run"] =~ "https://repo.hex.pm/docs/#{@package}-$VERSION.tar.gz"
+    assert absent["run"] =~ ~S("$docs" != 404)
 
     served = named(verify, "Exercise the served npm kit before Hex upload")
     assert served["if"] == "steps.npm.outputs.npm == 'served'"
@@ -207,7 +209,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     for step <- upload["steps"], command = step["run"] || "" do
       refute command =~ ~r/mix (?:run|compile|deps|docs|hex\.build)/
       refute command =~ "npm run"
-      refute command =~ ~r{(?<!workflow-tools/)scripts/}
+      refute command =~ "scripts/"
     end
   end
 

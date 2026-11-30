@@ -307,6 +307,13 @@ jobs:
             echo "::error::Hex is served or its release state is unknown while npm is absent"
             exit 1
           fi
+          docs="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --connect-timeout 10 --max-time 30 \
+            "https://repo.hex.pm/docs/agent_blueprint_protocol-$VERSION.tar.gz")"
+          if [[ "$docs" != 404 ]]; then
+            echo "::error::Hex docs are served or their state is unknown while npm is absent"
+            exit 1
+          fi
 
       - name: Exercise the served npm kit before Hex upload
         if: steps.npm.outputs.npm == 'served'
@@ -359,15 +366,6 @@ jobs:
             exit 1
           fi
 
-      - name: Check out the workflow's toolchain reader
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-tools
-          persist-credentials: false
-          sparse-checkout: /scripts/toolchain.sh
-          sparse-checkout-cone-mode: false
-
       - name: Set up Node
         if: needs.verify.outputs.npm == 'upload'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -380,7 +378,8 @@ jobs:
         shell: bash
         env:
           TOOLCHAIN_NODEJS: ${{ needs.verify.outputs.nodejs }}
-        run: workflow-tools/scripts/toolchain.sh --installed nodejs="$TOOLCHAIN_NODEJS"
+        # The publish environment runs no repository code: compare in the workflow.
+        run: test "$(node --version)" = "v$TOOLCHAIN_NODEJS"
 
       - name: Download the verified release artifacts
         if: needs.verify.outputs.npm == 'upload'
@@ -421,7 +420,13 @@ jobs:
         env:
           TOOLCHAIN_ELIXIR: ${{ needs.verify.outputs.elixir }}
           TOOLCHAIN_ERLANG: ${{ needs.verify.outputs.otp }}
-        run: workflow-tools/scripts/toolchain.sh --installed elixir="$TOOLCHAIN_ELIXIR" erlang="$TOOLCHAIN_ERLANG"
+        # The publish environment runs no repository code: compare in the workflow.
+        run: |
+          elixir_version="$(elixir --version | sed -n 's|^Elixir \([^ ]*\) (compiled with Erlang/OTP \([0-9]*\))$|\1-otp-\2|p')"
+          test "$elixir_version" = "$TOOLCHAIN_ELIXIR"
+          otp_versions=("$INSTALL_DIR_FOR_OTP"/releases/*/OTP_VERSION)
+          test "${#otp_versions[@]}" = 1
+          test "$(cat "${otp_versions[0]}")" = "$TOOLCHAIN_ERLANG"
 
       - name: Install the Hex client pinned by the release action
         shell: bash
