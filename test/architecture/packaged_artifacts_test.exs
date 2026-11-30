@@ -30,10 +30,11 @@ defmodule AgentBlueprintProtocol.Architecture.PackagedArtifactsTest do
 
       corpus_dir = Path.join(unpack_dir, "priv/conformance")
 
+      # Every shipped corpus file, dotfiles included, feeds the loader.
       corpus_map =
-        corpus_dir
-        |> Path.join("**/*")
-        |> Path.wildcard(match_dot: true)
+        ~c"**/*"
+        |> :filelib.wildcard(String.to_charlist(corpus_dir))
+        |> Enum.map(&Path.join(corpus_dir, List.to_string(&1)))
         |> Enum.reject(&File.dir?/1)
         |> Map.new(&{Path.relative_to(&1, corpus_dir), File.read!(&1)})
 

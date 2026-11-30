@@ -131,7 +131,7 @@ jobs:
             [[ "$run" =~ ^[1-9][0-9]*$ ]] || break
             artifacts="$(gh api --paginate --slurp \
               "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100")"
-            if jq -e 'any(.[].artifacts[]; .name == "hex-hexpm-agent_blueprint_protocol"
+            if jq --exit-status 'any(.[].artifacts[]; .name == "hex-hexpm-agent_blueprint_protocol"
               and .expired == false)' <<< "$artifacts" > /dev/null; then
               printf 'run=%s\n' "$run" >> "$GITHUB_OUTPUT"
               exit 0
@@ -434,7 +434,7 @@ jobs:
         run: |
           version="$(curl -fsSL 'https://raw.githubusercontent.com/baselabs/.github/654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2/.github/actions/hex-publish/hex-version')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test ! -e mix.exs
+          test ! -f mix.exs
           mix local.hex "$version" --force
 
       - name: Check out source
@@ -527,7 +527,7 @@ jobs:
         run: |
           version="$(curl -fsSL 'https://raw.githubusercontent.com/baselabs/.github/654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2/.github/actions/hex-publish/hex-version')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test ! -e mix.exs
+          test ! -f mix.exs
           mix local.hex "$version" --force
 
       - name: Verify served Hex archives
