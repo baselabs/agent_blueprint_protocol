@@ -627,8 +627,6 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
     end
   end
 
-  defp parse_time(_), do: nil
-
   defp dispatch_negotiation("negotiation.negotiate", input, _data, _raws) do
     with {:ok, artifact} <- tagged_field(input, "artifact"),
          {:ok, support} <- build_support(input) do
