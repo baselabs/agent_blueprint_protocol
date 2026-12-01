@@ -355,6 +355,9 @@ jobs:
       qualification-run: ${{ steps.hex.outputs.qualification-run }}
       qualification-sha256: ${{ steps.hex.outputs.qualification-sha256 }}
       version: ${{ steps.hex.outputs.version }}
+      # served: npm serves the verified bytes; staged: npm holds them for approval.
+      npm: ${{ steps.stage.outputs.npm || needs.verify.outputs.npm }}
+      npm-integrity: ${{ steps.stage.outputs.integrity }}
     steps:
       - name: Refuse refs outside the default branch
         env:
@@ -390,23 +393,33 @@ jobs:
           digest-mismatch: error
 
       - name: Publish the npm kit (staged trusted publishing, provenance)
+        id: stage
         if: needs.verify.outputs.npm == 'upload'
         working-directory: ${{ runner.temp }}
         run: |
           npm install -g --ignore-scripts npm@11.19.1 >/dev/null
           npm --version
+          archive="./verified-release/agent-blueprint-protocol-verifier-${VERSION}.tgz"
+          integrity="sha512-$(openssl dgst -sha512 -binary "$archive" | base64 -w0)"
           NPM_TAG=latest
           if [[ "${VERSION%%+*}" == *-* ]]; then NPM_TAG=rc; fi
-          if ! npm stage publish \
-            "./verified-release/agent-blueprint-protocol-verifier-${VERSION}.tgz" \
+          if ! npm stage publish "$archive" \
             --ignore-scripts --access public --provenance --tag "$NPM_TAG"; then
             echo "::error::npm upload failed or staging slot occupied; approve staged bytes on npmjs.com if held, then dispatch Publish again with the same release_commit; the next run uploads only what is missing."
             exit 1
           fi
-          echo "::notice::Approve the staged npm version on npmjs.com, then dispatch Publish with the same release_commit."
-          exit 1
+          printf 'npm=staged\nintegrity=%s\n' "$integrity" >> "$GITHUB_OUTPUT"
+          {
+            echo "### npm stage awaiting approval"
+            echo
+            echo "@agent-blueprint-protocol/verifier ${VERSION} is staged with integrity \`${integrity}\`."
+            echo "Approve it on npmjs.com, then dispatch Publish with the same release_commit."
+            echo "That run refuses unless npm serves exactly these bytes, then uploads Hex and reads back both registries."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::npm staged ${VERSION} (${integrity}); approve it on npmjs.com, then dispatch Publish with the same release_commit."
 
       - name: Set up BEAM
+        if: needs.verify.outputs.npm == 'served'
         uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: ${{ needs.verify.outputs.elixir }}
@@ -416,6 +429,7 @@ jobs:
           install-rebar: false
 
       - name: Verify installed BEAM versions
+        if: needs.verify.outputs.npm == 'served'
         shell: bash
         env:
           TOOLCHAIN_ELIXIR: ${{ needs.verify.outputs.elixir }}
@@ -429,6 +443,7 @@ jobs:
           test "$(cat "${otp_versions[0]}")" = "$TOOLCHAIN_ERLANG"
 
       - name: Install the Hex client pinned by the release action
+        if: needs.verify.outputs.npm == 'served'
         shell: bash
         working-directory: ${{ runner.temp }}
         run: |
@@ -438,6 +453,7 @@ jobs:
           mix local.hex "$version" --force
 
       - name: Check out source
+        if: needs.verify.outputs.npm == 'served'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.release_commit }}
@@ -463,7 +479,7 @@ jobs:
   read-back:
     name: Read back both registries and assemble release assets
     needs: [verify, upload]
-    if: contains(fromJSON('["corepay","palermo-git"]'), github.actor) && contains(fromJSON('["corepay","palermo-git"]'), github.triggering_actor)
+    if: contains(fromJSON('["corepay","palermo-git"]'), github.actor) && contains(fromJSON('["corepay","palermo-git"]'), github.triggering_actor) && needs.upload.outputs.npm == 'served'
     runs-on: ubuntu-24.04
     timeout-minutes: 10 # No green run yet.
     permissions:

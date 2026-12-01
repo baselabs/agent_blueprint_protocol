@@ -21,7 +21,12 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert Enum.sort(Map.keys(jobs)) == ~w(livebooks read-back smoke upload verify)
 
     for {name, job} <- jobs do
-      assert job["if"] == @owners
+      if name == "read-back" do
+        assert job["if"] == @owners <> " && needs.upload.outputs.npm == 'served'"
+      else
+        assert job["if"] == @owners
+      end
+
       assert hd(job["steps"])["name"] == "Refuse refs outside the default branch"
 
       if name == "upload" do
@@ -193,12 +198,31 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     end
 
     stage = named(upload, "Publish the npm kit (staged trusted publishing, provenance)")
+    assert stage["id"] == "stage"
     assert stage["if"] == "needs.verify.outputs.npm == 'upload'"
     assert stage["working-directory"] == "${{ runner.temp }}"
     assert stage["run"] =~ "npm stage publish"
     assert stage["run"] =~ "--ignore-scripts --access public --provenance"
-    assert String.ends_with?(stage["run"], "exit 1\n")
-    assert stage["run"] =~ "Approve the staged npm version"
+
+    # A refused stage fails the job; an accepted stage is its own outcome, not a failure.
+    [submit, accepted] = String.split(stage["run"], "\nfi\n", parts: 2)
+    assert submit =~ "exit 1"
+    refute accepted =~ "exit 1"
+    assert accepted =~ ~S(printf 'npm=staged\nintegrity=%s\n' "$integrity" >> "$GITHUB_OUTPUT")
+    assert accepted =~ "GITHUB_STEP_SUMMARY"
+    assert stage["run"] =~ ~S(openssl dgst -sha512 -binary "$archive")
+
+    assert upload["outputs"]["npm"] == "${{ steps.stage.outputs.npm || needs.verify.outputs.npm }}"
+    assert upload["outputs"]["npm-integrity"] == "${{ steps.stage.outputs.integrity }}"
+
+    for name <- [
+          "Set up BEAM",
+          "Verify installed BEAM versions",
+          "Install the Hex client pinned by the release action",
+          "Check out source"
+        ] do
+      assert named(upload, name)["if"] == "needs.verify.outputs.npm == 'served'"
+    end
     download = named(upload, "Download the verified release artifacts")
     assert download["with"]["digest-mismatch"] == "error"
 
