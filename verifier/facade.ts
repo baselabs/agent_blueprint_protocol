@@ -5,6 +5,7 @@ import * as procedure from './procedure.ts';
 import * as bp from './blueprint.ts';
 import * as dep from './deployment.ts';
 import * as fed from './federation.ts';
+import type { TerminalState } from './federation_states.ts';
 import * as neg from './negotiation.ts';
 import * as alg from './bounds_algebra.ts';
 import * as sig from './signature.ts';
@@ -60,7 +61,7 @@ export type FederationEnvelope=Artifact & {readonly kind:'federation'};
 /** Raw Ed25519 public key supplied by the caller. */
 export interface PublicKey {readonly keyId:string;readonly algorithm:'ed25519';readonly key:Uint8Array}
 /** Terminal states shared by both transport codecs. */
-export type TerminalState = fed.TerminalState;
+export type { TerminalState } from './federation_states.ts';
 /** The three facts a receiver can supply for conflict checking. */
 export interface PriorReceipt {
   readonly taskIdentity: string;

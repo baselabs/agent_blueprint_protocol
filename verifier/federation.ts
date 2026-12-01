@@ -12,6 +12,7 @@ import { coerce as coerceBounds, maximum as maxBounds } from "./bounds.ts";
 import * as blueprint from "./blueprint.ts";
 import * as canonical from "./canonical.ts";
 import * as digest from "./digest.ts";
+import { TERMINAL_STATES, type TerminalState } from "./federation_states.ts";
 import { rows as mappingRows } from "./mapping.ts";
 import { entry as compiledEntry } from "./registry.ts";
 import { field, keyfind, validate, type Spec } from "./registry_engine.ts";
@@ -22,8 +23,6 @@ import type { Value } from "./value.ts";
 export interface Envelope {
   value: Value;
 }
-
-export type TerminalState = typeof TERMINAL_STATES[number];
 
 export interface PriorReceipt {
   taskIdentity: string;
@@ -76,7 +75,6 @@ const REGULATED_MARKERS = ["pci", "phi"];
 const CLAIM_KINDS = ["correlation", "binding", "authority"];
 const CHECKPOINT_KINDS = ["input_required", "auth_required"];
 const CHECKPOINT_STATUSES = ["submitted", "working", "input_required", "auth_required"];
-const TERMINAL_STATES = ["completed", "failed", "canceled", "rejected"] as const;
 
 const NATIVE_MEMBERS = ["task_identity", "recovery_handle", "checkpoint_status", "terminal_state"];
 
