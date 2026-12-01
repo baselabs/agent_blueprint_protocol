@@ -3,6 +3,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { KNOWN_EVIDENCE_SURFACES, reconcile, decodeBlueprint, decodeDeployment } from '../../verifier/facade.ts';
 
+function clockVectorTimestamp(value) {
+  if (typeof value === 'string') return value;
+  const [year, monthAndTime] = value;
+  return `${String(year).padStart(4, '0')}-${monthAndTime}`;
+}
+
 test('reconcile reports all three host-owned time facts in the declared order', () => {
   const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
   const row = cases.find(row => row.id === 'reconcile-unsigned');
@@ -90,13 +96,15 @@ test('binding compares four-digit years in order and rejects invalid observation
   assert.equal(deployment.ok, true);
 
   const vectors = JSON.parse(readFileSync('test/support/binding_clock_vectors.json', 'utf8'));
+  const attestedAt = clockVectorTimestamp(vectors.attested_at);
   const bindings = deployment.v.value.v.find(([name]) => name === 'tool_bindings')[1].v;
   assert.ok(bindings.length > 0);
   for (const binding of bindings) {
-    binding.v.find(([name]) => name === 'attested_at')[1].v = vectors.attested_at;
+    binding.v.find(([name]) => name === 'attested_at')[1].v = attestedAt;
   }
 
-  for (const { now, code } of vectors.cases) {
+  for (const { now: timestamp, code } of vectors.cases) {
+    const now = clockVectorTimestamp(timestamp);
     const result = verifyBinding(deployment.v, blueprint.v, {
       now, maxAttestationAgeMs: vectors.max_attestation_age_ms, observed: {},
     });
@@ -303,7 +311,8 @@ test('a signed receipt cannot use a checkpoint state in the terminal field', asy
     const digest = toTagged(hash('federation_envelope', Buffer.from(jcs(envelope))));
     const header = { alg: 'Ed25519', b64: false, crit: ['b64'], kid: 'receipt' };
     const attrs = {
-      algorithm: 'Ed25519', content_digest: digest, created_at: '0100-01-01T00:00:00Z',
+      algorithm: 'Ed25519', content_digest: digest,
+      created_at: clockVectorTimestamp([100, '01-01T00:00:00Z']),
       key_id: 'receipt', purpose: 'federation-envelope',
     };
     const input = Buffer.from(jcs(header)).toString('base64url') + '.' + jcs(attrs);
@@ -318,8 +327,9 @@ test('a signed receipt cannot use a checkpoint state in the terminal field', asy
   };
 
   assert.equal(check('completed').ok, true);
-  assert.equal(check('completed', { createdBefore: '0099-12-31T23:59:59Z' }).e, 'invalid_constraint');
-  assert.equal(check('completed', { createdAfter: '0099-12-31T23:59:59Z' }).ok, true);
+  const previousYearEnd = clockVectorTimestamp([99, '12-31T23:59:59Z']);
+  assert.equal(check('completed', { createdBefore: previousYearEnd }).e, 'invalid_constraint');
+  assert.equal(check('completed', { createdAfter: previousYearEnd }).ok, true);
   assert.equal(check('working').e, 'invalid_constraint');
 });
 

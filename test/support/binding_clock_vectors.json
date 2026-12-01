@@ -1,15 +1,15 @@
 {
-  "attested_at": "0099-12-31T23:59:59Z",
+  "attested_at": [99, "12-31T23:59:59Z"],
   "max_attestation_age_ms": 1000,
   "cases": [
-    {"now": "0099-12-31T23:59:58Z", "code": "binding_attestation_stale"},
-    {"now": "0099-12-31T23:59:59Z", "code": null},
-    {"now": "0100-01-01T00:00:00Z", "code": null},
-    {"now": "0100-01-01T01:00:00+01:00", "code": null},
-    {"now": "0100-01-01T00:00:01Z", "code": "binding_attestation_stale"},
+    {"now": [99, "12-31T23:59:58Z"], "code": "binding_attestation_stale"},
+    {"now": [99, "12-31T23:59:59Z"], "code": null},
+    {"now": [100, "01-01T00:00:00Z"], "code": null},
+    {"now": [100, "01-01T01:00:00+01:00"], "code": null},
+    {"now": [100, "01-01T00:00:01Z"], "code": "binding_attestation_stale"},
     {"now": "invalid", "code": "invalid_type"},
-    {"now": "0100-01-01T00:00:00+24:00", "code": "invalid_type"},
-    {"now": "0100-01-01T00:00:00+00:60", "code": "invalid_type"},
-    {"now": "0100-01-01T00:00:00-00:00", "code": "invalid_type"}
+    {"now": [100, "01-01T00:00:00+24:00"], "code": "invalid_type"},
+    {"now": [100, "01-01T00:00:00+00:60"], "code": "invalid_type"},
+    {"now": [100, "01-01T00:00:00-00:00"], "code": "invalid_type"}
   ]
 }

@@ -563,11 +563,13 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
 
     blueprint = paired_blueprint()
 
+    attested_at = clock_vector_timestamp(vectors["attested_at"])
+
     value =
       fixture_value(
         blueprint: blueprint,
         tool_bindings: [
-          tool_binding(operation: "example.demo.read_shape", attested_at: vectors["attested_at"])
+          tool_binding(operation: "example.demo.read_shape", attested_at: attested_at)
         ]
       )
 
@@ -576,7 +578,9 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
     {:ok, manifest} = Deployment.canonical_bytes(deployment)
     digest = Digest.to_tagged(Deployment.content_digest(deployment))
 
-    for %{"now" => now, "code" => code} <- vectors["cases"] do
+    for %{"now" => timestamp, "code" => code} <- vectors["cases"] do
+      now = clock_vector_timestamp(timestamp)
+
       expected =
         if code,
           do: %{"verdict" => "invalid", "code" => code},
@@ -599,6 +603,13 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
       assert {_actual, true} = Runner.execute(row, %{}, %{}), now
     end
   end
+
+  defp clock_vector_timestamp([year, month_and_time]) do
+    padded_year = year |> Integer.to_string() |> String.pad_leading(4, "0")
+    padded_year <> "-" <> month_and_time
+  end
+
+  defp clock_vector_timestamp(text) when is_binary(text), do: text
 
   test "stage 5: stale and future attestations deny :binding_attestation_stale; fresh is green" do
     blueprint = paired_blueprint()
