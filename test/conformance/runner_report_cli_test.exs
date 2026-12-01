@@ -925,34 +925,20 @@ defmodule AgentBlueprintProtocol.Conformance.RunnerReportCliTest do
       assert agree?(denied, "ext-unknown-critical")
     end
 
-    test "deployment binding: unparseable observation time falls back nil" do
-      other_ceilings =
-        {:object,
-         [
-           {"max_attempts", {:integer, 9}},
-           {"max_concurrency", {:integer, 9}},
-           {"max_cost", {:object, [{"amount", {:integer, 9}}, {"currency", {:string, "USD"}}]}},
-           {"max_depth", {:integer, 9}},
-           {"max_descendants", {:integer, 9}},
-           {"max_elapsed_ms", {:integer, 9}},
-           {"max_fan_out", {:integer, 9}},
-           {"max_tokens", {:integer, 9}}
-         ]}
-
+    test "deployment binding: unparseable observation time denies invalid_type" do
       cases = [
         %{
           "id" => "dep-bind-time",
           "surface" => "deployment.decode",
-          "class" => "digest_mismatch",
+          "class" => "invalid_type",
           "input" => %{
             "text" => AgentBlueprintProtocol.DeploymentFixture.fixture_bytes([]),
             "binding" => %{
-              "blueprint" =>
-                AgentBlueprintProtocol.BlueprintFixture.fixture_bytes(ceilings: other_ceilings),
+              "blueprint" => AgentBlueprintProtocol.BlueprintFixture.fixture_bytes([]),
               "now" => "not-a-time"
             }
           },
-          "expected" => %{"verdict" => "invalid", "code" => "deployment_digest_mismatch"}
+          "expected" => %{"verdict" => "invalid", "code" => "invalid_type"}
         }
       ]
 
