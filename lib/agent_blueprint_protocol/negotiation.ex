@@ -471,7 +471,9 @@ defmodule AgentBlueprintProtocol.Negotiation do
     if override.criticality in [:critical, :optional] and
          override.state in [:reserved, :active, :deprecated, :retired] do
       case ExtensionRegistry.entry(namespace) do
-        {:ok, compiled} -> {:ok, %{compiled | state: override.state}}
+        {:ok, compiled} ->
+          {:ok, %{compiled | state: override.state}}
+
         :error ->
           if String.starts_with?(namespace, ["io.github.baselabs/", "io.github.baselabs."]),
             do: :malformed_override,
