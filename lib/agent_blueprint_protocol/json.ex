@@ -152,7 +152,7 @@ defmodule AgentBlueprintProtocol.Json do
   # original token, including a sign on zero or an exponent without a dot.
   defp next_number(input, counters) do
     cursor = :counters.get(counters, 3)
-    <<_::binary-size(cursor), rest::binary>> = input
+    <<_::binary-size(^cursor), rest::binary>> = input
     {token, start} = number_start(rest, cursor)
     size = number_size(token, 0)
     :counters.put(counters, 3, start + size)
