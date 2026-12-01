@@ -43,7 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The corpus contains 748 cases, digest
   `sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI`; the registry digest
   `sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI` is unchanged. Replay
-  certifies the 1.5 corpus as equivalent.
+  certifies the 1.5 corpus as equivalent. The specification digest is
+  `sha-256:hWq2vqOqUbdS_qfSI2k4TAgmQi1a8lh5hRbgqMzdyy0`.
 
 ## [1.5.1-rc.1] - 2026-11-27
 
