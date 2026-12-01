@@ -1,3 +1,4 @@
+import { parseTimestamp } from "./timestamp.ts";
 // Procedure bindings are an import stage. A denial halts the import.
 import { createHash } from 'node:crypto';
 import type { Value } from './value.ts';
@@ -55,7 +56,7 @@ const dig=(name:string,required=true):Spec=>field(name,'string',{required,check:
 const arr=(name:string,kind:Kind,minItems:number,maxItems:number,required=true):Spec=>field(name,{array:{kind}},{required,minItems,maxItems});
 const integer=(name:string):Spec=>field(name,'integer');
 const obj=(name:string,members:Spec[],required=true):Spec=>field(name,objectKind(members),{required});
-const timestamp=(name:string,required=true):Spec=>field(name,'string',{required,check:v=>v.t==='str'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v.v)&&deployment.parseTimestamp(v.v)!==null?{ok:true}:{ok:false,e:'invalid_constraint'}});
+const timestamp=(name:string,required=true):Spec=>field(name,'string',{required,check:v=>v.t==='str'&&parseTimestamp(v.v)!==null?{ok:true}:{ok:false,e:'invalid_constraint'}});
 function identity(v:Value):{ok:true}|{ok:false;e:string;subject?:(string|number)[]} {
   if(v.t!=='obj')return failure('invalid_type');
   const form=v.v.find(([k])=>k==='form')?.[1];

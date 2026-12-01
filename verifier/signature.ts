@@ -1,3 +1,4 @@
+import { parseTimestamp } from "./timestamp.ts";
 // Detached JWS verification, the mirror of AgentBlueprintProtocol.Signature:
 // RFC 7515 compact + RFC 7797 b64=false unencoded detached payload, Ed25519
 // via node:crypto (one-shot verify arg order on node ≥ 24 is
@@ -23,7 +24,6 @@ import { member, memberString } from "./corpus.ts";
 
 const HEADER_ALGORITHMS = new Set(["EdDSA", "Ed25519"]);
 const PURPOSES = new Set(["blueprint", "deployment", "federation-envelope"]);
-const CREATED_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 export interface PublicKey {
   keyId: string;
@@ -147,7 +147,7 @@ function parseParts(entry: Value): { ok: true; v: Parts } | Failure {
   if (!parsedDigest.ok) return malformed(["signed_attributes"]);
 
   const createdAt = memberString(attrs, "created_at");
-  if (createdAt === null || !CREATED_AT.test(createdAt) || !validZFormDate(createdAt)) {
+  if (createdAt === null || parseTimestamp(createdAt) === null) {
     return malformed(["signed_attributes"]);
   }
 
@@ -184,23 +184,6 @@ function parseParts(entry: Value): { ok: true; v: Parts } | Failure {
       },
     },
   };
-}
-
-// DateTime.from_iso8601's field validation for the Z whole-second form:
-// regex passes still fail on impossible dates (2026-02-31).
-function validZFormDate(stamped: string): boolean {
-  const year = Number(stamped.slice(0, 4));
-  const month = Number(stamped.slice(5, 7));
-  const day = Number(stamped.slice(8, 10));
-  const hour = Number(stamped.slice(11, 13));
-  const minute = Number(stamped.slice(14, 16));
-  const second = Number(stamped.slice(17, 19));
-  if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) {
-    return false;
-  }
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return day <= lengths[month - 1]!;
 }
 
 function check(

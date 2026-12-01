@@ -1,3 +1,4 @@
+import { parseTimestamp } from "./timestamp.ts";
 import * as procedure from "./procedure.ts";
 import * as reconcile from "./reconcile.ts";
 import * as predicate from "./predicate.ts";
@@ -259,7 +260,7 @@ function dispatch(
       const hostBounds=boundSet(host,"host_bounds");if(!hostBounds.ok)return hostBounds;
       const keys=buildKeys({t:"obj",v:[["keys",member(host,"keys")??{t:"arr",v:[]}]]});if(!keys.ok)return keys;
       const now=raw.observations?.now??null;
-      if(now!==null&&(typeof now!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(now)||deployment.parseTimestamp(now)===null))return {ok:false,e:"invalid_type",subject:["now"]};
+      if(now!==null&&parseTimestamp(now)===null)return {ok:false,e:"invalid_type",subject:["now"]};
       const result=reconcile.reconcile({value:bp.v},{value:dep.v},{hostBounds:hostBounds.v,support:support.v,keys:keys.v,procedure:procedureInputs(raw.procedure),protectedClamp:raw.protected_clamp==="acknowledge"?"acknowledge":"deny",observations:{now,maxAttestationAgeMs:raw.observations?.max_attestation_age_ms??null,observed:raw.observations&&Object.hasOwn(raw.observations,"observed")?raw.observations.observed:{}}});
       return result.ok?{ok:true,v:{evidence:result.v}}:result;
     }
@@ -785,8 +786,9 @@ function projectDeployment(deploymentValue: deployment.Deployment, input: Value)
     const decoded = blueprint.decode(Buffer.from(blueprintBytes, "utf8"));
     if (!decoded.ok) return decoded;
     const now = plainOptional(binding, "now");
+    if (now !== null && parseTimestamp(now, true) === null) return { ok: false, e: "invalid_type" };
     const observations = {
-      now: typeof now === "string" || now === false ? now : null,
+      now,
       maxAttestationAgeMs: plainOptional(binding, "max_attestation_age_ms"),
       observed: {},
     } as deployment.Observations;

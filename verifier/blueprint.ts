@@ -1,3 +1,4 @@
+import { parseTimestamp } from "./timestamp.ts";
 import { isValue } from "./value.ts";
 // The Blueprint artifact, the mirror of AgentBlueprintProtocol.Blueprint:
 // canonical verify → the 18-member registry table → the portability scan →
@@ -83,7 +84,6 @@ const COVERED_MEMBERS = [
 const EVIDENCE_MEMBERS = ["content_digest", "signatures", "attestations"];
 
 const SEGMENT = /^[a-z0-9][a-z0-9._-]*$/;
-const Z_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const CURRENCY = /^[A-Z]{3}$/;
 
 const enumSet = (values: string[]) => new Set(values);
@@ -333,7 +333,7 @@ function checkProducerName(value: Value): VResult {
 
 function checkZForm(value: Value): VResult {
   if (value.t !== "str") return { ok: false, e: "invalid_constraint" };
-  return Z_FORM.test(value.v) && validZFormDate(value.v)
+  return parseTimestamp(value.v) !== null
     ? { ok: true }
     : { ok: false, e: "invalid_constraint" };
 }
@@ -740,23 +740,6 @@ function memberListOf(members: [string, Value][], name: string): Value[] {
 
 // Artifact tables and receipt checks use the signature module's parser.
 export { attributes as signatureAttributes } from "./signature.ts";
-
-// DateTime.from_iso8601's field validation for the Z whole-second form.
-export function validZFormDate(stamped: string): boolean {
-  if (typeof stamped !== "string") return false;
-  const year = Number(stamped.slice(0, 4));
-  const month = Number(stamped.slice(5, 7));
-  const day = Number(stamped.slice(8, 10));
-  const hour = Number(stamped.slice(11, 13));
-  const minute = Number(stamped.slice(14, 16));
-  const second = Number(stamped.slice(17, 19));
-  if (Number.isNaN(year) || month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) {
-    return false;
-  }
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return day <= lengths[month - 1]!;
-}
 
 /** Sorted artifact vocabulary for a supported protocol revision. */
 export function members(revision: unknown) {

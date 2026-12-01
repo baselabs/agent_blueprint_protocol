@@ -54,3 +54,32 @@ test('reconcile credits only descriptors it actually compares', () => {
   assert.equal(skipped.ok, true);
   assert.ok(skipped.value.not_verified.includes('binding_descriptors'));
 });
+
+test('binding compares four-digit years in order and rejects invalid observation clocks', async () => {
+  const { decode: decodeBinding, verifyBinding } = await import('../../verifier/deployment.ts');
+  const { decode: decodeCore } = await import('../../verifier/blueprint.ts');
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
+  const row = cases.find(row => row.id === 'reconcile-unsigned');
+  const blueprint = decodeCore(row.input.blueprint);
+  const deployment = decodeBinding(row.input.deployment);
+  assert.equal(blueprint.ok, true);
+  assert.equal(deployment.ok, true);
+
+  const bindings = deployment.v.value.v.find(([name]) => name === 'tool_bindings')[1].v;
+  assert.ok(bindings.length > 0);
+  for (const binding of bindings) {
+    binding.v.find(([name]) => name === 'attested_at')[1].v = '0099-12-31T23:59:59Z';
+  }
+
+  for (const now of ['0100-01-01T00:00:00Z', '0100-01-01T01:00:00+01:00']) {
+    assert.equal(verifyBinding(deployment.v, blueprint.v, {
+      now, maxAttestationAgeMs: 1_000, observed: {},
+    }).ok, true, now);
+  }
+
+  for (const now of ['invalid', '0100-01-01T00:00:00+24:00', '0100-01-01T00:00:00+00:60']) {
+    assert.deepEqual(verifyBinding(deployment.v, blueprint.v, {
+      now, maxAttestationAgeMs: 1_000, observed: {},
+    }), { ok: false, e: 'invalid_type' }, now);
+  }
+});

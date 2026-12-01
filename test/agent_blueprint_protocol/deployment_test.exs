@@ -542,6 +542,30 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
              Deployment.verify_binding(deployment, blueprint, %Deployment.Observations{})
   end
 
+  test "binding compares four-digit years in order and rejects an invalid observation clock" do
+    blueprint = paired_blueprint()
+
+    value =
+      fixture_value(
+        blueprint: blueprint,
+        tool_bindings: [
+          tool_binding(operation: "example.demo.read_shape", attested_at: "0099-12-31T23:59:59Z")
+        ]
+      )
+
+    {:ok, deployment} = decode_value(value)
+
+    observed = %Deployment.Observations{
+      now: ~U[0100-01-01T00:00:00Z],
+      max_attestation_age_ms: 1_000
+    }
+
+    assert :ok = Deployment.verify_binding(deployment, blueprint, observed)
+
+    assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
+             Deployment.verify_binding(deployment, blueprint, %{observed | now: "invalid"})
+  end
+
   test "stage 5: stale and future attestations deny :binding_attestation_stale; fresh is green" do
     blueprint = paired_blueprint()
     now = ~U[2026-08-22T00:00:00Z]

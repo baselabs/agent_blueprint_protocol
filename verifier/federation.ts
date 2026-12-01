@@ -1,3 +1,4 @@
+import { parseTimestamp } from "./timestamp.ts";
 import { isValue } from "./value.ts";
 // The federation profile, the mirror of AgentBlueprintProtocol.Federation:
 // the 23-member TaskEnvelope decoded through the registry engine (carrier-key
@@ -66,7 +67,6 @@ type VResult = { ok: true } | { ok: false; e: string };
 
 const IDENTIFIER_BYTES = 512;
 const SEGMENT = /^[a-z0-9][a-z0-9._-]*$/;
-const Z_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 const CLASSIFICATION = ["public", "internal", "confidential", "restricted"];
 const REGULATED_MARKERS = ["pci", "phi"];
@@ -815,7 +815,7 @@ function freshnessCheck(signatureEntry: Value, context: Context): VResult {
   const attrs = blueprint.signatureAttributes(signatureEntry);
   if (!attrs.ok) return attrs;
 
-  const stamped = parseTimestampMs(attrs.v.createdAt);
+  const stamped = parseTimestamp(attrs.v.createdAt);
   if (stamped === null) return { ok: false, e: "invalid_type" };
 
   const inWindow =
@@ -823,22 +823,10 @@ function freshnessCheck(signatureEntry: Value, context: Context): VResult {
   return inWindow ? { ok: true } : { ok: false, e: "invalid_constraint" };
 }
 
-// The SAME double gate as the signed member: the Z-form regex rejects
-// offsets and fractions that a lenient parser alone accepts.
 function pin(value: unknown): { ok: true; v: number | null } | { ok: false; e: string } {
   if (value === undefined || value === null) return { ok: true, v: null };
-  if (typeof value !== "string" || !Z_FORM.test(value) || parseTimestampMs(value) === null) {
-    return { ok: false, e: "invalid_type" };
-  }
-  return { ok: true, v: parseTimestampMs(value) };
-}
-
-function parseTimestampMs(stamped: string): number | null {
-  const matched = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/.exec(stamped);
-  if (matched === null) return null;
-  const [, y, mo, d, h, mi, s] = matched;
-  if (!blueprint.validZFormDate(stamped)) return null;
-  return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
+  const parsed = parseTimestamp(value);
+  return parsed === null ? { ok: false, e: "invalid_type" } : { ok: true, v: parsed };
 }
 
 /** Sorted artifact vocabulary for a supported protocol revision. */

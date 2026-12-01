@@ -581,9 +581,10 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
   # additionally runs verify_binding (the live emitter of binding_stale).
   defp project_deployment(deployment, %{"binding" => binding}) do
     with {:ok, blueprint_bytes} <- fetch_binary(binding, "blueprint"),
-         {:ok, %Blueprint{} = blueprint} <- Blueprint.decode(blueprint_bytes) do
+         {:ok, %Blueprint{} = blueprint} <- Blueprint.decode(blueprint_bytes),
+         {:ok, now} <- binding_time(binding["now"]) do
       obs = %Deployment.Observations{
-        now: binding["now"] && parse_time(binding["now"]),
+        now: now,
         max_attestation_age_ms: binding["max_attestation_age_ms"],
         observed: %{}
       }
@@ -596,6 +597,19 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
   end
 
   defp project_deployment(deployment, _input), do: project_artifact(deployment)
+
+  defp binding_time(nil), do: {:ok, nil}
+
+  defp binding_time(value) do
+    with true <- is_binary(value),
+         true <-
+           Regex.match?(~r/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})\z/, value),
+         %DateTime{} = now <- parse_time(value) do
+      {:ok, now}
+    else
+      _ -> {:error, %Error{code: :invalid_type}}
+    end
+  end
 
   defp reconcile_time(nil), do: {:ok, nil}
 

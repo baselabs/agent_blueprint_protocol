@@ -1,3 +1,4 @@
+import { parseTimestamp } from "./timestamp.ts";
 import { isValue } from "./value.ts";
 // The Deployment Manifest artifact, the mirror of AgentBlueprintProtocol.Deployment:
 // canonical verify → the 19-member registry table (exact-only build-identity
@@ -78,7 +79,6 @@ const COVERED_MEMBERS = [
 const EVIDENCE_MEMBERS = ["deployment_digest", "signatures", "attestations"];
 
 const SEGMENT = /^[a-z0-9][a-z0-9._-]*$/;
-const Z_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const CURRENCY = /^[A-Z]{3}$/;
 const EXACT_CHARSET = /^[A-Za-z0-9.+-]+$/;
 
@@ -504,9 +504,8 @@ function stageRecovery(deployment: Deployment, bindings: Value[], bound: bluepri
 // now: null skips every staleness judgment (the host's governance choice).
 function stageStaleness(bindings: Value[], obs: Observations): VResult {
   if (obs.now === null) return { ok: true };
-  if (typeof obs.now !== "string") return {ok: false, e: "invalid_type"};
-  const now = parseTimestamp(obs.now);
-  if (now === null) return { ok: true }; // parse_time parity: undecodable now skips
+  const now = parseTimestamp(obs.now, true);
+  if (now === null) return { ok: false, e: "invalid_type" };
 
   if (obs.maxAttestationAgeMs !== null && !Number.isInteger(obs.maxAttestationAgeMs)) {
     return { ok: false, e: "invalid_type" };
@@ -672,7 +671,7 @@ function checkIdentityString(value: Value): VResult {
 
 function checkZForm(value: Value): VResult {
   if (value.t !== "str") return { ok: false, e: "invalid_constraint" };
-  return Z_FORM.test(value.v) && blueprint.validZFormDate(value.v)
+  return parseTimestamp(value.v) !== null
     ? { ok: true }
     : { ok: false, e: "invalid_constraint" };
 }
@@ -875,24 +874,6 @@ function scanEvidenceKeyIds(members: [string, Value][]): VResult {
 function normalizeBounds(bounds?: Bounds | Record<string, unknown>): { ok: true; v: Bounds } | { ok: false; e: string; subject?: (string|number)[] } {
   if (bounds === undefined) return { ok: true, v: maxBounds() };
   return coerceBounds(bounds as Record<string, unknown>);
-}
-
-// Z-form whole-second timestamps → epoch milliseconds; null when undecodable
-// (DateTime.from_iso8601 parity, restricted to the calendar-valid Z form the
-// tables already enforce).
-export function parseTimestamp(stamped: string): number | null {
-  if (typeof stamped !== "string") return null;
-  const matched = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(Z|[+-]\d{2}:\d{2})$/.exec(stamped);
-  if (matched === null) return null;
-  const [, y, mo, d, h, mi, s, zone] = matched;
-  if (!blueprint.validZFormDate(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`)) return null;
-  let ms = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
-  if (zone !== "Z") {
-    const sign = zone[0] === "-" ? -1 : 1;
-    const offset = Number(zone.slice(1, 3)) * 60 + Number(zone.slice(4, 6));
-    ms -= sign * offset * 60_000;
-  }
-  return ms;
 }
 
 /** Sorted artifact vocabulary for a supported protocol revision. */
