@@ -16,7 +16,10 @@ defmodule AgentBlueprintProtocol.Predicate do
   @moduledoc since: "1.0.0"
   @node_ceiling 256
 
-  alias AgentBlueprintProtocol.{Canonicalization, Json, Schema}
+  alias AgentBlueprintProtocol.{Bounds, Canonicalization, Json, Schema}
+
+  @json_member_ceiling Bounds.maximum().members
+  @json_key_ceiling Bounds.maximum().key
 
   @fold_ops ["and", "or"]
   @not_ops ["not"]
@@ -73,10 +76,7 @@ defmodule AgentBlueprintProtocol.Predicate do
   defp port_names?(_), do: false
 
   defp validate_shape(predicate, ports) do
-    with :ok <- tagged_value(predicate),
-         {:ok, _nodes} <- shape(predicate, ports, 0) do
-      :ok
-    end
+    with {:ok, _nodes} <- shape(predicate, ports, 0), do: :ok
   end
 
   defp tagged_value(value) do
@@ -136,23 +136,31 @@ defmodule AgentBlueprintProtocol.Predicate do
   # Hand-built objects can carry duplicate members the decoder would have
   # rejected, and non-pair elements the algebra never admits; deny both
   # here rather than let keyfind pick a winner or the walk raise.
-  defp no_duplicate_members(members) do
-    names =
-      Enum.map(members, fn
-        {name, _} when is_binary(name) -> name
-        _not_a_pair -> :malformed
-      end)
+  defp no_duplicate_members(members),
+    do: no_duplicate_members(members, MapSet.new(), @json_member_ceiling)
 
-    if :malformed in names or length(names) != length(Enum.uniq(names)),
-      do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}},
-      else: :ok
+  defp no_duplicate_members([], _names, _remaining), do: :ok
+
+  defp no_duplicate_members([{name, _value} | rest], names, remaining)
+       when remaining > 0 and is_binary(name) and byte_size(name) <= @json_key_ceiling do
+    if String.valid?(name) and not MapSet.member?(names, name),
+      do: no_duplicate_members(rest, MapSet.put(names, name), remaining - 1),
+      else: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
   end
+
+  defp no_duplicate_members(_malformed, _names, _remaining),
+    do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
   defp op_of(members) do
     case List.keyfind(members, "op", 0) do
-      {"op", {:string, op}} when is_binary(op) -> {:ok, op}
-      {"op", _other} -> {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
-      nil -> {:error, %AgentBlueprintProtocol.Error{code: :missing_required_field}}
+      {"op", {:string, op} = value} ->
+        with :ok <- tagged_value(value), do: {:ok, op}
+
+      {"op", _other} ->
+        {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+      nil ->
+        {:error, %AgentBlueprintProtocol.Error{code: :missing_required_field}}
     end
   end
 
@@ -183,35 +191,46 @@ defmodule AgentBlueprintProtocol.Predicate do
 
   defp operand_shapes(members, op, ports, count) when op in @arg_ops do
     with {:ok, items} <- array_member(members, "args"),
-         :ok <- arity_check(op, length(items)) do
+         :ok <- arity_check(op, items) do
       arg_shapes(items, ports, count)
     end
   end
 
   defp operand_shapes(members, op, ports, count) when op in @path_ops do
-    with :ok <- path_member(members, ports),
-         :ok <- values_member_when_needed(op, members) do
+    with :ok <- json_operand(op, members),
+         :ok <- path_member(members, ports) do
       {:ok, count}
     end
   end
 
-  defp arity_check(op, n) when op in @fold_ops and n >= 1, do: :ok
-  defp arity_check(_not, 1), do: :ok
+  defp arity_check(op, [_ | _]) when op in @fold_ops, do: :ok
+  defp arity_check("not", [_]), do: :ok
 
-  defp arity_check(_op, _n),
+  defp arity_check(_op, items) when length(items) >= 0,
     do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_cardinality}}
 
-  defp values_member_when_needed("in", members), do: values_member(members)
-  defp values_member_when_needed(_op, _members), do: :ok
+  defp arity_check(_op, _items),
+    do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
-  defp arg_shapes(items, ports, count) do
-    Enum.reduce_while(items, {:ok, count}, fn item, {:ok, acc} ->
-      case shape(item, ports, acc) do
-        {:ok, nodes} -> {:cont, {:ok, nodes}}
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
+  defp json_operand(op, members) when op in @compare_ops do
+    {"value", value} = List.keyfind(members, "value", 0)
+    tagged_value(value)
   end
+
+  defp json_operand("in", members) do
+    with {:ok, values} <- array_member(members, "values"), do: tagged_value({:array, values})
+  end
+
+  defp json_operand(_op, _members), do: :ok
+
+  defp arg_shapes([], _ports, count), do: {:ok, count}
+
+  defp arg_shapes([item | rest], ports, count) do
+    with {:ok, next} <- shape(item, ports, count), do: arg_shapes(rest, ports, next)
+  end
+
+  defp arg_shapes(_malformed, _ports, _count),
+    do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
   defp array_member(members, name) do
     case List.keyfind(members, name, 0) do
@@ -222,8 +241,8 @@ defmodule AgentBlueprintProtocol.Predicate do
 
   defp path_member(members, ports) do
     case List.keyfind(members, "path", 0) do
-      {"path", {:array, segments}} when is_list(segments) ->
-        path_segments(segments, ports)
+      {"path", {:array, segments} = path} ->
+        with :ok <- tagged_value(path), do: path_segments(segments, ports)
 
       {"path", _other} ->
         {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
@@ -248,16 +267,6 @@ defmodule AgentBlueprintProtocol.Predicate do
     if MapSet.member?(ports, root),
       do: :ok,
       else: {:error, %AgentBlueprintProtocol.Error{code: :predicate_path_unresolved}}
-  end
-
-  defp values_member(members) do
-    case List.keyfind(members, "values", 0) do
-      {"values", {:array, items}} when is_list(items) ->
-        :ok
-
-      {"values", _other} ->
-        {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
-    end
   end
 
   # ---- evaluation ----------------------------------------------------------------

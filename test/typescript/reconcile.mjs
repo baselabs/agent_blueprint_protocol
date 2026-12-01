@@ -202,6 +202,25 @@ test('predicate refuses duplicate members before resolving paths', async () => {
   });
 });
 
+test('constructed predicates reach the predicate node ceiling', async () => {
+  const { evaluate, validate } = await import('../../verifier/predicate.ts');
+  const { arr, int, obj, str } = await import('../../verifier/value.ts');
+  const negate = predicate => obj([['op', str('not')], ['args', arr([predicate])]]);
+  let predicate = obj([
+    ['op', str('eq')], ['path', arr([str('input')])], ['value', int(1)],
+  ]);
+  const ports = new Map([['input', int(1)]]);
+  for (let i = 0; i < 255; i++) predicate = negate(predicate);
+
+  assert.deepEqual(validate(predicate, ['input']), { ok: true });
+  assert.deepEqual(evaluate(predicate, ports), { ok: true, v: false });
+
+  const overflow = negate(predicate);
+  const denial = { ok: false, e: 'predicate_nodes_exceeded' };
+  assert.deepEqual(validate(overflow, ['input']), denial);
+  assert.deepEqual(evaluate(overflow, ports, ['input']), denial);
+});
+
 test('an output schema assertion cannot target an input port', async () => {
   const { fromValue } = await import('../../verifier/blueprint.ts');
   const { tagged } = await import('../../verifier/plain.ts');

@@ -1,15 +1,17 @@
-import { encode } from "./canonical.ts";
-import { isValue } from "./value.ts";
 // The closed, portable boolean predicate algebra, the mirror of
 // AgentBlueprintProtocol.Predicate's validate/2 (the shape walk the Blueprint
 // root hook consumes): closed operator world, per-operator operand members,
 // the 256-node ceiling, and the pinned per-node check order
-// (op presence → op value → unknown member → missing operand → operand
-// type/cardinality → path[0] → node ceiling, counted depth-first on entry).
+// (object → node ceiling → duplicate checks → operator → unknown member
+// → missing operand → operand type/cardinality → path[0]).
 
+import { maximum } from "./bounds.ts";
+import { encode } from "./canonical.ts";
+import { equal as schemaEqual } from "./schema.ts";
 import type { Value } from "./value.ts";
 
 const NODE_CEILING = 256;
+const JSON_BOUNDS = maximum();
 
 type Reason =
   | "predicate_op_unknown"
@@ -21,14 +23,11 @@ type Reason =
   | "invalid_cardinality";
 
 type VResult = { ok: true } | { ok: false; e: Reason };
+type ShapeResult = { ok: true; v: number } | { ok: false; e: Reason };
 
 const FOLD_OPS = ["and", "or"];
-const NOT_OPS = ["not"];
 const COMPARE_OPS = ["eq", "ne", "lt", "lte", "gt", "gte"];
-const MEMBER_OPS = ["in"];
-const PRESENCE_OPS = ["present", "absent"];
-const ARG_OPS = [...FOLD_OPS, ...NOT_OPS];
-const PATH_OPS = [...COMPARE_OPS, ...MEMBER_OPS, ...PRESENCE_OPS];
+const ARG_OPS = [...FOLD_OPS, "not"];
 
 // operand name lists per operator
 const OPERANDS: Record<string, string[]> = {
@@ -47,16 +46,24 @@ const OPERANDS: Record<string, string[]> = {
 };
 
 export function validate(predicate: Value, portNames: string[]): VResult {
-  if (!isValue(predicate) || !encode(predicate).ok || !Array.isArray(portNames) || portNames.some((name) => typeof name !== "string")) return { ok: false, e: "invalid_type" };
-  const ports = new Set(portNames);
+  if (!Array.isArray(portNames)) return { ok: false, e: "invalid_type" };
+  for (const name of portNames) {
+    if (typeof name !== "string") return { ok: false, e: "invalid_type" };
+  }
+  return validateShape(predicate, new Set(portNames));
+}
+
+function validateShape(predicate: Value, ports: Set<string> | null): VResult {
   const result = shape(predicate, ports, 0);
   return result.ok ? { ok: true } : { ok: false, e: result.e };
 }
 
 // ---- shape walk -----------------------------------------------------------------------
 
-function shape(predicate: Value, ports: Set<string> | null, count: number): { ok: true; v: number } | { ok: false; e: Reason } {
-  if (predicate.t !== "obj") return { ok: false, e: "invalid_type" };
+function shape(predicate: Value, ports: Set<string> | null, count: number): ShapeResult {
+  if (typeof predicate !== "object" || predicate?.t !== "obj" || !Array.isArray(predicate.v)) {
+    return { ok: false, e: "invalid_type" };
+  }
   const members = predicate.v;
 
   if (count + 1 > NODE_CEILING) return { ok: false, e: "predicate_nodes_exceeded" };
@@ -75,19 +82,23 @@ function shape(predicate: Value, ports: Set<string> | null, count: number): { ok
 }
 
 function noDuplicateMembers(members: [string, Value][]): boolean {
+  if (members.length > JSON_BOUNDS.members) return false;
   const names = new Set<string>();
-  for (const [name] of members) {
-    if (typeof name !== "string") return false;
-    if (names.has(name)) return false;
+  for (const pair of members) {
+    if (!Array.isArray(pair) || pair.length !== 2) return false;
+    const [name] = pair;
+    if (typeof name !== "string" || Buffer.byteLength(name) > JSON_BOUNDS.key ||
+        Buffer.from(name).toString("utf8") !== name || names.has(name)) return false;
     names.add(name);
   }
   return true;
 }
 
 function opOf(members: [string, Value][]): { ok: true; v: string } | { ok: false; e: Reason } {
-  const found = keyfind(members, "op");
-  if (found === null) return { ok: false, e: "missing_required_field" };
-  if (found.t !== "str") return { ok: false, e: "invalid_type" };
+  const entry = members.find(([name]) => name === "op");
+  if (!entry) return { ok: false, e: "missing_required_field" };
+  const found = entry[1];
+  if (found?.t !== "str" || !encode(found).ok) return { ok: false, e: "invalid_type" };
   return { ok: true, v: found.v };
 }
 
@@ -103,7 +114,9 @@ function closedMembers(members: [string, Value][], op: string): VResult {
 
 function operandsPresent(members: [string, Value][], op: string): VResult {
   for (const name of OPERANDS[op]!) {
-    if (keyfind(members, name) === null) return { ok: false, e: "missing_required_field" };
+    if (!members.some(([member]) => member === name)) {
+      return { ok: false, e: "missing_required_field" };
+    }
   }
   return { ok: true };
 }
@@ -113,7 +126,7 @@ function operandShapes(
   op: string,
   ports: Set<string> | null,
   count: number,
-): { ok: true; v: number } | { ok: false; e: Reason } {
+): ShapeResult {
   if (ARG_OPS.includes(op)) {
     const args = arrayMember(members, "args");
     if (!args.ok) return args;
@@ -121,14 +134,18 @@ function operandShapes(
     return argShapes(args.v, ports, count);
   }
 
-  // path ops
+  if (!validJsonOperand(members, op)) return { ok: false, e: "invalid_type" };
   const path = pathMember(members, ports);
   if (!path.ok) return path;
-  if (op === "in") {
-    const values = valuesMember(members);
-    if (!values.ok) return values;
-  }
   return { ok: true, v: count };
+}
+
+function validJsonOperand(members: [string, Value][], op: string): boolean {
+  if (op === "in") {
+    const values = keyfind(members, "values");
+    return values?.t === "arr" && encode(values).ok;
+  }
+  return !COMPARE_OPS.includes(op) || encode(keyfind(members, "value")).ok;
 }
 
 function arityOk(op: string, n: number): boolean {
@@ -140,7 +157,7 @@ function argShapes(
   items: Value[],
   ports: Set<string> | null,
   count: number,
-): { ok: true; v: number } | { ok: false; e: Reason } {
+): ShapeResult {
   let acc = count;
   for (const item of items) {
     const result = shape(item, ports, acc);
@@ -150,44 +167,25 @@ function argShapes(
   return { ok: true, v: acc };
 }
 
-function arrayMember(members: [string, Value][], name: string): { ok: true; v: Value[] } | { ok: false; e: Reason } {
+function arrayMember(
+  members: [string, Value][],
+  name: string,
+): { ok: true; v: Value[] } | { ok: false; e: Reason } {
   const found = keyfind(members, name);
-  if (found !== null && found.t === "arr") return { ok: true, v: found.v };
+  if (typeof found === "object" && found?.t === "arr" && Array.isArray(found.v)) {
+    return { ok: true, v: found.v };
+  }
   return { ok: false, e: "invalid_type" };
 }
 
 function pathMember(members: [string, Value][], ports: Set<string> | null): VResult {
   const found = keyfind(members, "path");
-  if (found === null || found.t !== "arr") return { ok: false, e: "invalid_type" };
+  if (found?.t !== "arr" || !encode(found).ok) return { ok: false, e: "invalid_type" };
   const segments = found.v;
   if (segments.length === 0) return { ok: false, e: "invalid_type" };
   if (!segments.every((s) => s.t === "str")) return { ok: false, e: "invalid_type" };
   const root = (segments[0] as { t: "str"; v: string }).v;
   return ports === null || ports.has(root) ? { ok: true } : { ok: false, e: "predicate_path_unresolved" };
-}
-
-function valuesMember(members: [string, Value][]): VResult {
-  const found = keyfind(members, "values");
-  if (found === null || found.t !== "arr") return { ok: false, e: "invalid_type" };
-  if (!found.v.every(wellFormed)) return { ok: false, e: "invalid_type" };
-  return { ok: true };
-}
-
-// `value`/`values` operands carry arbitrary tagged JSON; they must still be
-// well-formed tagged values or evaluate-time equality would crash.
-function wellFormed(value: Value): boolean {
-  switch (value.t) {
-    case "null":
-    case "bool":
-    case "int":
-    case "float":
-    case "str":
-      return true;
-    case "arr":
-      return value.v.every(wellFormed);
-    case "obj":
-      return value.v.every(([name, member]) => typeof name === "string" && wellFormed(member));
-  }
 }
 
 function keyfind(members: [string, Value][], name: string): Value | null {
@@ -197,8 +195,9 @@ function keyfind(members: [string, Value][], name: string): Value | null {
 
 export function evaluate(predicate: Value, ports: Map<string, Value>, portNames?: string[]): {ok:true;v:boolean}|{ok:false;e:string} {
   if (!(ports instanceof Map) || !encode({ t: "obj", v: [...ports] }).ok) return {ok:false,e:'invalid_type'};
-  if (!isValue(predicate) || (portNames === undefined && !encode(predicate).ok)) return {ok:false,e:"invalid_type"};
-  const checked = portNames === undefined ? shape(predicate, null, 0) : validate(predicate, portNames);
+  const checked = portNames === undefined
+    ? validateShape(predicate, null)
+    : validate(predicate, portNames);
   if (!checked.ok) return checked;
   return apply(predicate);
   function resolve(path: Value): Value | null {
@@ -234,4 +233,3 @@ export function evaluate(predicate: Value, ports: Map<string, Value>, portNames?
     return {ok:true,v:op==='lt'?order<0:op==='lte'?order<=0:op==='gt'?order>0:order>=0};
   }
 }
-import { equal as schemaEqual } from './schema.ts';

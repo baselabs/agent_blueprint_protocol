@@ -122,9 +122,13 @@ defmodule AgentBlueprintProtocol.PredicateTest do
   test "node count over predicate_nodes (256) denies :predicate_nodes_exceeded" do
     # chain(n) is n `not` nodes over one comparison leaf = n + 1 nodes total.
     assert :ok = Predicate.validate(chain(255), @ports)
+    assert {:ok, false} = Predicate.evaluate(chain(255), %{"input" => {:integer, 1}})
 
     assert {:error, %AgentBlueprintProtocol.Error{code: :predicate_nodes_exceeded}} =
              Predicate.validate(chain(256), @ports)
+
+    assert {:error, %AgentBlueprintProtocol.Error{code: :predicate_nodes_exceeded}} =
+             Predicate.evaluate(chain(256), %{"input" => {:integer, 1}})
   end
 
   test "total and never-raising on malformed tagged shapes" do
@@ -135,6 +139,8 @@ defmodule AgentBlueprintProtocol.PredicateTest do
           {:string, "op"},
           {:integer, 3},
           {:object, [{"args", {:array, []}}, {"op", {:string, "not"}}]},
+          {:object, [{"op", {:string, "and"}} | :malformed]},
+          and_apply([leaf("input") | :malformed]),
           {:object, nil}
         ] do
       assert {:error, _} = Predicate.validate(bad, @ports)
@@ -409,7 +415,7 @@ defmodule AgentBlueprintProtocol.PredicateTest do
     assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
              Predicate.validate(bad_values, @ports)
 
-    # well_formed? misses: object with non-binary member name, non-list array
+    # A nested object still requires binary member names.
     assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
              Predicate.validate(
                {:object,
@@ -427,7 +433,7 @@ defmodule AgentBlueprintProtocol.PredicateTest do
     assert {:error, %AgentBlueprintProtocol.Error{code: :missing_required_field}} =
              Predicate.validate({:object, [{"args", {:array, [leaf("input")]}}]}, @ports)
 
-    # every tagged kind inside in-values exercises well_formed?'s positives.
+    # Membership accepts arbitrary tagged JSON values.
     rich =
       {:object,
        [
@@ -446,7 +452,7 @@ defmodule AgentBlueprintProtocol.PredicateTest do
 
     assert :ok = Predicate.validate(rich, @ports)
 
-    # a junk term inside values denies via well_formed?'s fallback.
+    # An untagged term inside values is invalid.
     junk =
       {:object, [{"op", {:string, "in"}}, {"path", path("input")}, {"values", {:array, [5]}}]}
 

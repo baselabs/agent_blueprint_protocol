@@ -753,9 +753,12 @@ segments as object members or canonical nonnegative decimal array indices
 (`0` or a nonzero digit followed by digits). Missing paths make presence
 false and absence true; value operators deny `predicate_path_unresolved`.
 Equality and membership compare numbers mathematically and objects without
-regard to member order. Predicate operands and supplied ports MUST be valid
-bounded JSON values before path resolution. Ordering requires two numbers or two strings;
-other pairs deny unresolved. `and` and `or` evaluate operands in order and
+regard to member order. JSON operands (`path`, `value`, and `values`) and
+supplied ports MUST be valid bounded JSON values before path resolution.
+For host-constructed predicates, the predicate tree follows the predicate
+node ceiling. Received artifacts still follow the decoder ceilings.
+Ordering requires two numbers or two strings. Other pairs deny unresolved.
+`and` and `or` evaluate operands in order and
 return the first error even if another operand fixes the boolean result.
 Corpus references: every operator on `predicate`, `predicate-exact`,
 `predicate-overflow`, and `predicate-constructor`.
