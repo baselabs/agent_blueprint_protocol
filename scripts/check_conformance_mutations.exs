@@ -283,14 +283,13 @@ defmodule AgentBlueprintProtocol.ConformanceMutationGate do
       command: ["mix", "conformance.verify"]
     },
     %{
-      # Revision outside the supported set passes negotiation: the
-      # above-max case (revision 2 vs support {1}) verifies green instead
-      # of denying -> disagreement.
-      name: "revision-max-plus-one",
+      # An implemented revision outside the host's set must still deny.
+      # The negotiation tests exercise revision 1 against host support {2}.
+      name: "host-revision-membership-removed",
       path: "lib/agent_blueprint_protocol/negotiation.ex",
-      from: "      not MapSet.member?(support.revisions, revision) ->",
-      to: "      false ->",
-      command: ["mix", "conformance.verify"]
+      from: "      not implemented? or not MapSet.member?(support.revisions, revision) ->",
+      to: "      not implemented? or not is_struct(support.revisions, MapSet) ->",
+      command: ["mix", "test", "test/agent_blueprint_protocol/negotiation_test.exs"]
     },
     %{
       # The obligation meet flips strictest→loosest: the obligation-varying corpus
