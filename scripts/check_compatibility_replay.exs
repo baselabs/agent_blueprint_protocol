@@ -422,6 +422,7 @@ defmodule AgentBlueprintProtocol.CompatibilityReplayGate do
     end
   end
 
+  defp version_of(@hex_tag_prefix <> rest), do: rest
   defp version_of("v" <> rest), do: rest
 
   defp divergence_findings(%{explained: [], unexplained: []}),
