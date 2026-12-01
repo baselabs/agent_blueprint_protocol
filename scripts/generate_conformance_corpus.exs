@@ -1309,7 +1309,7 @@ vendor_artifact = fn body ->
   })
 end
 
-# ---- negotiation.negotiate (12) ----
+# ---- negotiation.negotiate (13) ----
 
 negotiation_cases = [
   %{
@@ -1332,6 +1332,20 @@ negotiation_cases = [
       "support" => fed_support
     },
     "expected" => %{"verdict" => "invalid", "code" => "protocol_revision_unsupported"}
+  },
+  %{
+    "id" => "negotiation-host-claims-unimplemented-revision",
+    "surface" => "negotiation.negotiate",
+    "class" => "revision_above_max",
+    "input" => %{
+      "artifact" => %{base_artifact | "protocol_revision" => 2},
+      "support" => %{fed_support | "revisions" => [2]}
+    },
+    "expected" => %{
+      "verdict" => "invalid",
+      "code" => "protocol_revision_unsupported",
+      "subject" => ["protocol_revision"]
+    }
   },
   %{
     "id" => "negotiation-below-min",
