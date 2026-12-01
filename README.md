@@ -100,7 +100,7 @@ bytes = File.read!(example_path)
 AgentBlueprintProtocol.canonical_bytes(blueprint) == {:ok, bytes} # => true
 ```
 
-The conformance corpus contains 747 cases. It is a collection of inputs and expected results for implementations. See the [glossary](documentation/glossary.md#conformance-corpus).
+The conformance corpus contains 748 cases. It is a collection of inputs and expected results for implementations. See the [glossary](documentation/glossary.md#conformance-corpus).
 
 ## TypeScript
 

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Export terminal commitment calculation, receipt verification, and A2A and MCP
   task carrier codecs from the TypeScript package root.
+- Certify the rejection of unimplemented protocol revisions in the
+  conformance corpus.
 
 ### Fixed
 
@@ -31,10 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   envelope and prior receipt facts, and attribute a verified issuer only
   when the signature verifies against its scoped keys. The npm CLI now
   requires trusted public keys to verify a terminal receipt in artifact mode.
+- Keep the `protocol_revision` subject on revision denials in conformance
+  results from both serve adapters.
+- Keep the federation TypeScript declarations independent of Node.js types.
 
 ### Changed
 
 - Advance verification semantics to 5. The protocol revision stays at 1.
+- The corpus contains 748 cases, digest
+  `sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI`; the registry digest
+  `sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI` is unchanged. Replay
+  certifies the 1.5 corpus as equivalent.
 
 ## [1.5.1-rc.1] - 2026-11-27
 

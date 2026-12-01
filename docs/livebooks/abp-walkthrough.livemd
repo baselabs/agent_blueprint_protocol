@@ -257,7 +257,7 @@ Map.take(report, [:agreement, :agreed, :disagreed, :total])
 <!-- livebook:{"output":true} -->
 
 ```
-%{total: 747, agreed: 747, agreement: true, disagreed: 0}
+%{total: 748, agreed: 748, agreement: true, disagreed: 0}
 ```
 
 ## Next
