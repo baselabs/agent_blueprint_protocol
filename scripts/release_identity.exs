@@ -67,7 +67,8 @@ defmodule AgentBlueprintProtocol.ReleaseIdentity do
     "sha-256:WOZcBfvCW88L6TG_66vxG1fw0QN8cCXrJxveqHgI8a4" => "diverged_by_registry_census",
     "sha-256:SvJLvMwXdYQZBjOrklsQSHQRX8PhxPHOv23C2rmFazQ" => "diverged_by_registry_census",
     "sha-256:305LYavPWYaZP_pYGcZBPploy27btWTyMhiKd7XiRb8" => "diverged_by_registry_census",
-    "sha-256:uwbwaxugSBQKC_3Byy86_3N-Z6RBCBvW7rP79SGmSLE" => "equivalent"
+    "sha-256:uwbwaxugSBQKC_3Byy86_3N-Z6RBCBvW7rP79SGmSLE" => "equivalent",
+    "sha-256:4y6KXOJ0d5mnjGt1xLpjniB049qFK_z1i_Nz_3B6EwA" => "equivalent"
   }
 
   def metadata_path, do: @metadata_path
