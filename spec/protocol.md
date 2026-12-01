@@ -827,7 +827,10 @@ refs, and checkpoint-history commitment; ANY divergence between
 receipts for one task identity MUST deny
 `federation_terminal_conflict`, not just state divergence.
 `Federation.verify_commitment` compares issuer/subject/audience
-against the receiving context (`audience_mismatch`). AgentCard
+against the receiving context (`audience_mismatch`). A flat key pool
+establishes signature validity under the supplied keys, and an issuer pin
+compares the signed claim. A verified issuer is returned only when a key
+from that issuer's scoped pool verified the signature. AgentCard
 signing carries a protobuf field-presence pre-normalization on top of
 JCS (documented in the mapping so adapters do not inherit silent
 verification failure). Correlation grants nothing.

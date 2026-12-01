@@ -599,7 +599,7 @@ export function terminalCommitment(envelope: Envelope): { ok: true; v: digest.Di
 export function verifyCommitment(
   envelope: Envelope,
   context: Context,
-): { ok: true; v: { taskIdentity: string } } | { ok: false; e: string; subject?: string[] } {
+): { ok: true; v: { taskIdentity: string; verifiedIssuer: string | null } } | { ok: false; e: string; subject?: string[] } {
   if (!envelope || !isValue(envelope.value) || envelope.value.t !== "obj") return { ok: false, e: "invalid_type" };
   const members = new Map(envelope.value.v);
 
@@ -651,7 +651,9 @@ export function verifyCommitment(
   if (!fresh.ok) return fresh;
 
   const taskIdentity = members.get("task_identity");
-  return { ok: true, v: { taskIdentity: (taskIdentity as { t: "str"; v: string }).v } };
+  const issuer = members.get("issuer");
+  const verifiedIssuer = pool.v.attributed && issuer?.t === "str" ? issuer.v : null;
+  return { ok: true, v: { taskIdentity: (taskIdentity as { t: "str"; v: string }).v, verifiedIssuer } };
 }
 
 function stringMember(members: Map<string, Value>, name: string): VResult {

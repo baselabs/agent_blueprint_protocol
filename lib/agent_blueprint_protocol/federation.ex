@@ -69,11 +69,15 @@ defmodule AgentBlueprintProtocol.Federation do
 
     @typedoc """
     A verified fact returned for a receipt.
+
+    `verified_issuer` is set only when the signature verifies under issuer-scoped keys.
+    A nil value identifies a signature verified against the receiver's flat key pool.
     """
     @type receipt_fact :: %{
             required(:task_identity) => binary(),
             required(:terminal_state) => binary(),
-            required(:terminal_commitment) => Digest.t()
+            required(:terminal_commitment) => Digest.t(),
+            optional(:verified_issuer) => binary() | nil
           }
 
     @typedoc """
@@ -394,7 +398,8 @@ defmodule AgentBlueprintProtocol.Federation do
        %{
          task_identity: task_identity,
          terminal_state: terminal_state,
-         terminal_commitment: commitment
+         terminal_commitment: commitment,
+         verified_issuer: verified_issuer(members, attributed?)
        }}
     end
   end
@@ -404,6 +409,9 @@ defmodule AgentBlueprintProtocol.Federation do
 
   def verify_commitment(_, _),
     do: {:error, %Error{code: :invalid_type, subject: ["federation_envelope"]}}
+
+  defp verified_issuer(%{"issuer" => {:string, issuer}}, true), do: issuer
+  defp verified_issuer(_, _), do: nil
 
   defp member_value_map({:object, members}), do: Map.new(members)
 

@@ -211,3 +211,23 @@ test('schema-pinned extension bodies still deny forbidden member names', async (
     observations: { now: null, maxAttestationAgeMs: null, observed: {} },
   }), { ok: false, error: { code: 'forbidden_portable_value', subject: ['deployment'] } });
 });
+
+test('receipt issuer attribution requires issuer-scoped keys', async () => {
+  const { decode, verifyCommitment } = await import('../../verifier/federation.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/federation-verify_commitment.json', 'utf8'));
+  const row = cases.find(row => row.id === 'commitment-valid');
+  const envelope = decode(row.input.envelope);
+  assert.equal(envelope.ok, true);
+  const issuer = JSON.parse(row.input.envelope).issuer;
+  const keys = row.input.context.keys.map(key => ({
+    keyId: key.key_id, key: Buffer.from(key.key, 'base64url'),
+  }));
+  const context = { keys, issuer: tagged(issuer), issuerKeySets: null, priorReceipts: [] };
+  const flat = verifyCommitment(envelope.v, context);
+  assert.equal(flat.ok, true);
+  assert.equal(flat.v.verifiedIssuer, null);
+  const scoped = verifyCommitment(envelope.v, { ...context, issuerKeySets: { [issuer]: keys } });
+  assert.equal(scoped.ok, true);
+  assert.equal(scoped.v.verifiedIssuer, issuer);
+});

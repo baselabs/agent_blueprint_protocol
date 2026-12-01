@@ -649,6 +649,20 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
                })
     end
 
+    test "an issuer pin compares a flat-pool claim without attributing the signature" do
+      env = honest_envelope()
+      issuer = "issuer-alpha"
+
+      assert {:ok, %{verified_issuer: nil}} =
+               Federation.verify_commitment(env, context(issuer: issuer))
+
+      assert {:ok, %{verified_issuer: ^issuer}} =
+               Federation.verify_commitment(
+                 env,
+                 context(issuer: issuer, issuer_key_sets: %{issuer => keys()})
+               )
+    end
+
     test "the flat pool still verifies when issuer_key_sets is nil (back-compat)" do
       env = honest_envelope()
       assert {:ok, _} = Federation.verify_commitment(env, context())
