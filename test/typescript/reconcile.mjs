@@ -316,3 +316,22 @@ test('key-shaped compatibility reference names deny portability', async () => {
   envelope.compatibility_reference[0].name = 'ab'.repeat(32);
   assert.equal(fromValue(tagged(envelope)).e, 'forbidden_portable_value');
 });
+
+test('host registrations cannot admit a Procedure under an unregistered protocol namespace', async () => {
+  const { negotiate } = await import('../../verifier/facade.ts');
+  const { hash, toTagged } = await import('../../verifier/digest.ts');
+  const deployment = decodeDeployment(readFileSync('priv/examples/echo-deployment.json', 'utf8'));
+  assert.equal(deployment.ok, true);
+  const namespace = 'io.github.baselabs.alternate/procedure';
+  const schema = { type: 'object' };
+  const schemaDigest = toTagged(hash('extension_schema', Buffer.from(JSON.stringify(schema))));
+  const value = { ...deployment.value.value, extensions: { critical: { [namespace]: {} }, optional: {} } };
+  const support = {
+    revisions: new Set([1]), coreFields: new Set(),
+    registry: { [namespace]: { owner: 'Example', criticality: 'critical', state: 'active', schemaDigest } },
+    schemas: { [namespace]: schema },
+  };
+  const result = negotiate({ ...deployment.value, value }, support);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, 'extension_unknown_critical');
+});

@@ -553,7 +553,9 @@ narrowing revision 1 artifact decoding.
 The shipped registry contains the protocol-owned federation and procedure registrations.
 Hosts supply product and third-party registrations through negotiation support:
 a namespace-keyed registry with criticality, lifecycle state, and schema digest,
-plus the schema documents they hold. An unshipped namespace uses that host entry.
+plus the schema documents they hold. An unshipped third-party namespace
+uses that host entry. Namespaces beginning with `io.github.baselabs/` or
+`io.github.baselabs.` require a compiled registration.
 For a compiled entry, a host can supply lifecycle state but MUST NOT change its
 criticality or schema pin. Both implementations expose this registration surface.
 

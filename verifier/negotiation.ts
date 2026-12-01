@@ -275,8 +275,7 @@ function extensionsCheck(value: Value, support: Support): { ok: true; v: Extensi
 
 // The host-pinned view is LIFECYCLE-ONLY over compiled entries: state may be
 // supplied, but criticality and the schema digest pin are the registry's
-// alone. Entries for namespaces the registry does not carry pass through as
-// given (the host-supplied registration surface).
+// alone. Uncompiled third-party entries pass through as host registrations.
 function resolveEntry(namespace: string, support: Support): ResolvedEntry | null {
   const override = Object.hasOwn(support.registry, namespace) ? support.registry[namespace] : undefined;
   if (override !== undefined) {
@@ -287,6 +286,9 @@ function resolveEntry(namespace: string, support: Support): ResolvedEntry | null
       const compiled = compiledEntry(namespace);
       if (compiled !== null) {
         return { criticality: compiled.criticality, state: override.state, schemaDigest: compiled.schema_digest };
+      }
+      if (namespace.startsWith("io.github.baselabs/") || namespace.startsWith("io.github.baselabs.")) {
+        return null;
       }
       return {
         criticality: override.criticality,

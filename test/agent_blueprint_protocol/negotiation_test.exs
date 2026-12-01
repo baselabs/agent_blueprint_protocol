@@ -193,6 +193,32 @@ defmodule AgentBlueprintProtocol.NegotiationTest do
     assert outcome.notices == [:extension_unknown_optional_retained]
   end
 
+  test "host registrations cannot admit a Procedure under an unregistered protocol namespace" do
+    namespace = "io.github.baselabs.alternate/procedure"
+    schema = {:object, [{"type", {:string, "object"}}]}
+    {:ok, bytes} = Canonicalization.encode(schema)
+
+    registry = %{
+      namespace =>
+        entry(
+          namespace: namespace,
+          criticality: :critical,
+          schema_digest: Digest.to_tagged(Digest.hash(:extension_schema, bytes))
+        )
+    }
+
+    value =
+      AgentBlueprintProtocol.DeploymentFixture.fixture_value(
+        extensions: extensions(critical: %{namespace => {:object, []}})
+      )
+
+    assert {:error, %AgentBlueprintProtocol.Error{code: :extension_unknown_critical}} =
+             Negotiation.negotiate(
+               value,
+               support(registry: registry, schemas: %{namespace => schema})
+             )
+  end
+
   test "criticality conflict denies in BOTH directions, before state handling" do
     # registry says critical, artifact says optional (the compiled federation entry).
     assert {:error, %AgentBlueprintProtocol.Error{code: :extension_criticality_conflict}} =

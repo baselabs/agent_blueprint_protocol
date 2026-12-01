@@ -448,8 +448,7 @@ defmodule AgentBlueprintProtocol.Negotiation do
   # be supplied (the pinning posture and the test seam), but criticality
   # and the schema digest pin are the registry's alone; a host cannot
   # re-classify or re-pin what the release compiled in. Entries for
-  # namespaces the registry does not carry pass through as given (the
-  # host-supplied registration surface).
+  # third-party namespaces the registry does not carry pass through as given.
   defp resolve_entry(namespace, support) do
     case Map.fetch(support.registry, namespace) do
       {:ok, override} ->
@@ -471,7 +470,10 @@ defmodule AgentBlueprintProtocol.Negotiation do
          override.state in [:reserved, :active, :deprecated, :retired] do
       case ExtensionRegistry.entry(namespace) do
         {:ok, compiled} -> {:ok, %{compiled | state: override.state}}
-        :error -> {:ok, override}
+        :error ->
+          if String.starts_with?(namespace, ["io.github.baselabs/", "io.github.baselabs."]),
+            do: :malformed_override,
+            else: {:ok, override}
       end
     else
       :malformed_override
