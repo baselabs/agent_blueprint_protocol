@@ -106,7 +106,7 @@ jobs:
     # Twice the slowest green run, at least 5 min: 0.9 min, run 44089335225.
     timeout-minutes: 5
     env:
-      # Serial mix only; remove when the estate Elixir pin carries the build-lock fix.
+      # Serial mix only; remove at the estate pin move to the first stable Elixir carrying upstream d3f4cc8 and b703302.
       MIX_OS_CONCURRENCY_LOCK: "0"
     steps:
       - name: Check out source (full history)
@@ -284,7 +284,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10 # No green run yet.
     env:
-      # Serial mix only; remove when the estate Elixir pin carries the build-lock fix.
+      # Serial mix only; remove at the estate pin move to the first stable Elixir carrying upstream d3f4cc8 and b703302.
       MIX_OS_CONCURRENCY_LOCK: "0"
     steps:
       - name: Check out source
@@ -427,7 +427,7 @@ jobs:
         os: [ubuntu-24.04, macos-15, windows-2025]
         node: ${{ fromJSON(needs.toolchain.outputs.nodejs_lanes) }}
     env:
-      # Serial mix only; remove when the estate Elixir pin carries the build-lock fix.
+      # Serial mix only; remove at the estate pin move to the first stable Elixir carrying upstream d3f4cc8 and b703302.
       MIX_OS_CONCURRENCY_LOCK: "0"
     steps:
       - name: Check out byte-exact source
