@@ -226,6 +226,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
         ] do
       assert named(upload, name)["if"] == "needs.verify.outputs.npm == 'served'"
     end
+
     download = named(upload, "Download the verified release artifacts")
     assert download["with"]["digest-mismatch"] == "error"
 
