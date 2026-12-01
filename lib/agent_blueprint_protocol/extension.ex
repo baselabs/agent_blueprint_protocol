@@ -45,19 +45,20 @@ defmodule AgentBlueprintProtocol.Extension do
 
       entries ->
         Enum.reduce_while(entries, :ok, fn {namespace, body}, :ok ->
-          authored? = MapSet.member?(authored, namespace)
-
-          scan =
-            if authored? and namespace != "io.github.baselabs/procedure",
-              do: Portability.scan_names(body),
-              else: Portability.scan(body)
-
-          case scan do
+          case scan_body(namespace, body, authored) do
             :ok -> {:cont, :ok}
             error -> {:halt, error}
           end
         end)
     end
+  end
+
+  defp scan_body(namespace, body, authored) do
+    authored? = MapSet.member?(authored, namespace)
+
+    if authored? and namespace != "io.github.baselabs/procedure",
+      do: Portability.scan_names(body),
+      else: Portability.scan(body)
   end
 
   @doc false

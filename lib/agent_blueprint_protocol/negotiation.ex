@@ -470,21 +470,26 @@ defmodule AgentBlueprintProtocol.Negotiation do
   defp compiled_or_self(namespace, %ExtensionRegistry{} = override) do
     if override.criticality in [:critical, :optional] and
          override.state in [:reserved, :active, :deprecated, :retired] do
-      case ExtensionRegistry.entry(namespace) do
-        {:ok, compiled} ->
-          {:ok, %{compiled | state: override.state}}
-
-        :error ->
-          if String.starts_with?(namespace, ["io.github.baselabs/", "io.github.baselabs."]),
-            do: :malformed_override,
-            else: {:ok, override}
-      end
+      override_entry(namespace, override)
     else
       :malformed_override
     end
   end
 
   defp compiled_or_self(_namespace, _not_an_entry), do: :malformed_override
+
+  defp override_entry(namespace, override) do
+    case ExtensionRegistry.entry(namespace) do
+      {:ok, compiled} -> {:ok, %{compiled | state: override.state}}
+      :error -> protocol_owned_override(namespace, override)
+    end
+  end
+
+  defp protocol_owned_override(namespace, override) do
+    if String.starts_with?(namespace, ["io.github.baselabs/", "io.github.baselabs."]),
+      do: :malformed_override,
+      else: {:ok, override}
+  end
 
   defp walk_critical([], _regions, _support, acc), do: {:ok, acc}
 
