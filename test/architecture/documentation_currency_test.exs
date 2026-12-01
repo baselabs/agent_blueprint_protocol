@@ -34,7 +34,8 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     assert contributing =~ ~r/Existing bare\s+tags remain valid/
     assert contributing =~ "No workflow creates a release or tag"
     assert contributing =~ "environment `publish`"
-    assert contributing =~ ~r/maintainer review and\s+default-branch deployment/
+    assert contributing =~ ~r/environment admits only the\s+default branch/
+    refute contributing =~ "maintainer review"
     assert contributing =~ "kci/**"
     assert contributing =~ "qualified"
     assert contributing =~ "scripts/toolchain.sh"

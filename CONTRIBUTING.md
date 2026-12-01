@@ -129,8 +129,8 @@ against the served package and docs before exchanging a package-scoped
 token and uploading any missing archives. The organization read key
 `HEX_ORG_KEY_PUBLISH_API_READ` is an environment secret passed only to the
 shared action's upload step. Maintainers configure the trusted publishers
-for `publish.yml` and environment `publish`, with maintainer review and
-default-branch deployment protection.
+for `publish.yml` and environment `publish`. The environment admits only the
+default branch; each job runs only when a release owner dispatched it.
 
 A second dispatch with the same `release_commit` finishes a held release
 after approval on npmjs.com or Hex. The qualification archives are retained
