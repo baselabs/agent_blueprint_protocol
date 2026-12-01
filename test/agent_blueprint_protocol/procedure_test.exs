@@ -143,6 +143,17 @@ defmodule AgentBlueprintProtocol.ProcedureTest do
     assert id == part["id"]
   end
 
+  test "a binding to an absent instance denies the import" do
+    original = body()
+    [instance] = original["instances"]
+    id = instance["id"]
+    binds = [%{"relation" => "part_of", "target" => "example.instances/absent"}]
+    with_missing_target = put_in(original["instances"], [Map.put(instance, "binds", binds)])
+
+    assert {:error, %Error{code: :invalid_constraint, subject: ["instances", ^id, "binds"]}} =
+             verify(with_missing_target)
+  end
+
   test "struct observations deny a typed input error without raising" do
     assert {:error, %Error{code: :invalid_type, subject: ["inputs"]}} =
              verify(body(), &put_in(&1.inventory["instances"], [%URI{}]))

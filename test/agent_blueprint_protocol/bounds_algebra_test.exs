@@ -716,6 +716,11 @@ defmodule AgentBlueprintProtocol.BoundsAlgebraTest do
            )
 
     refute Bound.narrower(
+             forged_bound(:classification_ceiling, %{ordinal: :internal, markers: [:pci]}),
+             bound(:classification_ceiling, %{ordinal: :restricted, markers: MapSet.new()})
+           )
+
+    refute Bound.narrower(
              forged_bound(:disclosure_ceiling, :bogus),
              forged_bound(:disclosure_ceiling, :summary)
            )

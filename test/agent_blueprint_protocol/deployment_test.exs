@@ -554,6 +554,24 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
              Deployment.verify_binding(mixed, blueprint, %Deployment.Observations{})
   end
 
+  test "binding rejects a missing revision and a non-object Blueprint" do
+    blueprint = paired_blueprint()
+    {:ok, deployment} = Deployment.decode(fixture_bytes([]))
+    {:object, members} = Deployment.to_value(deployment)
+    missing = %{deployment | value: {:object, List.keydelete(members, "protocol_revision", 0)}}
+    observations = %Deployment.Observations{}
+
+    assert {:error, %{code: :invalid_type, subject: ["protocol_revision"]}} =
+             Deployment.verify_binding(missing, blueprint, observations)
+
+    assert {:error, %{code: :invalid_type, subject: []}} =
+             Deployment.verify_binding(
+               deployment,
+               %{blueprint | value: {:array, []}},
+               observations
+             )
+  end
+
   test "binding compares four-digit years in order and rejects an invalid observation clock" do
     vectors =
       "../support/binding_clock_vectors.json"

@@ -434,19 +434,6 @@ defmodule AgentBlueprintProtocol.Federation do
     end
   end
 
-  defp receipt_string(receipt_members, name) do
-    case List.keyfind(receipt_members, name, 0) do
-      {^name, {:string, tagged}} ->
-        {:ok, tagged}
-
-      {^name, _other} ->
-        {:error, %Error{code: :invalid_type, subject: ["evidence_receipt", name]}}
-
-      nil ->
-        {:error, %Error{code: :missing_required_field, subject: ["evidence_receipt", name]}}
-    end
-  end
-
   defp receipt_of(members) do
     case members["evidence_receipt"] do
       {:object, receipt_members} -> {:ok, receipt_members}
@@ -476,10 +463,8 @@ defmodule AgentBlueprintProtocol.Federation do
   # the key-miss relabel); the flat pool is used only when
   # issuer_key_sets is nil; nil pools deny typed. The whole map is
   # validated up front (binary keys, list pools; not just the claimed
-  # issuer's entry); the malformed-set denial carries a STATIC subject
-  # (an error is not an echo channel); a forged absent/non-string issuer
-  # selects the literal empty pool; never a keyed lookup on a garbage
-  # claim.
+  # issuer's entry). The grammar check has already validated the issuer
+  # before any key lookup.
   defp resolve_pool(_members, %Context{issuer_key_sets: nil, keys: keys}) when is_list(keys),
     do: {:ok, keys, false}
 
@@ -489,13 +474,9 @@ defmodule AgentBlueprintProtocol.Federation do
   # Precedence is strictest-wins and structural: this clause ignores the
   # flat pool entirely (a cross-attribution that slipped through `keys`
   # must deny when sets are expressed).
-  defp resolve_pool(members, %Context{issuer_key_sets: sets}) when is_map(sets) do
-    with :ok <- valid_sets?(sets) do
-      case members["issuer"] do
-        {:string, claimed} -> {:ok, Map.get(sets, claimed, []), true}
-        _forged -> {:ok, [], true}
-      end
-    end
+  defp resolve_pool(%{"issuer" => {:string, issuer}}, %Context{issuer_key_sets: sets})
+       when is_map(sets) do
+    with :ok <- valid_sets?(sets), do: {:ok, Map.get(sets, issuer, []), true}
   end
 
   defp resolve_pool(_members, %Context{issuer_key_sets: _not_a_map}),
@@ -592,17 +573,17 @@ defmodule AgentBlueprintProtocol.Federation do
   end
 
   defp commitment_check(receipt_members, recomputed) do
-    with {:ok, tagged} <- receipt_string(receipt_members, "terminal_commitment"),
-         {:ok, declared} <- Digest.from_tagged(tagged) do
-      if Digest.equal?(declared, recomputed),
-        do: :ok,
-        else:
-          {:error,
-           %Error{code: :digest_mismatch, subject: ["evidence_receipt", "terminal_commitment"]}}
-    else
-      {:error, %Error{} = error} ->
-        {:error, error}
-    end
+    # The grammar check requires the member and validates its digest spelling.
+    {"terminal_commitment", {:string, tagged}} =
+      List.keyfind(receipt_members, "terminal_commitment", 0)
+
+    {:ok, declared} = Digest.from_tagged(tagged)
+
+    if Digest.equal?(declared, recomputed),
+      do: :ok,
+      else:
+        {:error,
+         %Error{code: :digest_mismatch, subject: ["evidence_receipt", "terminal_commitment"]}}
   end
 
   # One code for the triple; the subject path names the

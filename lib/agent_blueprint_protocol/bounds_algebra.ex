@@ -650,58 +650,37 @@ defmodule AgentBlueprintProtocol.BoundsAlgebra do
     end
   end
 
-  # Classification compares in the PRODUCT order the meet computes in
-  # (ordinal ≤ AND markers ⊇: the marker-retention rule; a marker dropped at
-  # ANY ordinal is a widening, obligations are not tradeable against
-  # scope). `a widens b` = ¬(a ⪯ b): fail-closed on every incomparable or
-  # malformed pair. Total and never-raising on forged values.
-  # The name always comes from names/0 iteration (a @table key); unlike
-  # narrower_value/3, which takes struct-forged names via Bound.narrower/2
-  # and needs its :error arm.
+  # widens?/2 validates both complete sets before comparing their values.
+  # Classification uses the product order: both the ordinal and marker
+  # retention must be at least as restrictive.
   defp widens_value(name, a, b) do
-    {:ok, {_, _, kind}} = Map.fetch(@table, name)
+    {_, _, kind} = Map.fetch!(@table, name)
     widens_kind(kind, a, b)
   end
 
-  defp widens_kind(:pos_integer, a, b) when is_integer(a) and is_integer(b), do: a > b
-  defp widens_kind(:pos_integer, _, _), do: true
+  defp widens_kind(:pos_integer, a, b), do: a > b
 
   defp widens_kind(:cost, %{amount: a_amount, currency: a_cur}, %{
          amount: b_amount,
          currency: b_cur
-       })
-       when is_integer(a_amount) and is_integer(b_amount),
+       }),
        do: a_cur != b_cur or a_amount > b_amount
-
-  defp widens_kind(:cost, _, _), do: true
 
   defp widens_kind({:scope, family, :markers}, %{ordinal: a_ord, markers: a_m}, %{
          ordinal: b_ord,
          markers: b_m
        }) do
-    case {index_of(@lattices[family], a_ord), index_of(@lattices[family], b_ord)} do
-      {ia, ib} when is_integer(ia) and is_integer(ib) ->
-        ia > ib or not markers_subset?(b_m, a_m)
-
-      _junk ->
-        true
-    end
+    widens_kind({:scope, family}, a_ord, b_ord) or not MapSet.subset?(b_m, a_m)
   end
 
-  defp widens_kind({:scope, _family, :markers}, _, _), do: true
-
   defp widens_kind({:scope, family}, a, b) do
-    case {index_of(@lattices[family], a), index_of(@lattices[family], b)} do
-      {ia, ib} when is_integer(ia) and is_integer(ib) -> ia > ib
-      _junk -> true
-    end
+    lattice = @lattices[family]
+    index_of(lattice, a) > index_of(lattice, b)
   end
 
   defp widens_kind({:obligation, family}, a, b) do
-    case {index_of(@lattices[family], a), index_of(@lattices[family], b)} do
-      {ia, ib} when is_integer(ia) and is_integer(ib) -> ia < ib
-      _junk -> true
-    end
+    lattice = @lattices[family]
+    index_of(lattice, a) < index_of(lattice, b)
   end
 
   # ---- narrower (per-bound) ------------------------------------------
