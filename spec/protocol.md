@@ -748,7 +748,8 @@ segments as object members or canonical nonnegative decimal array indices
 (`0` or a nonzero digit followed by digits). Missing paths make presence
 false and absence true; value operators deny `predicate_path_unresolved`.
 Equality and membership compare numbers mathematically and objects without
-regard to member order. Ordering requires two numbers or two strings;
+regard to member order. Predicate operands and supplied ports MUST be valid
+bounded JSON values before path resolution. Ordering requires two numbers or two strings;
 other pairs deny unresolved. `and` and `or` evaluate operands in order and
 return the first error even if another operand fixes the boolean result.
 Corpus references: every operator on `predicate`, `predicate-exact`,

@@ -16,7 +16,7 @@ defmodule AgentBlueprintProtocol.Predicate do
   @moduledoc since: "1.0.0"
   @node_ceiling 256
 
-  alias AgentBlueprintProtocol.{Json, Schema}
+  alias AgentBlueprintProtocol.{Canonicalization, Json, Schema}
 
   @fold_ops ["and", "or"]
   @not_ops ["not"]
@@ -55,16 +55,11 @@ defmodule AgentBlueprintProtocol.Predicate do
       :ok
   """
   @doc since: "1.0.0"
-  def validate(predicate, :any_root) do
-    case shape(predicate, :any_root, 0) do
-      {:ok, _nodes} -> :ok
-      {:error, _reason} = error -> error
-    end
-  end
+  def validate(predicate, :any_root), do: validate_shape(predicate, :any_root)
 
   def validate(predicate, port_names) when is_list(port_names) do
     if port_names?(port_names) do
-      validate_names(predicate, port_names)
+      validate_shape(predicate, MapSet.new(port_names))
     else
       {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
     end
@@ -77,10 +72,17 @@ defmodule AgentBlueprintProtocol.Predicate do
   defp port_names?([name | rest]) when is_binary(name), do: port_names?(rest)
   defp port_names?(_), do: false
 
-  defp validate_names(predicate, port_names) do
-    case shape(predicate, MapSet.new(port_names), 0) do
-      {:ok, _nodes} -> :ok
-      {:error, _reason} = error -> error
+  defp validate_shape(predicate, ports) do
+    with :ok <- tagged_value(predicate),
+         {:ok, _nodes} <- shape(predicate, ports, 0) do
+      :ok
+    end
+  end
+
+  defp tagged_value(value) do
+    case Canonicalization.encode(value) do
+      {:ok, _} -> :ok
+      {:error, _} -> {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
     end
   end
 
@@ -102,7 +104,8 @@ defmodule AgentBlueprintProtocol.Predicate do
     # DECLARED ports. At evaluation, a root the host did not supply is an
     # unresolvable path: a defined outcome for present/absent, an error
     # for value operators.
-    with :ok <- validate(predicate, :any_root) do
+    with :ok <- tagged_value({:object, Map.to_list(ports)}),
+         :ok <- validate(predicate, :any_root) do
       apply_node(predicate, ports)
     end
   end
@@ -250,34 +253,12 @@ defmodule AgentBlueprintProtocol.Predicate do
   defp values_member(members) do
     case List.keyfind(members, "values", 0) do
       {"values", {:array, items}} when is_list(items) ->
-        if Enum.all?(items, &well_formed?/1),
-          do: :ok,
-          else: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+        :ok
 
       {"values", _other} ->
         {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
     end
   end
-
-  # `value`/`values` operands carry arbitrary tagged JSON; they must still be
-  # well-formed tagged values or evaluate-time equality would crash.
-  defp well_formed?(:null), do: true
-  defp well_formed?({:boolean, b}), do: is_boolean(b)
-  defp well_formed?({:integer, n}), do: is_integer(n)
-  defp well_formed?({:float, f}), do: is_float(f)
-  defp well_formed?({:string, s}), do: is_binary(s)
-
-  defp well_formed?({:array, items}) when is_list(items),
-    do: Enum.all?(items, &well_formed?/1)
-
-  defp well_formed?({:object, members}) when is_list(members) do
-    Enum.all?(members, fn
-      {name, value} when is_binary(name) -> well_formed?(value)
-      _other -> false
-    end)
-  end
-
-  defp well_formed?(_other), do: false
 
   # ---- evaluation ----------------------------------------------------------------
 

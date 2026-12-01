@@ -1,3 +1,4 @@
+import { encode } from "./canonical.ts";
 import { isValue } from "./value.ts";
 // The closed, portable boolean predicate algebra, the mirror of
 // AgentBlueprintProtocol.Predicate's validate/2 (the shape walk the Blueprint
@@ -46,7 +47,7 @@ const OPERANDS: Record<string, string[]> = {
 };
 
 export function validate(predicate: Value, portNames: string[]): VResult {
-  if (!isValue(predicate) || !Array.isArray(portNames) || portNames.some((name) => typeof name !== "string")) return { ok: false, e: "invalid_type" };
+  if (!isValue(predicate) || !encode(predicate).ok || !Array.isArray(portNames) || portNames.some((name) => typeof name !== "string")) return { ok: false, e: "invalid_type" };
   const ports = new Set(portNames);
   const result = shape(predicate, ports, 0);
   return result.ok ? { ok: true } : { ok: false, e: result.e };
@@ -195,8 +196,8 @@ function keyfind(members: [string, Value][], name: string): Value | null {
 }
 
 export function evaluate(predicate: Value, ports: Map<string, Value>, portNames?: string[]): {ok:true;v:boolean}|{ok:false;e:string} {
-  if (!(ports instanceof Map) || [...ports].some(([k,v])=>typeof k !== 'string'||!isValue(v))) return {ok:false,e:'invalid_type'};
-  if (!isValue(predicate)) return {ok:false,e:"invalid_type"};
+  if (!(ports instanceof Map) || !encode({ t: "obj", v: [...ports] }).ok) return {ok:false,e:'invalid_type'};
+  if (!isValue(predicate) || (portNames === undefined && !encode(predicate).ok)) return {ok:false,e:"invalid_type"};
   const checked = portNames === undefined ? shape(predicate, null, 0) : validate(predicate, portNames);
   if (!checked.ok) return checked;
   return apply(predicate);

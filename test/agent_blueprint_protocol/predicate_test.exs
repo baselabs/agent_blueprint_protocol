@@ -13,6 +13,20 @@ defmodule AgentBlueprintProtocol.PredicateTest do
 
   # ---- shape: the grammar -----------------------------------------------------
 
+  test "duplicate members in predicate operands and supplied ports deny before resolution" do
+    value = {:object, [{"name", {:integer, 1}}, {"name", {:integer, 1}}]}
+    predicate = {:object, [{"op", {:string, "eq"}}, {"path", path("input")}, {"value", value}]}
+
+    assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
+             Predicate.evaluate(predicate, %{})
+
+    assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
+             Predicate.evaluate(cmp("eq", "input"), %{
+               "input" => {:integer, 1},
+               "config" => value
+             })
+  end
+
   test "every operator form validates green against its declared ports" do
     preds = [
       and_apply([leaf("input")]),

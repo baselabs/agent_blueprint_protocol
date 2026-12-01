@@ -157,3 +157,17 @@ test('procedure coverage edges must satisfy an explicit relation target', async 
     ok: false, e: 'invalid_constraint', subject: ['instances', part.id, 'binds'],
   });
 });
+
+test('predicate refuses duplicate members before resolving paths', async () => {
+  const { evaluate } = await import('../../verifier/predicate.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const duplicate = { t: 'obj', v: [['name', tagged(1)], ['name', tagged(1)]] };
+  const predicate = tagged({ op: 'eq', path: ['input'], value: 1 });
+  const malformed = { t: 'obj', v: predicate.v.map(([name, value]) => [
+    name, name === 'value' ? duplicate : value,
+  ]) };
+  assert.deepEqual(evaluate(malformed, new Map()), { ok: false, e: 'invalid_type' });
+  assert.deepEqual(evaluate(predicate, new Map([['input', tagged(1)], ['config', duplicate]])), {
+    ok: false, e: 'invalid_type',
+  });
+});
