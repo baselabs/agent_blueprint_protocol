@@ -231,3 +231,44 @@ test('receipt issuer attribution requires issuer-scoped keys', async () => {
   assert.equal(scoped.ok, true);
   assert.equal(scoped.v.verifiedIssuer, issuer);
 });
+
+test('a signed receipt cannot use a checkpoint state in the terminal field', async () => {
+  const envelope = JSON.parse(readFileSync('priv/examples/federation-envelope.json', 'utf8'));
+  const { terminalCommitment, verifyCommitment } = await import('../../verifier/federation.ts');
+  const { hash, toTagged } = await import('../../verifier/digest.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const { encode } = await import('../../verifier/canonical.ts');
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const jcs = value => {
+    const result = encode(tagged(value));
+    assert.equal(result.ok, true);
+    return result.v;
+  };
+
+  const check = terminalState => {
+    envelope.terminal_state = terminalState;
+    const commitment = terminalCommitment({ value: tagged(envelope) });
+    assert.equal(commitment.ok, true);
+    envelope.evidence_receipt.terminal_commitment = toTagged(commitment.v);
+    delete envelope.evidence_receipt.signature;
+    const digest = toTagged(hash('federation_envelope', Buffer.from(jcs(envelope))));
+    const header = { alg: 'Ed25519', b64: false, crit: ['b64'], kid: 'receipt' };
+    const attrs = {
+      algorithm: 'Ed25519', content_digest: digest, created_at: '0100-01-01T00:00:00Z',
+      key_id: 'receipt', purpose: 'federation-envelope',
+    };
+    const input = Buffer.from(jcs(header)).toString('base64url') + '.' + jcs(attrs);
+    envelope.evidence_receipt.signature = {
+      protected: header, signed_attributes: attrs,
+      signature: sign(null, Buffer.from(input), privateKey).toString('base64url'),
+    };
+    return verifyCommitment({ value: tagged(envelope) }, {
+      keys: [{ keyId: 'receipt', key: Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url') }],
+      issuerKeySets: null, priorReceipts: [],
+    });
+  };
+
+  assert.equal(check('completed').ok, true);
+  assert.equal(check('working').e, 'invalid_constraint');
+});

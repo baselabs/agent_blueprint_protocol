@@ -826,6 +826,8 @@ digest, result classification, compatibility ref, authority-proof
 refs, and checkpoint-history commitment; ANY divergence between
 receipts for one task identity MUST deny
 `federation_terminal_conflict`, not just state divergence.
+Receipt verification applies the complete envelope grammar and portability
+checks before verifying the signature, including for in-memory envelopes.
 `Federation.verify_commitment` compares issuer/subject/audience
 against the receiving context (`audience_mismatch`). A flat key pool
 establishes signature validity under the supplied keys, and an issuer pin

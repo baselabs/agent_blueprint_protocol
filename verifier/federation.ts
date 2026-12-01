@@ -613,6 +613,9 @@ export function verifyCommitment(
   const signatureEntry = receiptFetch(receipt.v, "signature");
   if (!signatureEntry.ok) return signatureEntry;
 
+  const validated = fromValue(envelope.value);
+  if (!validated.ok) return validated;
+
   if (!context || typeof context !== "object" || !Array.isArray(context.keys) ||
       (context.issuerKeySets != null && (typeof context.issuerKeySets !== "object" || Array.isArray(context.issuerKeySets) || Object.values(context.issuerKeySets).some((keys) => !Array.isArray(keys)))) ||
       (!Array.isArray(context.priorReceipts) || context.priorReceipts.some((receipt) => !receipt || typeof receipt !== "object"))) return { ok: false, e: "invalid_type" };

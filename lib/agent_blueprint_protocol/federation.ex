@@ -382,6 +382,8 @@ defmodule AgentBlueprintProtocol.Federation do
          :ok <- string_member(members, "terminal_state"),
          {:ok, receipt_members} <- receipt_of(members),
          {:ok, signature} <- receipt_fetch(receipt_members, "signature"),
+         :ok <- Registry.validate(table(), value),
+         :ok <- scan(value),
          {:ok, pool, attributed?} <- resolve_pool(members, context),
          :ok <- signature_check(signature, pool, attributed?),
          :ok <- binding_check(value, signature),

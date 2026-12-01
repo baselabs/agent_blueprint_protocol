@@ -440,6 +440,15 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
       assert {:ok, _} = Federation.verify_commitment(env, context(prior_receipts: [prior]))
     end
 
+    test "a signed receipt for a checkpoint state in the terminal field denies" do
+      shell = FederationFixture.value(terminal: true, terminal_state: "working")
+      committed = put_receipt_member(shell, "terminal_commitment", commitment_of(shell))
+      signed = sign_into(committed, content_digest(committed))
+
+      assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_constraint}} =
+               Federation.verify_commitment(%Federation{value: signed}, context())
+    end
+
     test "a non-terminal envelope denies :missing_required_field" do
       {:ok, env} = Federation.decode(FederationFixture.bytes(checkpoint: true))
 
@@ -482,7 +491,7 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
     test "forged receipt rims: malformed terminal_commitment and absent receipts deny typed" do
       # An honestly-signed receipt whose declared commitment member is a
       # non-string (decode would deny it; the forged-struct path must deny
-      # typed too, after signature and binding pass).
+      # typed before signature verification).
       shell = FederationFixture.value(terminal: true)
       mangled = put_receipt_member(shell, "terminal_commitment", {:integer, 5})
       signed = sign_into(mangled, content_digest(mangled))
@@ -491,7 +500,7 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
                Federation.verify_commitment(%Federation{value: signed}, context())
 
       # Absent commitment member and an unparseable commitment string —
-      # both honestly signed (signature and binding pass first).
+      # both honestly signed.
       absent =
         FederationFixture.value(terminal: true)
         |> drop_receipt_member("terminal_commitment")
@@ -505,7 +514,7 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
         |> put_receipt_member("terminal_commitment", {:string, "not-a-digest"})
         |> then(fn v -> sign_into(v, content_digest(v)) end)
 
-      assert {:error, %AgentBlueprintProtocol.Error{code: :digest_encoding_invalid}} =
+      assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_constraint}} =
                Federation.verify_commitment(%Federation{value: unparseable}, context())
 
       no_receipt = forged_with([]) |> drop_member("evidence_receipt")
@@ -707,16 +716,15 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
                Federation.verify_commitment(env, context(created_after: 42))
     end
 
-    test "envelope failures under an empty ATTRIBUTED pool keep the signature subject (only the key-miss relabels)" do
-      # A MALFORMED entry fails at parse, before candidate selection — that
-      # failure must keep the signature subject even under attribution.
+    test "malformed receipt signatures fail grammar before issuer key selection" do
+      # A malformed entry fails at the receipt signature member.
       env = honest_envelope()
       mangled = put_receipt_inner(env.value, "signature", "not-base64url!!")
 
       assert {:error,
               %AgentBlueprintProtocol.Error{
-                code: :signature_malformed,
-                subject: ["evidence_receipt", "signature", "signature"]
+                code: :invalid_constraint,
+                subject: ["evidence_receipt", "signature"]
               }} =
                Federation.verify_commitment(%Federation{value: mangled}, %Federation.Context{
                  keys: [],
@@ -735,7 +743,7 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
                Federation.verify_commitment(env, %Federation.Context{keys: []})
     end
 
-    test "a forged absent issuer never selects a keyed set (the empty pool is literal)" do
+    test "a forged absent issuer fails grammar before key selection" do
       env = honest_envelope()
 
       forged =
@@ -744,7 +752,7 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
         end)
 
       assert {:error,
-              %AgentBlueprintProtocol.Error{code: :signature_key_unsupported, subject: ["issuer"]}} =
+              %AgentBlueprintProtocol.Error{code: :missing_required_field, subject: ["issuer"]}} =
                Federation.verify_commitment(forged, %Federation.Context{
                  keys: [],
                  issuer_key_sets: %{"" => keys()}
@@ -772,7 +780,7 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
                Federation.verify_commitment(env, context(prior_receipts: [%{task_identity: "x"}]))
     end
 
-    test "a forged non-string issuer selects the empty pool and denies naturally" do
+    test "a forged non-string issuer fails grammar before key selection" do
       env = honest_envelope()
 
       forged =
@@ -784,7 +792,7 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
            end)}
         end)
 
-      assert {:error, %AgentBlueprintProtocol.Error{code: :signature_key_unsupported}} =
+      assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
                Federation.verify_commitment(forged, %Federation.Context{
                  keys: [],
                  issuer_key_sets: %{"issuer-alpha" => keys()}
