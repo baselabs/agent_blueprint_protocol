@@ -481,7 +481,9 @@ export function mcpCarrierKey(): string {
 }
 
 export function fromA2aCarrier(carrier: Value): CodecResult {
-  if (!isValue(carrier) || carrier.t !== "obj") return { ok: false, e: "invalid_type" };
+  if (carrier?.t !== "obj") return { ok: false, e: "invalid_type" };
+  const bounded = boundedShape(carrier);
+  if (!bounded.ok) return bounded;
   const id = carrierString(carrier.v, "id");
   if (!id.ok) return id;
   const stateRaw = carrierState(carrier.v);
@@ -497,7 +499,9 @@ export function fromA2aCarrier(carrier: Value): CodecResult {
 }
 
 export function fromMcpCarrier(carrier: Value): CodecResult {
-  if (!isValue(carrier) || carrier.t !== "obj") return { ok: false, e: "invalid_type" };
+  if (carrier?.t !== "obj") return { ok: false, e: "invalid_type" };
+  const bounded = boundedShape(carrier);
+  if (!bounded.ok) return bounded;
   const id = carrierString(carrier.v, "taskId");
   if (!id.ok) return id;
   const stateRaw = carrierString(carrier.v, "status");

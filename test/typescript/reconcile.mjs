@@ -272,3 +272,19 @@ test('a signed receipt cannot use a checkpoint state in the terminal field', asy
   assert.equal(check('completed').ok, true);
   assert.equal(check('working').e, 'invalid_constraint');
 });
+
+test('carrier ceilings apply to unrelated metadata before projection', async () => {
+  const { fromA2aCarrier, fromMcpCarrier } = await import('../../verifier/federation.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/federation-decode.json', 'utf8'));
+  for (const [read, member, meta] of [
+    [fromA2aCarrier, 'from_a2a_carrier', 'metadata'],
+    [fromMcpCarrier, 'from_mcp_carrier', '_meta'],
+  ]) {
+    const row = cases.find(row => row.input[member] && row.expected.verdict === 'valid');
+    const carrier = row.input[member];
+    assert.equal(read(tagged(carrier)).ok, true);
+    carrier[meta].unrelated = Array(10_001).fill(null);
+    assert.equal(read(tagged(carrier)).e, 'ceiling:items');
+  }
+});

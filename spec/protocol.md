@@ -806,7 +806,8 @@ MUST equal `task_identity`, and an observed checkpoint or terminal state
 MUST be present. A missing observed state denies `invalid_constraint`;
 a different recovery handle denies `federation_mapping_conflict`.
 
-Before envelope verification, the decoder combines the body with the
+The complete carrier MUST fit the decoder ceilings before projection,
+including unrelated metadata. Before envelope verification, the decoder combines the body with the
 native identifier twice (as `task_identity` and `recovery_handle`) and the
 mapped state. Terminal states populate `terminal_state`; all other mapped
 states populate `checkpoint_status`. It then validates the reconstructed

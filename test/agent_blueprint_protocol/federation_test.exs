@@ -638,6 +638,23 @@ defmodule AgentBlueprintProtocol.FederationTest do
                Federation.to_mcp_state(nil)
     end
 
+    test "carrier ceilings apply to unrelated metadata before projection" do
+      {:ok, envelope} = Federation.decode(FederationFixture.bytes(terminal: true))
+
+      for {encode, decode, member} <- [
+            {&Federation.to_a2a_carrier/1, &Federation.from_a2a_carrier/1, "metadata"},
+            {&Federation.to_mcp_carrier/1, &Federation.from_mcp_carrier/1, "_meta"}
+          ] do
+        {:ok, carrier} = encode.(envelope)
+        {:object, meta} = carrier_member(carrier, member)
+        oversized = {:array, List.duplicate(:null, 10_001)}
+        edited = put_json_member(carrier, member, {:object, [{"unrelated", oversized} | meta]})
+
+        assert {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :items}}} =
+                 decode.(edited)
+      end
+    end
+
     test "carrier rims: malformed carriers deny typed, never raise" do
       for bad <- ["{}", {:array, []}, nil, 42] do
         assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
