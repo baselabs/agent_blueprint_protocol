@@ -92,6 +92,16 @@ defmodule AgentBlueprintProtocol.PredicateTest do
              Predicate.validate(not2(leaf("input"), leaf("config")), @ports)
   end
 
+  test "improper argument lists deny invalid_type" do
+    for op <- ["and", "or", "not"] do
+      args = [leaf("input") | :invalid_tail]
+      predicate = {:object, [{"op", {:string, op}}, {"args", {:array, args}}]}
+
+      assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
+               Predicate.validate(predicate, @ports)
+    end
+  end
+
   test "path that is not a non-empty string array denies :invalid_type" do
     for bad <- [
           {:array, []},

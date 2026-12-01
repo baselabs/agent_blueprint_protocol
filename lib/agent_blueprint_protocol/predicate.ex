@@ -206,7 +206,7 @@ defmodule AgentBlueprintProtocol.Predicate do
   defp arity_check(op, [_ | _]) when op in @fold_ops, do: :ok
   defp arity_check("not", [_]), do: :ok
 
-  defp arity_check(_op, items) when length(items) >= 0,
+  defp arity_check(_op, items) when items == [] or length(items) >= 2,
     do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_cardinality}}
 
   defp arity_check(_op, _items),
