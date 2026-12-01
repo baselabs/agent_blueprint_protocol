@@ -503,6 +503,23 @@ defmodule AgentBlueprintProtocol.FederationTest do
               }} = Federation.from_value(bad)
     end
 
+    test "key-shaped compatibility reference names deny portability" do
+      references =
+        {:array,
+         [
+           {:object,
+            [{"name", {:string, String.duplicate("ab", 32)}}, {"identity", {:string, "1.0.0"}}]}
+         ]}
+
+      value = put_json_member(FederationFixture.value(), "compatibility_reference", references)
+
+      assert {:error,
+              %AgentBlueprintProtocol.Error{
+                code: :forbidden_portable_value,
+                subject: ["compatibility_reference", "name"]
+              }} = Federation.from_value(value)
+    end
+
     test "a forbidden compatibility identity denies :forbidden_portable_value" do
       bad =
         put_json_member(FederationFixture.value(), "compatibility_reference", fn _ ->

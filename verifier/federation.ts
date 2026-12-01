@@ -60,7 +60,7 @@ export function mappingIdentity(): string {
 
 export type CodecResult = { ok: true; v: string | { decoded: true } } | { ok: false; e: string };
 
-type VResult = { ok: true } | { ok: false; e: string };
+type VResult = { ok: true } | { ok: false; e: string; subject?: string[] };
 
 const IDENTIFIER_BYTES = 512;
 const SEGMENT = /^[a-z0-9][a-z0-9._-]*$/;
@@ -379,10 +379,12 @@ function scan(value: Value): VResult {
     if (name === "compatibility_reference" && member.t === "arr") {
       for (const entry of member.v) {
         if (entry.t !== "obj") continue;
-        const identity = keyfind(entry.v, "identity");
-        if (identity === null) continue;
-        const result = portability.scanValue(identity);
-        if (!result.ok) return result;
+        for (const field of ["name", "identity"]) {
+          const value = keyfind(entry.v, field);
+          if (value === null) continue;
+          const result = portability.scanValue(value);
+          if (!result.ok) return { ...result, subject: ["compatibility_reference", field] };
+        }
       }
       continue;
     }

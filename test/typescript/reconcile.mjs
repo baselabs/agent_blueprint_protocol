@@ -307,3 +307,12 @@ test('receipt checks require complete prior facts and compare string pins', asyn
   assert.equal(verifyCommitment(envelope.v, { ...base, audience }).ok, true);
   assert.equal(verifyCommitment(envelope.v, { ...base, audience: 'different' }).e, 'audience_mismatch');
 });
+
+test('key-shaped compatibility reference names deny portability', async () => {
+  const { fromValue } = await import('../../verifier/federation.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const envelope = JSON.parse(readFileSync('priv/examples/federation-envelope.json', 'utf8'));
+  assert.equal(fromValue(tagged(envelope)).ok, true);
+  envelope.compatibility_reference[0].name = 'ab'.repeat(32);
+  assert.equal(fromValue(tagged(envelope)).e, 'forbidden_portable_value');
+});

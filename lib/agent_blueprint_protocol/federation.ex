@@ -1091,18 +1091,19 @@ defmodule AgentBlueprintProtocol.Federation do
   end
 
   defp scan_compatibility(items) do
-    items
-    |> Enum.reduce_while(:ok, fn {:object, pairs}, _ ->
-      case Portability.scan_value(Map.get(Map.new(pairs), "identity")) do
-        :ok ->
+    Enum.reduce_while(items, :ok, fn {:object, pairs}, _ ->
+      members = Map.new(pairs)
+
+      case Enum.find(~w(name identity), &(Portability.scan_value(members[&1]) != :ok)) do
+        nil ->
           {:cont, :ok}
 
-        {:error, _reason} ->
+        name ->
           {:halt,
            {:error,
             %Error{
               code: :forbidden_portable_value,
-              subject: ["compatibility_reference", "identity"]
+              subject: ["compatibility_reference", name]
             }}}
       end
     end)

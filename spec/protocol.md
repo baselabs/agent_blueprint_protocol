@@ -916,7 +916,7 @@ Terminal-Commitment components.
 | `checkpoint_commitment` | 0..1 | tagged digest |
 | `terminal_state` | 0..1 | terminal-state enum |
 | `evidence_receipt` | 0..1 | object{ result_digest: tagged; checkpoint_history_commitment: tagged; terminal_commitment: tagged; signature: detached JWS envelope } |
-| `compatibility_reference` | 1 | array (min 1, unique by name) of object{ name: identifier; identity: nonempty string } |
+| `compatibility_reference` | 1 | array (min 1, unique by name) of object{ name: identifier; identity: nonempty string }. Both fields receive the strict value portability scan. |
 | `authority_proof_references` | 1 | array of tagged digests |
 
 ## 12. Error vocabulary
