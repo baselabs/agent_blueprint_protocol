@@ -116,9 +116,10 @@ archive and the qualified Hex package.
 
 The `upload` job runs in environment `publish`. It stages missing npm
 versions with npm trusted publishing and provenance. An accepted stage ends
-the run green with the `upload` output `npm` set to `staged` and the staged
-archive's integrity in the job summary; Hex upload and read-back do not run.
-A refused stage fails the job. After npm approval, dispatch Publish again
+the run green with the `upload` output `publication` set to `staged` and
+the staged archive's integrity in the job summary, titled "Staged for
+approval"; Hex upload and read-back do not run. A refused stage fails the
+job. After npm approval, dispatch Publish again
 with the same `release_commit`. Publish verifies the served npm bytes and
 exercises the installed verifier before Hex upload.
 

@@ -22,7 +22,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
 
     for {name, job} <- jobs do
       if name == "read-back" do
-        assert job["if"] == @owners <> " && needs.upload.outputs.npm == 'served'"
+        assert job["if"] == @owners <> " && needs.upload.outputs.publication == 'served'"
       else
         assert job["if"] == @owners
       end
@@ -212,7 +212,10 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert accepted =~ "GITHUB_STEP_SUMMARY"
     assert stage["run"] =~ ~S(openssl dgst -sha512 -binary "$archive")
 
-    assert upload["outputs"]["npm"] == "${{ steps.stage.outputs.npm || needs.verify.outputs.npm }}"
+    assert upload["outputs"]["publication"] ==
+             "${{ steps.stage.outputs.npm || needs.verify.outputs.npm }}"
+
+    assert accepted =~ "::notice title=Staged for approval::"
     assert upload["outputs"]["npm-integrity"] == "${{ steps.stage.outputs.integrity }}"
 
     for name <- [

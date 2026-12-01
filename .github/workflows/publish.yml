@@ -356,7 +356,7 @@ jobs:
       qualification-sha256: ${{ steps.hex.outputs.qualification-sha256 }}
       version: ${{ steps.hex.outputs.version }}
       # served: npm serves the verified bytes; staged: npm holds them for approval.
-      npm: ${{ steps.stage.outputs.npm || needs.verify.outputs.npm }}
+      publication: ${{ steps.stage.outputs.npm || needs.verify.outputs.npm }}
       npm-integrity: ${{ steps.stage.outputs.integrity }}
     steps:
       - name: Refuse refs outside the default branch
@@ -410,13 +410,13 @@ jobs:
           fi
           printf 'npm=staged\nintegrity=%s\n' "$integrity" >> "$GITHUB_OUTPUT"
           {
-            echo "### npm stage awaiting approval"
+            echo "### Staged for approval"
             echo
             echo "@agent-blueprint-protocol/verifier ${VERSION} is staged with integrity \`${integrity}\`."
             echo "Approve it on npmjs.com, then dispatch Publish with the same release_commit."
             echo "That run refuses unless npm serves exactly these bytes, then uploads Hex and reads back both registries."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice::npm staged ${VERSION} (${integrity}); approve it on npmjs.com, then dispatch Publish with the same release_commit."
+          echo "::notice title=Staged for approval::npm staged ${VERSION} (${integrity}); approve it on npmjs.com, then dispatch Publish with the same release_commit."
 
       - name: Set up BEAM
         if: needs.verify.outputs.npm == 'served'
@@ -479,7 +479,7 @@ jobs:
   read-back:
     name: Read back both registries and assemble release assets
     needs: [verify, upload]
-    if: contains(fromJSON('["corepay","palermo-git"]'), github.actor) && contains(fromJSON('["corepay","palermo-git"]'), github.triggering_actor) && needs.upload.outputs.npm == 'served'
+    if: contains(fromJSON('["corepay","palermo-git"]'), github.actor) && contains(fromJSON('["corepay","palermo-git"]'), github.triggering_actor) && needs.upload.outputs.publication == 'served'
     runs-on: ubuntu-24.04
     timeout-minutes: 10 # No green run yet.
     permissions:
