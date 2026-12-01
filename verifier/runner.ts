@@ -752,16 +752,14 @@ function buildContext(input: Value): { ok: true; v: federation.Context } | { ok:
     ok: true,
     v: {
       keys: keys.v,
-      // Pins ride as RAW tagged values: the twin compares members[m] against
-      // {:string, pin} exactly, so a present non-string pin DENIES (the
-      // audience constraint is enforced, never silently dropped).
-      issuer: nullableMember(ctx, "issuer"),
-      subject: nullableMember(ctx, "subject"),
-      audience: nullableMember(ctx, "audience"),
+      // Preserve malformed input for the verification check that owns its denial.
+      issuer: plainOptional(ctx, "issuer") as federation.Context["issuer"],
+      subject: plainOptional(ctx, "subject") as federation.Context["subject"],
+      audience: plainOptional(ctx, "audience") as federation.Context["audience"],
       issuerKeySets,
-      createdAfter: plainOptional(ctx, "created_after"),
-      createdBefore: plainOptional(ctx, "created_before"),
-      mappingIdentity: plainOptional(ctx, "mapping_identity"),
+      createdAfter: plainOptional(ctx, "created_after") as federation.Context["createdAfter"],
+      createdBefore: plainOptional(ctx, "created_before") as federation.Context["createdBefore"],
+      mappingIdentity: plainOptional(ctx, "mapping_identity") as federation.Context["mappingIdentity"],
       priorReceipts,
     },
   };

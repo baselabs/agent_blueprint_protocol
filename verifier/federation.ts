@@ -32,16 +32,13 @@ export interface PriorReceipt {
 
 export interface Context {
   keys: signature.PublicKey[];
-  // issuer/subject/audience ride as RAW tagged values: the twin compares the
-  // envelope member against {:string, pin} exactly; a present non-string pin
-  // DENIES the audience check, never silently skips it. null/undefined = no pin.
-  issuer?: unknown;
-  subject?: unknown;
-  audience?: unknown;
-  mappingIdentity?: unknown;
+  issuer?: string | null;
+  subject?: string | null;
+  audience?: string | null;
+  mappingIdentity?: string | null;
   issuerKeySets: Record<string, signature.PublicKey[]> | null;
-  createdAfter?: unknown;
-  createdBefore?: unknown;
+  createdAfter?: string | null;
+  createdBefore?: string | null;
   priorReceipts: PriorReceipt[];
 }
 
@@ -621,8 +618,7 @@ export function verifyCommitment(
   if (!validated.ok) return validated;
 
   if (!context || typeof context !== "object" || !Array.isArray(context.keys) ||
-      (context.issuerKeySets != null && (typeof context.issuerKeySets !== "object" || Array.isArray(context.issuerKeySets) || Object.values(context.issuerKeySets).some((keys) => !Array.isArray(keys)))) ||
-      (!Array.isArray(context.priorReceipts) || context.priorReceipts.some((receipt) => !receipt || typeof receipt !== "object"))) return { ok: false, e: "invalid_type" };
+      (context.issuerKeySets != null && (typeof context.issuerKeySets !== "object" || Array.isArray(context.issuerKeySets) || Object.values(context.issuerKeySets).some((keys) => !Array.isArray(keys))))) return { ok: false, e: "invalid_type" };
   const pool = resolvePool(members, context);
   if (!pool.ok) return pool;
 
@@ -771,7 +767,7 @@ function commitmentCheck(receipt: [string, Value][], recomputed: digest.Digest):
 
 // One code for the issuer/subject/audience triple; a nil pin skips that
 // member entirely.
-function contextCompare(members: Map<string, Value>, context: Context): VResult {
+function contextCompare(members: Map<string, Value>, context: Context): VResult | { ok: false; e: string; subject: string[] } {
   const pins: [string, unknown][] = [
     ["issuer", context.issuer],
     ["subject", context.subject],
@@ -779,24 +775,19 @@ function contextCompare(members: Map<string, Value>, context: Context): VResult 
   ];
   for (const [member, pin] of pins) {
     if (pin === undefined || pin === null) continue;
-    // The twin's exact match: members[m] must equal {:string, pin}. A pin
-    // that is present but not a string can NEVER equal a string member, so
-    // it denies; the receiver's constraint is enforced, never dropped.
     const found = members.get(member);
-    const pinValue = pin as Value;
-    const matches =
-      pinValue !== null &&
-      typeof pinValue === "object" &&
-      (pinValue as Value).t === "str" &&
-      found !== undefined &&
-      found.t === "str" &&
-      found.v === (pinValue as { v: string }).v;
-    if (!matches) return { ok: false, e: "audience_mismatch" };
+    if (found?.t !== "str" || found.v !== pin) {
+      return { ok: false, e: "audience_mismatch", subject: [member] };
+    }
   }
   return { ok: true };
 }
 
-function conflictCheck(members: Map<string, Value>, commitment: digest.Digest, context: Context): VResult {
+function conflictCheck(members: Map<string, Value>, commitment: digest.Digest, context: Context): VResult | { ok: false; e: string; subject: string[] } {
+  if (!Array.isArray(context.priorReceipts) || !Array.from(context.priorReceipts).every(validPrior)) {
+    return { ok: false, e: "invalid_type", subject: ["prior_receipts"] };
+  }
+
   const taskIdentity = members.get("task_identity");
   const terminalState = members.get("terminal_state");
   if (taskIdentity === undefined || taskIdentity.t !== "str") return { ok: false, e: "invalid_type" };
@@ -810,6 +801,14 @@ function conflictCheck(members: Map<string, Value>, commitment: digest.Digest, c
     if (divergent) return { ok: false, e: "federation_terminal_conflict" };
   }
   return { ok: true };
+}
+
+function validPrior(prior: PriorReceipt): boolean {
+  return prior !== null && typeof prior === "object" &&
+    typeof prior.taskIdentity === "string" &&
+    checkIdentifier({ t: "str", v: prior.taskIdentity }).ok &&
+    TERMINAL_STATES.includes(prior.terminalState) &&
+    typeof digest.toTagged(prior.terminalCommitment) === "string";
 }
 
 // Freshness: both bounds receiver-supplied Z-form, INCLUSIVE, over the

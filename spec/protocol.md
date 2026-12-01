@@ -826,7 +826,9 @@ Terminal Commitment digests task identity, terminal state, result
 digest, result classification, compatibility ref, authority-proof
 refs, and checkpoint-history commitment; ANY divergence between
 receipts for one task identity MUST deny
-`federation_terminal_conflict`, not just state divergence.
+`federation_terminal_conflict`, not just state divergence. Each supplied
+prior fact MUST contain a valid task identity, terminal state, and commitment
+digest. A malformed prior fact denies with `invalid_type`.
 Receipt verification applies the complete envelope grammar and portability
 checks before verifying the signature, including for in-memory envelopes.
 `Federation.verify_commitment` compares issuer/subject/audience

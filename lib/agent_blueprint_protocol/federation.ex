@@ -674,9 +674,16 @@ defmodule AgentBlueprintProtocol.Federation do
   defp prior_facts?([]), do: true
 
   defp prior_facts?([
-         %{task_identity: id, terminal_state: state, terminal_commitment: %Digest{}} | rest
+         %{
+           task_identity: id,
+           terminal_state: state,
+           terminal_commitment: %Digest{algorithm: :sha256, bytes: <<_::256>>}
+         }
+         | rest
        ])
-       when is_binary(id) and is_binary(state), do: prior_facts?(rest)
+       when is_binary(id) and state in @terminal_states do
+    check_identifier({:string, id}) == :ok and prior_facts?(rest)
+  end
 
   defp prior_facts?(_), do: false
 

@@ -214,7 +214,6 @@ test('schema-pinned extension bodies still deny forbidden member names', async (
 
 test('receipt issuer attribution requires issuer-scoped keys', async () => {
   const { decode, verifyCommitment } = await import('../../verifier/federation.ts');
-  const { tagged } = await import('../../verifier/plain.ts');
   const { cases } = JSON.parse(readFileSync('priv/conformance/cases/federation-verify_commitment.json', 'utf8'));
   const row = cases.find(row => row.id === 'commitment-valid');
   const envelope = decode(row.input.envelope);
@@ -223,7 +222,7 @@ test('receipt issuer attribution requires issuer-scoped keys', async () => {
   const keys = row.input.context.keys.map(key => ({
     keyId: key.key_id, key: Buffer.from(key.key, 'base64url'),
   }));
-  const context = { keys, issuer: tagged(issuer), issuerKeySets: null, priorReceipts: [] };
+  const context = { keys, issuer, issuerKeySets: null, priorReceipts: [] };
   const flat = verifyCommitment(envelope.v, context);
   assert.equal(flat.ok, true);
   assert.equal(flat.v.verifiedIssuer, null);
@@ -287,4 +286,24 @@ test('carrier ceilings apply to unrelated metadata before projection', async () 
     carrier[meta].unrelated = Array(10_001).fill(null);
     assert.equal(read(tagged(carrier)).e, 'ceiling:items');
   }
+});
+
+test('receipt checks require complete prior facts and compare string pins', async () => {
+  const { decode, verifyCommitment } = await import('../../verifier/federation.ts');
+  const data = JSON.parse(readFileSync('priv/conformance/cases/federation-verify_commitment.json', 'utf8'));
+  const row = data.cases.find(row => row.id === 'commitment-valid');
+  const envelope = decode(row.input.envelope);
+  assert.equal(envelope.ok, true);
+  const { audience } = JSON.parse(row.input.envelope);
+  const keys = row.input.context.keys.map(key => ({
+    keyId: key.key_id, key: Buffer.from(key.key, 'base64url'),
+  }));
+  const base = { keys, issuerKeySets: null, priorReceipts: [] };
+  assert.equal(verifyCommitment(envelope.v, { ...base, priorReceipts: [{}] }).e, 'invalid_type');
+  assert.equal(verifyCommitment(envelope.v, { ...base, priorReceipts: [{
+    taskIdentity: 'different-task', terminalState: 'completed',
+    terminalCommitment: { algorithm: 'sha-256', bytes: Buffer.alloc(1) },
+  }] }).e, 'invalid_type');
+  assert.equal(verifyCommitment(envelope.v, { ...base, audience }).ok, true);
+  assert.equal(verifyCommitment(envelope.v, { ...base, audience: 'different' }).e, 'audience_mismatch');
 });

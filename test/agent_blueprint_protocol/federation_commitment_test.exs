@@ -780,6 +780,22 @@ defmodule AgentBlueprintProtocol.FederationCommitmentTest do
                Federation.verify_commitment(env, context(prior_receipts: [%{task_identity: "x"}]))
     end
 
+    test "prior receipt facts require a terminal state and a complete digest" do
+      env = honest_envelope()
+      prior = prior_facts(env)
+      malformed_digest = %{prior.terminal_commitment | bytes: <<0>>}
+
+      for facts <- [
+            %{prior | task_identity: ""},
+            %{prior | terminal_state: "working"},
+            %{prior | terminal_commitment: malformed_digest}
+          ] do
+        assert {:error,
+                %AgentBlueprintProtocol.Error{code: :invalid_type, subject: ["prior_receipts"]}} =
+                 Federation.verify_commitment(env, context(prior_receipts: [facts]))
+      end
+    end
+
     test "a forged non-string issuer fails grammar before key selection" do
       env = honest_envelope()
 
