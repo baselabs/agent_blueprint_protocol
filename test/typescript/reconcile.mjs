@@ -426,6 +426,7 @@ test('artifact CLI denies invalid terminal signatures and requires supplied publ
 
   const bad = cases.find(row => row.id === 'commitment-signature-invalid');
   writeFileSync(file, bad.input.envelope);
+  writeFileSync(keysFile, JSON.stringify({ keys: bad.input.context.keys }));
   const [invalidStatus, invalid] = run('--keys', keysFile);
   assert.equal(invalidStatus, 1);
   assert.equal(invalid.federation, 'signature_not_verified');
