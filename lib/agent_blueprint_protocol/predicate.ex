@@ -137,14 +137,14 @@ defmodule AgentBlueprintProtocol.Predicate do
   # rejected, and non-pair elements the algebra never admits; deny both
   # here rather than let keyfind pick a winner or the walk raise.
   defp no_duplicate_members(members),
-    do: no_duplicate_members(members, MapSet.new(), @json_member_ceiling)
+    do: no_duplicate_members(members, %{}, @json_member_ceiling)
 
   defp no_duplicate_members([], _names, _remaining), do: :ok
 
   defp no_duplicate_members([{name, _value} | rest], names, remaining)
        when remaining > 0 and is_binary(name) and byte_size(name) <= @json_key_ceiling do
-    if String.valid?(name) and not MapSet.member?(names, name),
-      do: no_duplicate_members(rest, MapSet.put(names, name), remaining - 1),
+    if String.valid?(name) and not Map.has_key?(names, name),
+      do: no_duplicate_members(rest, Map.put(names, name, true), remaining - 1),
       else: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
   end
 
