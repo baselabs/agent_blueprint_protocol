@@ -510,7 +510,7 @@ function hookAssertions(members: Map<string, Value>): VResult {
   const assertions = memberArray(members, "evaluation_assertions");
   for (const assertion of assertions) {
     if (assertion.t !== "obj") continue;
-    const result = assertionHookCheck(assertion, allPortNames, families);
+    const result = assertionHookCheck(assertion, allPortNames, outputNames, families);
     if (!result.ok) return result;
   }
   return { ok: true };
@@ -519,6 +519,7 @@ function hookAssertions(members: Map<string, Value>): VResult {
 function assertionHookCheck(
   assertion: Value & { t: "obj" },
   portNames: Set<string>,
+  outputNames: string[],
   families: Set<string>,
 ): VResult {
   const kind = keyfind(assertion.v, "kind");
@@ -533,7 +534,7 @@ function assertionHookCheck(
     case "output_schema": {
       const port = keyfind(assertion.v, "port");
       if (port === null || port.t !== "str") return { ok: true };
-      return portNames.has(port.v) ? { ok: true } : { ok: false, e: "invalid_constraint" };
+      return outputNames.includes(port.v) ? { ok: true } : { ok: false, e: "invalid_constraint" };
     }
     case "required_capability_use":
     case "approval_expected": {

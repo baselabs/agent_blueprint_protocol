@@ -29,6 +29,13 @@ defmodule AgentBlueprintProtocol.BlueprintTest do
 
   @window_float {:float, 9.007_199_254_740_992e15}
 
+  test "an output schema assertion may only name an output port" do
+    bytes = fixture_bytes(assertions: [assertion(port: "request")])
+
+    assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_constraint}} =
+             Blueprint.decode(bytes)
+  end
+
   # ---- decode: green ------------------------------------------------------------
 
   test "a complete, honest artifact decodes green" do

@@ -147,7 +147,7 @@ reference implementation's to enforce.
 | `ceilings` | 1 | object{ max_attempts:integer; max_concurrency:integer; max_depth:integer; max_descendants:integer; max_elapsed_ms:integer; max_fan_out:integer; max_tokens:integer; max_cost:object{ amount:integer; currency:string } } | - |
 | `classification_ceiling` | 1 | enum(confidential\|internal\|public\|restricted) | - |
 | `effect_intents` | 1 | array<object{ logical_operation:string; operation_kind:enum(computation\|mutation\|read); impact_class:enum(authority\|money\|ordinary\|secret) }> | max 64, unique by logical_operation |
-| `evaluation_assertions` | 1 | array<custom> | max 128 |
+| `evaluation_assertions` | 1 | array<custom> | max 128, `output_schema` names an output port |
 | `extensions` | 1 | custom | - |
 | `input_ports` | 1 | array<object{ name:string; schema:custom; classification_ceiling:enum(confidential\|internal\|public\|restricted); required:boolean }> | max 64, unique by name |
 | `output_contract` | 1 | object{ port:string; classification_ceiling:enum(confidential\|internal\|public\|restricted) } | - |

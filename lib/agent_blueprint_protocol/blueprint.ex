@@ -809,15 +809,15 @@ defmodule AgentBlueprintProtocol.Blueprint do
     if Enum.any?(input_names, &(&1 in output_names)) do
       {:error, %AgentBlueprintProtocol.Error{code: :invalid_cardinality}}
     else
-      assertion_hooks(members, port_names, families)
+      assertion_hooks(members, port_names, output_names, families)
     end
   end
 
-  defp assertion_hooks(members, port_names, families) do
+  defp assertion_hooks(members, port_names, output_names, families) do
     members
     |> member_array("evaluation_assertions")
     |> Enum.find_value(fn assertion ->
-      pass_nil(assertion_hook_check(assertion, port_names, families))
+      pass_nil(assertion_hook_check(assertion, port_names, output_names, families))
     end)
     |> case do
       nil -> :ok
@@ -825,7 +825,7 @@ defmodule AgentBlueprintProtocol.Blueprint do
     end
   end
 
-  defp assertion_hook_check({:object, members} = _assertion, port_names, families) do
+  defp assertion_hook_check({:object, members}, port_names, output_names, families) do
     {"kind", {:string, kind}} = List.keyfind(members, "kind", 0)
 
     case kind do
@@ -836,7 +836,7 @@ defmodule AgentBlueprintProtocol.Blueprint do
       "output_schema" ->
         {"port", {:string, port_name}} = List.keyfind(members, "port", 0)
 
-        if MapSet.member?(port_names, port_name),
+        if port_name in output_names,
           do: :ok,
           else: {:error, %AgentBlueprintProtocol.Error{code: :invalid_constraint}}
 

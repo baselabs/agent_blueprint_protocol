@@ -171,3 +171,13 @@ test('predicate refuses duplicate members before resolving paths', async () => {
     ok: false, e: 'invalid_type',
   });
 });
+
+test('an output schema assertion cannot target an input port', async () => {
+  const { fromValue } = await import('../../verifier/blueprint.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const blueprint = JSON.parse(readFileSync('priv/examples/echo-blueprint.json', 'utf8'));
+  const assertion = blueprint.evaluation_assertions.find(item => item.kind === 'output_schema');
+  assert.equal(fromValue(tagged(blueprint)).ok, true);
+  assertion.port = blueprint.input_ports[0].name;
+  assert.equal(fromValue(tagged(blueprint)).e, 'invalid_constraint');
+});
