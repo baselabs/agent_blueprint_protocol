@@ -246,11 +246,9 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
        when surface in ["reconcile", "procedure.verify"],
        do: %{"verdict" => "invalid", "code" => project_code(error), "subject" => error.subject}
 
-  defp project_result(
-         {:error, %Error{code: :extension_payload_forbidden, subject: [_ | _]} = error},
-         surface
-       )
-       when surface in ["negotiation.negotiate", "extension.resolve"],
+  defp project_result({:error, %Error{code: code, subject: [_ | _]} = error}, surface)
+       when code in [:extension_payload_forbidden, :protocol_revision_unsupported] and
+              surface in ["negotiation.negotiate", "extension.resolve"],
        do: %{"verdict" => "invalid", "code" => project_code(error), "subject" => error.subject}
 
   defp project_result({:error, error}, _surface),

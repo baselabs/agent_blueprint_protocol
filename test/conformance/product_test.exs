@@ -56,7 +56,18 @@ defmodule AgentBlueprintProtocol.Conformance.ProductTest do
       }
     }
 
-    input = Enum.map_join([hello, request], "\n", &IO.iodata_to_binary(:json.encode(&1))) <> "\n"
+    unsupported = %{
+      "id" => "example-unimplemented-revision",
+      "surface" => "negotiation.negotiate",
+      "input" => %{
+        "artifact" => %{"protocol_revision" => 2, "content_digest" => "sha-256:x"},
+        "support" => %{"revisions" => [2]}
+      }
+    }
+
+    input =
+      Enum.map_join([hello, request, unsupported], "\n", &IO.iodata_to_binary(:json.encode(&1))) <>
+        "\n"
 
     output =
       capture_io([input: input], fn ->
@@ -65,12 +76,21 @@ defmodule AgentBlueprintProtocol.Conformance.ProductTest do
         end)
       end)
 
-    [first, second] = String.split(output, "\n", trim: true)
+    [first, second, third] = String.split(output, "\n", trim: true)
     assert :json.decode(first) == hello
 
     assert :json.decode(second) == %{
              "id" => "example-case",
              "result" => %{"verdict" => "valid", "valid" => true}
+           }
+
+    assert :json.decode(third) == %{
+             "id" => "example-unimplemented-revision",
+             "result" => %{
+               "verdict" => "invalid",
+               "code" => "protocol_revision_unsupported",
+               "subject" => ["protocol_revision"]
+             }
            }
 
     capture_io([input: "{}\n"], fn ->

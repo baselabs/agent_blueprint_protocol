@@ -870,7 +870,12 @@ export { str, int, float, nil };
 export function project(caseObj:CaseObj,data:Map<string,Value>,raws:Map<string,Buffer>):Record<string,unknown> {
   if(!caseObj||typeof caseObj.surface!=="string"||!isValue(caseObj.input)||!isValue(caseObj.expected)||!(data instanceof Map)||!(raws instanceof Map))return {verdict:"invalid",code:"invalid_type"};
   const result=execute(caseObj,data,raws).actual;
-  const includeSubject=['reconcile','procedure.verify'].includes(caseObj.surface)||(!result.ok&&result.e==='extension_payload_forbidden'&&['negotiation.negotiate','extension.resolve'].includes(caseObj.surface)&&(result.subject?.length??0)>0);
+  const includeSubject =
+    ["reconcile", "procedure.verify"].includes(caseObj.surface) ||
+    (!result.ok &&
+      ["extension_payload_forbidden", "protocol_revision_unsupported"].includes(result.e) &&
+      ["negotiation.negotiate", "extension.resolve"].includes(caseObj.surface) &&
+      (result.subject?.length ?? 0) > 0);
   const output:Record<string,unknown>=result.ok?{verdict:'valid',...jsonValue(result.v)}:{verdict:'invalid',code:result.e,...(includeSubject?{subject:result.subject??[]}: {})};
   if(result.ok && caseObj.surface==='federation.decode' && typeof result.v.canonical==='string')output.canonical=Buffer.from(result.v.canonical).toString('base64url');
   if(result.ok && caseObj.surface==='canonicalization.encode')output.encoded=Buffer.from(result.v.encoded as string).toString('base64url');

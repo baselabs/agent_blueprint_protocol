@@ -144,8 +144,8 @@ assurance, validity, child Deployment digests and checked bindings.
 
 An expected invalid result has `verdict: invalid` and `code`. Reconcile and
 `procedure.verify` also pin `subject`, an array of member names and indices.
-Negotiation and extension resolution pin a nonempty subject for
-`extension_payload_forbidden` when one is present. An expected valid
+Negotiation and extension resolution project a nonempty subject for
+`extension_payload_forbidden` and `protocol_revision_unsupported` when one is present. An expected valid
 result has `verdict: valid` and one or more projected fields. Legacy cases
 may pin a subset of the projection. Numbers compare by mathematical value.
 Legacy byte fields accept their exact UTF-8 string or base64url spelling.
