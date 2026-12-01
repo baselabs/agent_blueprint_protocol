@@ -1058,11 +1058,13 @@ extension payloads are not reported as verified payloads.
 The binding detail lists checks performed and observations skipped. A bind
 check is false unless every binding has a matching descriptor observation
 and the verifier checks freshness using both `now` and a maximum
-attestation age; a future-date check alone does not establish staleness verification. An invalid supplied clock
-MUST deny with `invalid_type`. Clock comparison preserves the four-digit year.
-Text binding observations may use a known numeric offset with hours 00–23
-and minutes 00–59. Those skipped surfaces and every false check surface join `not_verified`. Canonical checks on structs establish
-encodability; they do not establish equality to unavailable received bytes.
+attestation age. A future-date check alone does not establish staleness
+verification. An invalid supplied clock MUST deny with `invalid_type`.
+Clock comparison preserves the four-digit year. Text binding observations
+may use a known numeric offset with hours 00 to 23 and minutes 00 to 59.
+Those skipped surfaces and every false check surface join `not_verified`.
+Canonical checks on structs establish encodability. Equality to received
+bytes requires those bytes.
 The cases `reconcile-descriptors-absent`, `reconcile-descriptors-partial`,
 and `reconcile-descriptor-other-operation` exercise descriptor coverage.
 `signature_created_at`, `lifecycle_state`, and `signature_time_validity` MUST
