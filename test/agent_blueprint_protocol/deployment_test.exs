@@ -18,6 +18,8 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
     Negotiation
   }
 
+  alias AgentBlueprintProtocol.Conformance.Runner
+
   import DeploymentFixture,
     only: [
       base_members: 1,
@@ -553,27 +555,49 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
   end
 
   test "binding compares four-digit years in order and rejects an invalid observation clock" do
+    vectors =
+      "../support/binding_clock_vectors.json"
+      |> Path.expand(__DIR__)
+      |> File.read!()
+      |> Jason.decode!()
+
     blueprint = paired_blueprint()
 
     value =
       fixture_value(
         blueprint: blueprint,
         tool_bindings: [
-          tool_binding(operation: "example.demo.read_shape", attested_at: "0099-12-31T23:59:59Z")
+          tool_binding(operation: "example.demo.read_shape", attested_at: vectors["attested_at"])
         ]
       )
 
     {:ok, deployment} = decode_value(value)
+    {:ok, core} = Blueprint.canonical_bytes(blueprint)
+    {:ok, manifest} = Deployment.canonical_bytes(deployment)
+    digest = Digest.to_tagged(Deployment.content_digest(deployment))
 
-    observed = %Deployment.Observations{
-      now: ~U[0100-01-01T00:00:00Z],
-      max_attestation_age_ms: 1_000
-    }
+    for %{"now" => now, "code" => code} <- vectors["cases"] do
+      expected =
+        if code,
+          do: %{"verdict" => "invalid", "code" => code},
+          else: %{"verdict" => "valid", "digest" => digest}
 
-    assert :ok = Deployment.verify_binding(deployment, blueprint, observed)
+      row = %{
+        "id" => "binding-clock-vector",
+        "surface" => "deployment.decode",
+        "input" => %{
+          "text" => manifest,
+          "binding" => %{
+            "blueprint" => core,
+            "now" => now,
+            "max_attestation_age_ms" => vectors["max_attestation_age_ms"]
+          }
+        },
+        "expected" => expected
+      }
 
-    assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}} =
-             Deployment.verify_binding(deployment, blueprint, %{observed | now: "invalid"})
+      assert {_actual, true} = Runner.execute(row, %{}, %{}), now
+    end
   end
 
   test "stage 5: stale and future attestations deny :binding_attestation_stale; fresh is green" do

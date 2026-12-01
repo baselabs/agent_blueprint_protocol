@@ -1054,8 +1054,8 @@ extension payloads are not reported as verified payloads.
 
 The binding detail lists checks performed and observations skipped. A bind
 check is false unless every binding has a matching descriptor observation
-and both `now` and a maximum attestation age are supplied; a future-date
-check alone does not establish staleness verification. An invalid supplied clock
+and the verifier checks freshness using both `now` and a maximum
+attestation age; a future-date check alone does not establish staleness verification. An invalid supplied clock
 MUST deny with `invalid_type`. Clock comparison preserves the four-digit year.
 Text binding observations may use a known numeric offset with hours 00–23
 and minutes 00–59. Those skipped surfaces and every false check surface join `not_verified`. Canonical checks on structs establish

@@ -27,7 +27,9 @@ export interface Observations {
   observed: Record<string, string>; // logical operation → tagged digest
 }
 
-type VResult = { ok: true } | { ok: false; e: string; subject?: (string|number)[] };
+type Failure = { ok: false; e: string; subject?: (string|number)[] };
+type VResult = { ok: true } | Failure;
+type BindingChecks = { stalenessChecked: boolean; descriptorsCompared: ReadonlySet<string> };
 
 const CEILING_TOOL_BINDINGS = 128;
 const CEILING_DATA_BINDINGS = 64;
@@ -427,7 +429,7 @@ export function verifyBinding(
   deployment: Deployment,
   bound: blueprint.Blueprint,
   obs: Observations,
-): { ok: true; descriptorsCompared: ReadonlySet<string> } | Exclude<VResult, { ok: true }> {
+): ({ ok: true } & BindingChecks) | Failure {
   if (!deployment || !isValue(deployment.value) || !bound || !isValue(bound.value) || !obs || typeof obs !== "object" || !obs.observed || typeof obs.observed !== "object" ||
       (Object.getPrototypeOf(obs.observed) !== Object.prototype && Object.getPrototypeOf(obs.observed) !== null)) return { ok: false, e: "invalid_type" };
   const bindings = boundToolBindings(deployment);
@@ -457,7 +459,8 @@ export function verifyBinding(
   const staleness = stageStaleness(bindings.v, obs);
   if (!staleness.ok) return staleness;
 
-  return stageRugPull(bindings.v, obs);
+  const descriptors = stageRugPull(bindings.v, obs);
+  return descriptors.ok ? { ...descriptors, stalenessChecked: staleness.checked } : descriptors;
 }
 
 function stageReleaseDigest(deployment: Deployment, bound: blueprint.Blueprint): VResult {
@@ -511,12 +514,14 @@ function stageRecovery(deployment: Deployment, bindings: Value[], bound: bluepri
 }
 
 // now: null skips every staleness judgment (the host's governance choice).
-function stageStaleness(bindings: Value[], obs: Observations): VResult {
-  if (obs.now === null) return { ok: true };
-  const now = parseTimestamp(obs.now, true);
+function stageStaleness(bindings: Value[], obs: Observations): { ok: true; checked: boolean } | Failure {
+  const observedAt = obs.now;
+  if (observedAt === null) return { ok: true, checked: false };
+  const now = parseTimestamp(observedAt, true);
   if (now === null) return { ok: false, e: "invalid_type" };
 
-  if (obs.maxAttestationAgeMs !== null && !Number.isInteger(obs.maxAttestationAgeMs)) {
+  const age = obs.maxAttestationAgeMs;
+  if (age !== null && !Number.isInteger(age)) {
     return { ok: false, e: "invalid_type" };
   }
 
@@ -526,18 +531,15 @@ function stageStaleness(bindings: Value[], obs: Observations): VResult {
     if (at === null) return { ok: false, e: "invalid_type" };
 
     if (at > now) return { ok: false, e: "binding_attestation_stale" };
-    if (
-      obs.maxAttestationAgeMs !== null &&
-      now - at > obs.maxAttestationAgeMs
-    ) {
+    if (age !== null && now - at > age) {
       return { ok: false, e: "binding_attestation_stale" };
     }
   }
-  return { ok: true };
+  return { ok: true, checked: bindings.length > 0 && age !== null };
 }
 
 function stageRugPull(bindings: Value[], obs: Observations):
-  { ok: true; descriptorsCompared: ReadonlySet<string> } | Exclude<VResult, { ok: true }> {
+  { ok: true; descriptorsCompared: ReadonlySet<string> } | Failure {
   const observedEntries = Object.entries(obs.observed);
   const descriptorsCompared = new Set<string>();
   if (observedEntries.length === 0) return { ok: true, descriptorsCompared };

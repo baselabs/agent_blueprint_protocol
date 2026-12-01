@@ -869,8 +869,10 @@ defmodule AgentBlueprintProtocol.Deployment do
   end
 
   defp staleness_judgment(attested, %Observations{now: now} = obs) do
-    case DateTime.from_iso8601(attested) do
-      {:ok, at, 0} -> age_judgment(at, now, obs.max_attestation_age_ms)
+    with true <- Regex.match?(@z_form, attested),
+         {:ok, at, 0} <- DateTime.from_iso8601(attested) do
+      age_judgment(at, now, obs.max_attestation_age_ms)
+    else
       _malformed -> {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
     end
   end

@@ -55,6 +55,30 @@ test('reconcile credits only descriptors it actually compares', () => {
   assert.ok(skipped.value.not_verified.includes('binding_descriptors'));
 });
 
+test('reconcile credits staleness only when the binding stage used a clock', () => {
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
+  const row = cases.find(row => row.id === 'reconcile-unsigned');
+  const blueprint = decodeBlueprint(row.input.blueprint);
+  const deployment = decodeDeployment(row.input.deployment);
+  assert.equal(blueprint.ok, true);
+  assert.equal(deployment.ok, true);
+  let clockReads = 0;
+  const result = reconcile(blueprint.value, deployment.value, {
+    hostBounds: row.input.inputs.host_bounds,
+    support: { revisions: new Set([1]), coreFields: new Set(), registry: {}, schemas: {} },
+    keys: [],
+    protectedClamp: row.input.inputs.protected_clamp,
+    observations: {
+      get now() { return clockReads++ === 0 ? null : '2026-08-21T00:00:00Z'; },
+      maxAttestationAgeMs: 86_400_000,
+      observed: {},
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.ok(result.value.not_verified.includes('binding_staleness'));
+  assert.equal(clockReads, 1);
+});
+
 test('binding compares four-digit years in order and rejects invalid observation clocks', async () => {
   const { decode: decodeBinding, verifyBinding } = await import('../../verifier/deployment.ts');
   const { decode: decodeCore } = await import('../../verifier/blueprint.ts');
@@ -65,22 +89,18 @@ test('binding compares four-digit years in order and rejects invalid observation
   assert.equal(blueprint.ok, true);
   assert.equal(deployment.ok, true);
 
+  const vectors = JSON.parse(readFileSync('test/support/binding_clock_vectors.json', 'utf8'));
   const bindings = deployment.v.value.v.find(([name]) => name === 'tool_bindings')[1].v;
   assert.ok(bindings.length > 0);
   for (const binding of bindings) {
-    binding.v.find(([name]) => name === 'attested_at')[1].v = '0099-12-31T23:59:59Z';
+    binding.v.find(([name]) => name === 'attested_at')[1].v = vectors.attested_at;
   }
 
-  for (const now of ['0100-01-01T00:00:00Z', '0100-01-01T01:00:00+01:00']) {
-    assert.equal(verifyBinding(deployment.v, blueprint.v, {
-      now, maxAttestationAgeMs: 1_000, observed: {},
-    }).ok, true, now);
-  }
-
-  for (const now of ['invalid', '0100-01-01T00:00:00+24:00', '0100-01-01T00:00:00+00:60']) {
-    assert.deepEqual(verifyBinding(deployment.v, blueprint.v, {
-      now, maxAttestationAgeMs: 1_000, observed: {},
-    }), { ok: false, e: 'invalid_type' }, now);
+  for (const { now, code } of vectors.cases) {
+    const result = verifyBinding(deployment.v, blueprint.v, {
+      now, maxAttestationAgeMs: vectors.max_attestation_age_ms, observed: {},
+    });
+    assert.equal(result.ok ? null : result.e, code, now);
   }
 });
 
@@ -245,7 +265,7 @@ test('a signed receipt cannot use a checkpoint state in the terminal field', asy
     return result.v;
   };
 
-  const check = terminalState => {
+  const check = (terminalState, window = {}) => {
     envelope.terminal_state = terminalState;
     const commitment = terminalCommitment({ value: tagged(envelope) });
     assert.equal(commitment.ok, true);
@@ -264,11 +284,13 @@ test('a signed receipt cannot use a checkpoint state in the terminal field', asy
     };
     return verifyCommitment({ value: tagged(envelope) }, {
       keys: [{ keyId: 'receipt', key: Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url') }],
-      issuerKeySets: null, priorReceipts: [],
+      issuerKeySets: null, priorReceipts: [], ...window,
     });
   };
 
   assert.equal(check('completed').ok, true);
+  assert.equal(check('completed', { createdBefore: '0099-12-31T23:59:59Z' }).e, 'invalid_constraint');
+  assert.equal(check('completed', { createdAfter: '0099-12-31T23:59:59Z' }).ok, true);
   assert.equal(check('working').e, 'invalid_constraint');
 });
 

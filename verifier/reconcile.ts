@@ -96,9 +96,8 @@ export function reconcile(bp:blueprint.Blueprint,dep:deployment.Deployment,input
   if(!binding.ok)return failure(binding.e,['deployment',...(binding.subject??[])]);
   const bindings=member(dep.value,'tool_bindings') as Value & {t:'arr'};
   const names=bindings.v.map(x=>memberString(x,'logical_operation')!);
-  const staleness=names.length>0&&inputs.observations.now!==null&&inputs.observations.maxAttestationAgeMs!==null;
   const descriptors=names.length>0&&names.every(x=>binding.descriptorsCompared.has(x));
-  const extra=[['binding_staleness',staleness],['binding_descriptors',descriptors]] as const;
+  const extra=[['binding_staleness',binding.stalenessChecked],['binding_descriptors',descriptors]] as const;
   const skipped=extra.filter(x=>!x[1]).map(x=>x[0]);
   checked('bind','deployment',skipped.length===0,{checked:['release_binding','binding_completeness','effect_recovery',...extra.filter(x=>x[1]).map(x=>x[0])],not_verified:skipped});
   if(criticalNamespaces((dep.value as Value & {t:'obj'}).v).has(procedure.NAMESPACE)){
