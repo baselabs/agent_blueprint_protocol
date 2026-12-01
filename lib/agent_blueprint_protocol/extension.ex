@@ -39,17 +39,15 @@ defmodule AgentBlueprintProtocol.Extension do
   @spec scan_bodies(list(), MapSet.t(binary())) ::
           :ok | {:error, AgentBlueprintProtocol.Error.t()}
   def scan_bodies(members, authored) do
-    case bodies(members) do
-      {:error, _} = error ->
-        error
+    with entries when is_list(entries) <- bodies(members) do
+      Enum.reduce_while(entries, :ok, &scan_entry(&1, &2, authored))
+    end
+  end
 
-      entries ->
-        Enum.reduce_while(entries, :ok, fn {namespace, body}, :ok ->
-          case scan_body(namespace, body, authored) do
-            :ok -> {:cont, :ok}
-            error -> {:halt, error}
-          end
-        end)
+  defp scan_entry({namespace, body}, :ok, authored) do
+    case scan_body(namespace, body, authored) do
+      :ok -> {:cont, :ok}
+      error -> {:halt, error}
     end
   end
 
