@@ -420,9 +420,9 @@ function boundRelease(deployment: Deployment): { ok: true; v: Release } | { ok: 
   return { ok: true, v: { blueprintId: id.v, releaseNumber: number.v, contentDigest: parsed.v } };
 }
 
-// The bind-time deny set (order pinned): release digest → release identity →
+// The bind-time deny set (order pinned): revision pairing → release digest → release identity →
 // tool-binding completeness → mutation/recovery → attestation staleness →
-// observed rug-pull. Stages 5-6 are observation-gated.
+// observed rug-pull. The last two checks are observation-gated.
 export function verifyBinding(
   deployment: Deployment,
   bound: blueprint.Blueprint,
@@ -432,6 +432,15 @@ export function verifyBinding(
       (Object.getPrototypeOf(obs.observed) !== Object.prototype && Object.getPrototypeOf(obs.observed) !== null)) return { ok: false, e: "invalid_type" };
   const bindings = boundToolBindings(deployment);
   if (!bindings.ok) return bindings;
+
+  const deploymentRevision = deployment.value.t === "obj" && keyfind(deployment.value.v, "protocol_revision");
+  const blueprintRevision = bound.value.t === "obj" && keyfind(bound.value.v, "protocol_revision");
+  if (!deploymentRevision || deploymentRevision.t !== "int" || !blueprintRevision || blueprintRevision.t !== "int") {
+    return { ok: false, e: "invalid_type", subject: ["protocol_revision"] };
+  }
+  if (deploymentRevision.v !== 1 || blueprintRevision.v !== 1) {
+    return { ok: false, e: "protocol_revision_unsupported", subject: ["protocol_revision"] };
+  }
 
   const releaseDigest = stageReleaseDigest(deployment, bound);
   if (!releaseDigest.ok) return releaseDigest;

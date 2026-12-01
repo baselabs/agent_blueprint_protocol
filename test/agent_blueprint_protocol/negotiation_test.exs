@@ -80,6 +80,11 @@ defmodule AgentBlueprintProtocol.NegotiationTest do
              )
   end
 
+  test "host revision support cannot enable an unimplemented revision" do
+    assert {:error, %AgentBlueprintProtocol.Error{code: :protocol_revision_unsupported}} =
+             Negotiation.negotiate(artifact_value(revision: 2), support(revisions: MapSet.new([2])))
+  end
+
   test "the ordering pin: max+1 outranks every structural and extension failure" do
     value =
       artifact_value(

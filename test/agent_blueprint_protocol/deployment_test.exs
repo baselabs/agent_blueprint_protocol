@@ -542,6 +542,16 @@ defmodule AgentBlueprintProtocol.DeploymentTest do
              Deployment.verify_binding(deployment, blueprint, %Deployment.Observations{})
   end
 
+  test "binding denies a mixed revision pair even when the release identities match" do
+    blueprint = paired_blueprint()
+    {:ok, deployment} = Deployment.decode(fixture_bytes([]))
+    {:object, members} = Deployment.to_value(deployment)
+    mixed = %{deployment | value: {:object, replace(members, "protocol_revision", {:integer, 2})}}
+
+    assert {:error, %AgentBlueprintProtocol.Error{code: :protocol_revision_unsupported}} =
+             Deployment.verify_binding(mixed, blueprint, %Deployment.Observations{})
+  end
+
   test "binding compares four-digit years in order and rejects an invalid observation clock" do
     blueprint = paired_blueprint()
 

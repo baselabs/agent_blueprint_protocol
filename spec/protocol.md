@@ -432,7 +432,10 @@ never judge its time.
 revision 1. A consumer's support MUST declare an explicit revision SET
 (never a range); a revision outside the set MUST deny
 `protocol_revision_unsupported`, above-max and below-min alike, both
-fail-closed.
+fail-closed. Host support cannot enable an unimplemented revision. Required
+fields use the implemented vocabulary for the artifact's declared revision.
+Binding requires the revision-1 Blueprint and revision-1 Deployment pair.
+Other pairs require a pairing rule in a future protocol revision.
 
 `required_core_fields` is the producer's declaration of which covered
 core members a consumer must honor. Three checks, all fail-closed:

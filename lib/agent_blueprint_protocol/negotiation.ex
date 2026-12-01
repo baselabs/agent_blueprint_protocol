@@ -78,6 +78,13 @@ defmodule AgentBlueprintProtocol.Negotiation do
   @evidence_members ~w(content_digest signatures attestations)
   @deployment_evidence_members ~w(deployment_digest signatures attestations)
 
+  @vocabularies %{
+    1 => %{
+      blueprint: {@all_core_members, @evidence_members},
+      deployment: {@deployment_core_members, @deployment_evidence_members}
+    }
+  }
+
   # The protected families plus the eight ceilings, snake and camel: a
   # legitimate extension body has no member shaped like a core bound.
   # Kebab/upper/case-collapsed spellings are the same reserved name; homoglyph spellings remain the accepted residual of
@@ -214,7 +221,7 @@ defmodule AgentBlueprintProtocol.Negotiation do
     with :ok <- support_shape(support),
          {:ok, _} <- Canonicalization.encode(value),
          {:ok, revision} <- revision_check(value, support),
-         {:ok, vocabulary} <- vocabulary_of(value),
+         {:ok, vocabulary} <- vocabulary_of(value, Map.fetch!(@vocabularies, revision)),
          :ok <- required_fields_check(value, support, vocabulary),
          {:ok, extensions} <- extensions_check(value, support) do
       {:ok,
@@ -245,7 +252,7 @@ defmodule AgentBlueprintProtocol.Negotiation do
   # digests are protocol machinery): which digest member the value carries
   # selects the vocabulary the required-fields checks run against. Neither
   # member is an absent-machinery deny; both is an undecidable kind.
-  defp vocabulary_of(value) do
+  defp vocabulary_of(value, vocabulary) do
     deployment = member_of(value, "deployment_digest")
     blueprint = member_of(value, "content_digest")
 
@@ -254,10 +261,10 @@ defmodule AgentBlueprintProtocol.Negotiation do
         {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
       tagged_string?(deployment) ->
-        {:ok, {@deployment_core_members, @deployment_evidence_members}}
+        {:ok, vocabulary.deployment}
 
       tagged_string?(blueprint) ->
-        {:ok, {@all_core_members, @evidence_members}}
+        {:ok, vocabulary.blueprint}
 
       # A present-but-malformed digest member is malformed machinery (the
       # same wrong-tag convention as every other machinery member), and an
@@ -287,7 +294,7 @@ defmodule AgentBlueprintProtocol.Negotiation do
       revision < 1 ->
         {:error, %AgentBlueprintProtocol.Error{code: :invalid_constraint}}
 
-      not MapSet.member?(support.revisions, revision) ->
+      not (Map.has_key?(@vocabularies, revision) and MapSet.member?(support.revisions, revision)) ->
         {:error,
          %AgentBlueprintProtocol.Error{
            code: :protocol_revision_unsupported,

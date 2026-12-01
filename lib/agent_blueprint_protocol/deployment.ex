@@ -755,6 +755,7 @@ defmodule AgentBlueprintProtocol.Deployment do
     with {:ok, bindings} <- bound_tool_bindings(deployment),
          {:ok, _} <- canonical_bytes(deployment),
          {:ok, _} <- Blueprint.canonical_bytes(blueprint),
+         :ok <- stage_binding_revision(deployment, blueprint),
          :ok <- stage_release_digest(deployment, blueprint),
          :ok <- stage_release_identity(deployment, blueprint),
          :ok <- stage_completeness(bindings, blueprint),
@@ -765,6 +766,30 @@ defmodule AgentBlueprintProtocol.Deployment do
   end
 
   def verify_binding(_, _, _), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  defp stage_binding_revision(
+         %__MODULE__{value: {:object, deployment_members}},
+         %Blueprint{value: {:object, blueprint_members}}
+       ) do
+    case {List.keyfind(deployment_members, "protocol_revision", 0),
+          List.keyfind(blueprint_members, "protocol_revision", 0)} do
+      {{"protocol_revision", {:integer, 1}}, {"protocol_revision", {:integer, 1}}} ->
+        :ok
+
+      {{"protocol_revision", {:integer, _}}, {"protocol_revision", {:integer, _}}} ->
+        {:error,
+         %AgentBlueprintProtocol.Error{
+           code: :protocol_revision_unsupported,
+           subject: ["protocol_revision"]
+         }}
+
+      _ ->
+        {:error, %AgentBlueprintProtocol.Error{code: :invalid_type, subject: ["protocol_revision"]}}
+    end
+  end
+
+  defp stage_binding_revision(_, _),
+    do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
   defp stage_release_digest(deployment, blueprint) do
     with {:ok, release} <- bound_release(deployment),

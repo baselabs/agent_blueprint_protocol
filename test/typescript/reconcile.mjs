@@ -83,3 +83,26 @@ test('binding compares four-digit years in order and rejects invalid observation
     }), { ok: false, e: 'invalid_type' }, now);
   }
 });
+
+test('negotiation and binding deny artifacts outside their implemented revision rules', async () => {
+  const { decode: decodeBinding, verifyBinding } = await import('../../verifier/deployment.ts');
+  const { decode: decodeCore } = await import('../../verifier/blueprint.ts');
+  const { negotiate } = await import('../../verifier/negotiation.ts');
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
+  const row = cases.find(row => row.id === 'reconcile-unsigned');
+  const blueprint = decodeCore(row.input.blueprint);
+  const deployment = decodeBinding(row.input.deployment);
+  const support = { revisions: new Set([1, 2]), coreFields: new Set(), registry: {}, schemas: {} };
+  assert.equal(blueprint.ok, true);
+  assert.equal(deployment.ok, true);
+  assert.equal(negotiate(deployment.v.value, support).ok, true);
+  assert.equal(verifyBinding(deployment.v, blueprint.v, {
+    now: null, maxAttestationAgeMs: null, observed: {},
+  }).ok, true);
+
+  deployment.v.value.v.find(([name]) => name === 'protocol_revision')[1].v = 2;
+  assert.equal(negotiate(deployment.v.value, support).e, 'protocol_revision_unsupported');
+  assert.equal(verifyBinding(deployment.v, blueprint.v, {
+    now: null, maxAttestationAgeMs: null, observed: {},
+  }).e, 'protocol_revision_unsupported');
+});

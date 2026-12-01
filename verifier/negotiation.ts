@@ -86,6 +86,13 @@ const DEPLOYMENT_CORE_MEMBERS = [
 const BLUEPRINT_EVIDENCE_MEMBERS = ["content_digest", "signatures", "attestations"];
 const DEPLOYMENT_EVIDENCE_MEMBERS = ["deployment_digest", "signatures", "attestations"];
 
+const VOCABULARIES = new Map([
+  [1, {
+    blueprint: { core: BLUEPRINT_CORE_MEMBERS, evidence: BLUEPRINT_EVIDENCE_MEMBERS },
+    deployment: { core: DEPLOYMENT_CORE_MEMBERS, evidence: DEPLOYMENT_EVIDENCE_MEMBERS },
+  }],
+]);
+
 interface ResolvedEntry {
   criticality: "critical" | "optional";
   state: RegState;
@@ -133,7 +140,7 @@ export function negotiate(artifact: Value, support: Support): { ok: true; v: Out
   const revision = revisionCheck(artifact, support);
   if (!revision.ok) return revision;
 
-  const vocabulary = vocabularyOf(artifact);
+  const vocabulary = vocabularyOf(artifact, VOCABULARIES.get(revision.v)!);
   if (!vocabulary.ok) return vocabulary;
 
   const fields = requiredFieldsCheck(artifact, support, vocabulary.v);
@@ -159,6 +166,7 @@ export function negotiate(artifact: Value, support: Support): { ok: true; v: Out
 // deny; both is an undecidable kind.
 function vocabularyOf(
   value: Value,
+  vocabulary: NonNullable<ReturnType<typeof VOCABULARIES.get>>,
 ): { ok: true; v: { core: string[]; evidence: string[] } } | { ok: false; e: string } {
   const deployment = memberOf(value, "deployment_digest");
   const blueprint = memberOf(value, "content_digest");
@@ -167,20 +175,22 @@ function vocabularyOf(
   const blueprintString = blueprint !== null && blueprint.t === "str";
 
   if (deploymentString && blueprintString) return { ok: false, e: "invalid_type" };
-  if (deploymentString) return { ok: true, v: { core: DEPLOYMENT_CORE_MEMBERS, evidence: DEPLOYMENT_EVIDENCE_MEMBERS } };
-  if (blueprintString) return { ok: true, v: { core: BLUEPRINT_CORE_MEMBERS, evidence: BLUEPRINT_EVIDENCE_MEMBERS } };
+  if (deploymentString) return { ok: true, v: vocabulary.deployment };
+  if (blueprintString) return { ok: true, v: vocabulary.blueprint };
   if (deployment !== null || blueprint !== null) return { ok: false, e: "invalid_type" };
   return { ok: false, e: "missing_required_field" };
 }
 
 // ---- revision (first in the pinned order) -------------------------------------------
 
-function revisionCheck(value: Value, support: Support): { ok: true; v: number } | { ok: false; e: string } {
+function revisionCheck(value: Value, support: Support): { ok: true; v: number } | { ok: false; e: string; subject?: string[] } {
   const found = memberOf(value, "protocol_revision");
   if (found === null) return { ok: false, e: "missing_required_field" };
   if (found.t !== "int") return { ok: false, e: "invalid_type" };
   if (found.v < 1) return { ok: false, e: "invalid_constraint" };
-  if (!support.revisions.has(found.v)) return { ok: false, e: "protocol_revision_unsupported" };
+  if (!VOCABULARIES.has(found.v) || !support.revisions.has(found.v)) {
+    return { ok: false, e: "protocol_revision_unsupported", subject: ["protocol_revision"] };
+  }
   return { ok: true, v: found.v };
 }
 
