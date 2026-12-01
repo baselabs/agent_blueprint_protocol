@@ -350,6 +350,8 @@ jobs:
       actions: read
       id-token: write
     env:
+      # Serial mix only; remove when the estate Elixir pin carries the build-lock fix.
+      MIX_OS_CONCURRENCY_LOCK: "0"
       VERSION: ${{ needs.verify.outputs.version }}
     outputs:
       qualification-run: ${{ steps.hex.outputs.qualification-run }}
@@ -486,6 +488,8 @@ jobs:
       contents: read
       actions: read
     env:
+      # Serial mix only; remove when the estate Elixir pin carries the build-lock fix.
+      MIX_OS_CONCURRENCY_LOCK: "0"
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - name: Refuse refs outside the default branch

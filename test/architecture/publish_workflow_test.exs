@@ -113,6 +113,23 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
              ~S(cmp "$RUNNER_TEMP/kit-report.json" "$RUNNER_TEMP/verified-report.json")
   end
 
+  test "only the serial Mix jobs disable the build-directory lock" do
+    overrides =
+      for path <- Path.wildcard(".github/workflows/*.{yml,yaml}"),
+          {name, job} <- YamlElixir.read_from_file!(path)["jobs"],
+          {:ok, value} <- [Map.fetch(job["env"] || %{}, "MIX_OS_CONCURRENCY_LOCK")] do
+        {Path.basename(path), name, value}
+      end
+
+    assert Enum.sort(overrides) == [
+             {"ci.yml", "hex-qualification", "0"},
+             {"ci.yml", "spec-extraction", "0"},
+             {"ci.yml", "typescript-consumers", "0"},
+             {"publish.yml", "read-back", "0"},
+             {"publish.yml", "upload", "0"}
+           ]
+  end
+
   test "qualification, upload and read-back use the same action and Hex client pins" do
     ci = read_workflow("ci")["jobs"]
     publish = read_workflow("publish")["jobs"]
