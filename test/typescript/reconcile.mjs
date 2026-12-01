@@ -335,3 +335,37 @@ test('host registrations cannot admit a Procedure under an unregistered protocol
   assert.equal(result.ok, false);
   assert.equal(result.error.code, 'extension_unknown_critical');
 });
+
+test('artifact CLI denies invalid terminal signatures and requires supplied public keys', async (t) => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { spawnSync } = await import('node:child_process');
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/federation-verify_commitment.json', 'utf8'));
+  const directory = mkdtempSync(join(tmpdir(), 'federation-artifact-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, 'receipt.json');
+  const keysFile = join(directory, 'keys.json');
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, ['verifier/cli.ts', '--artifact', file, ...args], { encoding: 'utf8' });
+    assert.equal(result.error, undefined);
+    return [result.status, JSON.parse(result.stdout)];
+  };
+
+  const valid = cases.find(row => row.id === 'commitment-valid');
+  writeFileSync(file, valid.input.envelope);
+  writeFileSync(keysFile, JSON.stringify({ keys: valid.input.context.keys }));
+  const [untrustedStatus, untrusted] = run();
+  assert.equal(untrustedStatus, 1);
+  assert.equal(untrusted.federation, 'signature_key_unsupported');
+
+  const [trustedStatus, trusted] = run('--keys', keysFile);
+  assert.equal(trustedStatus, 0);
+  assert.equal(trusted.kind, 'federation');
+
+  const bad = cases.find(row => row.id === 'commitment-signature-invalid');
+  writeFileSync(file, bad.input.envelope);
+  const [invalidStatus, invalid] = run('--keys', keysFile);
+  assert.equal(invalidStatus, 1);
+  assert.equal(invalid.federation, 'signature_not_verified');
+});

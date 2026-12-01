@@ -208,10 +208,9 @@ defmodule AgentBlueprintProtocol.VerifierAgreementGate do
   # Two claims are proven here: (1) the kit, running its EMBEDDED corpus
   # through its own bin, produces the exact escript report bytes — the
   # installed-package agreement; (2) the kit-only --artifact mode reproduces
-  # every decode-surface corpus case's own verdict (valid -> valid + kind;
-  # invalid -> invalid with the case's kind's typed code) — the single-
-  # artifact sweep. The sweep carries its own seed: one inverted expectation
-  # must produce a failure (a vacuous sweep cannot pass).
+  # decode-surface verdicts and denies terminal receipts with no trusted
+  # keys supplied. The report carries the kind or the typed denial code.
+  # One inverted expectation must produce a sweep failure.
 
   @kit_bin Path.expand("../dist/kit/cli.mjs", __DIR__)
   @artifact_surfaces %{
@@ -469,7 +468,7 @@ defmodule AgentBlueprintProtocol.VerifierAgreementGate do
           # claim — those cases stay covered by the corpus run itself.
           single_artifact_input?(entry["input"]),
           text = entry["input"]["text"] do
-        {entry["id"], kind, text, entry["expected"]}
+        {entry["id"], kind, text, artifact_expectation(kind, text, entry["expected"])}
       end
       |> invert_first_expectation(override)
 
@@ -507,6 +506,14 @@ defmodule AgentBlueprintProtocol.VerifierAgreementGate do
       end
     end)
   end
+
+  defp artifact_expectation("federation", text, %{"verdict" => "valid"} = expected) do
+    if Map.has_key?(Jason.decode!(text), "terminal_state"),
+      do: %{"verdict" => "invalid", "code" => "signature_key_unsupported"},
+      else: expected
+  end
+
+  defp artifact_expectation(_kind, _text, expected), do: expected
 
   # ---- seeded reds ------------------------------------------------------------------
 

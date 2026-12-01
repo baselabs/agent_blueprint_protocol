@@ -535,7 +535,7 @@ function schemaInputValue(
   return { ok: false, e: "invalid_type" };
 }
 
-function buildKeys(input: Value): { ok: true; v: signature.PublicKey[] } | { ok: false; e: string } {
+export function buildKeys(input: Value): { ok: true; v: signature.PublicKey[] } | { ok: false; e: string } {
   const keys = member(input, "keys");
   if (keys === null || keys.t !== "arr") return { ok: false, e: "invalid_type" };
   const out: signature.PublicKey[] = [];
@@ -841,12 +841,12 @@ function dispatchFederationCodec(input: Value): SurfaceResult {
   return { ok: false, e: "invalid_type" };
 }
 
-type CodecResult = { ok: true; v: string | { decoded: true } } | { ok: false; e: string };
+type CodecResult = { ok: true; v: string | federation.Envelope } | { ok: false; e: string };
 
 function projectCodec(result: CodecResult): SurfaceResult {
   if (!result.ok) return result;
   if (typeof result.v === "string") return { ok: true, v: { value: result.v } };
-  return { ok: true, v: result.v };
+  return { ok: true, v: { decoded: true } };
 }
 
 function toPlainValue(value: Value): unknown {

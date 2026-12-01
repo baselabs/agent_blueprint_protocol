@@ -63,6 +63,26 @@ value(api.verifyProcedure(value(api.decodeDeployment(shared.input.text)),{...sha
 assert.equal(value(api.federationMapping()).length,23);
 assert.equal(value(api.federationMappingIdentity()),'sha-256:4MYCdBdV__u-TTsGPJ5QdpHq_irb4PxhHRBdm64jjPg');
 if(existsSync('expected-mapping.json'))assert.deepEqual(value(api.federationMapping()),JSON.parse(readFileSync('expected-mapping.json','utf8')));
+const commitments=JSON.parse(readFileSync(join(root,'priv/conformance/cases/federation-verify_commitment.json'))).cases;
+const receiptCase=commitments.find(row=>row.id==='commitment-valid');
+const receipt=value(api.decodeFederationEnvelope(receiptCase.input.envelope));
+const keys=receiptCase.input.context.keys.map(key=>({
+  keyId:key.key_id,algorithm:'ed25519',key:Buffer.from(key.key,'base64url'),
+}));
+const fact=value(api.verifyCommitment(receipt,{keys}));
+assert.deepEqual(fact,{
+  taskIdentity:receipt.value.task_identity,
+  terminalState:receipt.value.terminal_state,
+  terminalCommitment:receipt.value.evidence_receipt.terminal_commitment,
+  verifiedIssuer:null,
+});
+assert.equal(value(api.terminalCommitment(receipt)),fact.terminalCommitment);
+assert.deepEqual(value(api.verifyCommitment(receipt,{keys,priorReceipts:[fact]})),fact);
+for(const [encode,decode] of [[api.toMcpCarrier,api.fromMcpCarrier],[api.toA2aCarrier,api.fromA2aCarrier]]) {
+  const restored=value(decode(value(encode(receipt))));
+  assert.deepEqual(restored.canonicalBytes,receipt.canonicalBytes);
+  assert.deepEqual(value(api.verifyCommitment(restored,{keys})),fact);
+}
 const signatures=JSON.parse(readFileSync(join(root,'priv/conformance/cases/signature-verify.json'))).cases;
 const valid=signatures.find(c=>c.expected.verdict==='valid');
 value(api.verifySignature(JSON.parse(valid.input.entry),valid.input.keys.map(k=>({keyId:k.key_id,algorithm:'ed25519',key:Buffer.from(k.key,'base64url')}))));

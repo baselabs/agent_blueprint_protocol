@@ -18,17 +18,19 @@ import type { Value } from "./value.ts";
 import { load, loadPriorCensus } from "./corpus.ts";
 import { encode } from "./canonical.ts";
 import { toBytes } from "./report.ts";
-import { run } from "./runner.ts";
+import { buildKeys, run } from "./runner.ts";
+import { decode } from "./decode.ts";
 import { decode as decodeBlueprint } from "./blueprint.ts";
 import { decode as decodeDeployment } from "./deployment.ts";
-import { decode as decodeEnvelope } from "./federation.ts";
+import { decode as decodeEnvelope, verifyCommitment } from "./federation.ts";
 import { obj, str } from "./value.ts";
 
-const USAGE = `usage: agent-blueprint-protocol [--corpus <dir> | --prior-corpus <dir> | --artifact <file> | --results --corpus <dir> | --serve --corpus <dir> | conformance run <options> -- <command...> | --help | --version]
+const USAGE = `usage: agent-blueprint-protocol [--corpus <dir> | --prior-corpus <dir> | --artifact <file> [--keys <file>] | --results --corpus <dir> | --serve --corpus <dir> | conformance run <options> -- <command...> | --help | --version]
 No arguments: verify the installed release's embedded corpus.
 --corpus <dir>: verify a corpus and report agreement.
 --prior-corpus <dir>: replay a released corpus under current verification.
 --artifact <file>: verify a Blueprint, Deployment Manifest, or Federation TaskEnvelope.
+--keys <file>: trusted public keys for terminal receipt verification in artifact mode.
 --help: print this help. --version: print the package version.
 Exit codes: 0 agreement or valid artifact (also help/version); 1 disagreement or invalid artifact;
 2 usage, unreadable input, or corpus integrity failure; 3 internal error.`;
@@ -48,8 +50,9 @@ async function main(argv: string[]): Promise<number> {
   if(mode!=="report")argv=argv.slice(1);
   if (argv.length === 1 && argv[0] === "--help") { process.stdout.write(USAGE + "\n"); return 0; }
   if (argv.length === 1 && argv[0] === "--version") { process.stdout.write(releaseMetadata().package_version + "\n"); return 0; }
-  if (argv.length === 2 && argv[0] === "--artifact" && argv[1] !== "" && typeof argv[1] === "string") {
-    return verifyArtifact(argv[1]!);
+  const artifactKeys = argv.length === 4 && argv[2] === "--keys" && Boolean(argv[3]);
+  if ((argv.length === 2 || artifactKeys) && argv[0] === "--artifact" && argv[1]) {
+    return verifyArtifact(argv[1], artifactKeys ? argv[3] : undefined);
   }
 
   // --prior-corpus: the compatibility-replay entry (a RELEASED census under
@@ -98,12 +101,10 @@ async function main(argv: string[]): Promise<number> {
 // Single-artifact mode: a kit-side convenience the escript deliberately
 // does NOT mirror (its CLI contract stays --corpus-only, so a vacuous run
 // stays impossible there). One artifact file, verified against all three
-// artifact kinds; valid iff any kind decodes. A valid report names the
-// kind; an invalid report names each kind's typed denial code, so the
-// file's own shape is legible from the report alone. The agreement
-// script replays every decode-surface corpus case through this mode and
-// requires the case's own expected verdict (the mode's gate).
-function verifyArtifact(path: string): number {
+// artifact kinds. Terminal receipts additionally require a verified signature.
+// A valid report names the kind; an invalid report names each kind's typed
+// denial code.
+function verifyArtifact(path: string, keysPath?: string): number {
   let bytes: Buffer;
 
   try {
@@ -120,7 +121,27 @@ function verifyArtifact(path: string): number {
 
   const blueprint = decodeBlueprint(bytes);
   const deployment = decodeDeployment(bytes);
-  const envelope = decodeEnvelope(bytes);
+  const structuralEnvelope = decodeEnvelope(bytes);
+  let envelope: { ok: true } | { ok: false; e: string } = structuralEnvelope;
+  if (structuralEnvelope.ok && member(structuralEnvelope.v.value, "terminal_state") !== null) {
+    let keys: ReturnType<typeof buildKeys> = { ok: true, v: [] };
+    if (keysPath !== undefined) {
+      try {
+        if (!lstatSync(keysPath).isFile()) throw new Error("not a regular file");
+        const document = decode(readRegular(keysPath, BYTE_CAP));
+        keys = document.ok ? buildKeys(document.v) : document;
+      } catch {
+        keys = { ok: false, e: "invalid_type" };
+      }
+    }
+    if (!keys.ok) {
+      process.stderr.write("receipt public keys unreadable or invalid\n");
+      return 2;
+    }
+    envelope = verifyCommitment(structuralEnvelope.v, {
+      keys: keys.v, issuerKeySets: null, priorReceipts: [],
+    });
+  }
 
   const kind = blueprint.ok ? "blueprint" : deployment.ok ? "deployment" : envelope.ok ? "federation" : null;
 

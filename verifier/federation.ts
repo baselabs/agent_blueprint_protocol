@@ -1,5 +1,4 @@
 import { parseTimestamp } from "./timestamp.ts";
-import { isValue } from "./value.ts";
 // The federation profile, the mirror of AgentBlueprintProtocol.Federation:
 // the 23-member TaskEnvelope decoded through the registry engine (carrier-key
 // placement laws, R1-R4 root hooks), the lossy-aware A2A/MCP state codecs
@@ -24,10 +23,17 @@ export interface Envelope {
   value: Value;
 }
 
+export type TerminalState = typeof TERMINAL_STATES[number];
+
 export interface PriorReceipt {
   taskIdentity: string;
   terminalState: string;
   terminalCommitment: digest.Digest;
+}
+
+export interface ReceiptFact extends PriorReceipt {
+  terminalState: TerminalState;
+  verifiedIssuer: string | null;
 }
 
 export interface Context {
@@ -58,9 +64,9 @@ export function mappingIdentity(): string {
   return digest.toTagged(digest.of(Buffer.from(encoded.v, "utf8")));
 }
 
-export type CodecResult = { ok: true; v: string | { decoded: true } } | { ok: false; e: string };
-
-type VResult = { ok: true } | { ok: false; e: string; subject?: string[] };
+type Failure = { ok: false; e: string; subject?: (string | number)[] };
+type Result<T> = { ok: true; v: T } | Failure;
+type VResult = { ok: true } | Failure;
 
 const IDENTIFIER_BYTES = 512;
 const SEGMENT = /^[a-z0-9][a-z0-9._-]*$/;
@@ -70,8 +76,7 @@ const REGULATED_MARKERS = ["pci", "phi"];
 const CLAIM_KINDS = ["correlation", "binding", "authority"];
 const CHECKPOINT_KINDS = ["input_required", "auth_required"];
 const CHECKPOINT_STATUSES = ["submitted", "working", "input_required", "auth_required"];
-const TERMINAL_STATES = ["completed", "failed", "canceled", "rejected"];
-const TERMINAL_ATOMS = ["completed", "failed", "canceled", "rejected"];
+const TERMINAL_STATES = ["completed", "failed", "canceled", "rejected"] as const;
 
 const NATIVE_MEMBERS = ["task_identity", "recovery_handle", "checkpoint_status", "terminal_state"];
 
@@ -119,7 +124,7 @@ const WIRE_LOGICAL_STATES = [
   "auth_required",
 ];
 
-const enumSet = (values: string[]) => new Set(values);
+const enumSet = (values: readonly string[]) => new Set(values);
 
 // ---- the field table (23 members, bijective with the mapping rows) ---------------
 
@@ -297,7 +302,7 @@ function hookTerminal(members: Map<string, Value>): VResult {
 export function decode(
   bytes: Buffer | string | symbol,
   bounds?: Bounds | Record<string, unknown>,
-): { ok: true; v: Envelope } | { ok: false; e: string } {
+): Result<Envelope> {
   if (typeof bytes !== "string" && !Buffer.isBuffer(bytes)) {
     return { ok: false, e: "invalid_type" };
   }
@@ -320,7 +325,7 @@ export function decode(
 // The codec-reconstruction path: registry walk + portability pass over an
 // already-decoded value, with the decoder's ceilings re-imposed (a hostile
 // carrier body cannot buy unbounded work the decode lane would have refused).
-export function fromValue(value: Value): { ok: true; v: Envelope } | { ok: false; e: string } {
+export function fromValue(value: Value): Result<Envelope> {
   if (!value || value.t !== "obj") return { ok: false, e: "invalid_type" };
   const bounded = boundedShape(value);
   if (!bounded.ok) return bounded;
@@ -340,7 +345,7 @@ function normalizeBounds(bounds?: Bounds | Record<string, unknown>): { ok: true;
 
 function boundedShape(value: Value): VResult {
   const result = canonical.encode(value);
-  return result.ok ? { ok: true } : result;
+  return result.ok ? { ok: true } : { ...result, subject: ["federation_envelope"] };
 }
 
 // ---- canonical bytes ------------------------------------------------------------------
@@ -438,7 +443,7 @@ function keyIdPositions(entry: [string, Value][]): [string, Value][] {
 
 // ---- state codecs: lossy-aware by construction -----------------------------------------
 
-export function fromA2aState(spelling: string): CodecResult {
+export function fromA2aState(spelling: string): Result<string> {
   if (typeof spelling !== "string") return { ok: false, e: "invalid_type" };
   if (Object.hasOwn(A2A_TO_LOGICAL, spelling)) return { ok: true, v: A2A_TO_LOGICAL[spelling]! };
   if (spelling === "TASK_STATE_UNSPECIFIED") {
@@ -447,20 +452,20 @@ export function fromA2aState(spelling: string): CodecResult {
   return { ok: false, e: "invalid_constraint" };
 }
 
-export function toA2aState(spelling: string): CodecResult {
+export function toA2aState(spelling: string): Result<string> {
   // The runner's to_logical_state gate: only the eight wire spellings of the
   // logical states reach the codec; anything else denies invalid_type.
   if (!WIRE_LOGICAL_STATES.includes(spelling)) return { ok: false, e: "invalid_type" };
   return { ok: true, v: LOGICAL_TO_A2A[spelling]! };
 }
 
-export function fromMcpState(spelling: string): CodecResult {
+export function fromMcpState(spelling: string): Result<string> {
   if (typeof spelling !== "string") return { ok: false, e: "invalid_type" };
   if (Object.hasOwn(MCP_TO_LOGICAL, spelling)) return { ok: true, v: MCP_TO_LOGICAL[spelling]! };
   return { ok: false, e: "invalid_constraint" };
 }
 
-export function toMcpState(spelling: string): CodecResult {
+export function toMcpState(spelling: string): Result<string> {
   if (!WIRE_LOGICAL_STATES.includes(spelling)) return { ok: false, e: "invalid_type" };
   const mapped = LOGICAL_TO_MCP[spelling];
   if (mapped === undefined) return { ok: false, e: "federation_state_unmappable" };
@@ -479,8 +484,8 @@ export function mcpCarrierKey(): string {
   return "io.github.baselabs/federation";
 }
 
-export function fromA2aCarrier(carrier: Value): CodecResult {
-  if (carrier?.t !== "obj") return { ok: false, e: "invalid_type" };
+export function fromA2aCarrier(carrier: Value): Result<Envelope> {
+  if (carrier?.t !== "obj") return { ok: false, e: "invalid_type", subject: ["carrier"] };
   const bounded = boundedShape(carrier);
   if (!bounded.ok) return bounded;
   const id = carrierString(carrier.v, "id");
@@ -488,17 +493,16 @@ export function fromA2aCarrier(carrier: Value): CodecResult {
   const stateRaw = carrierState(carrier.v);
   if (!stateRaw.ok) return stateRaw;
   const logical = fromA2aState(stateRaw.v);
-  if (!logical.ok) return logical;
+  if (!logical.ok) return { ...logical, subject: ["status", "state"] };
   const body = carrierBody(carrier.v, "metadata", [a2aCarrierKey(), "https://example.com/extensions/federation"]);
   if (!body.ok) return body;
   const placed = noDoublePlacement(body.v);
   if (!placed.ok) return placed;
-  const rebuilt = rebuild(id.v, logical.v as string, body.v);
-  return rebuilt.ok ? { ok: true, v: { decoded: true } } : rebuilt;
+  return rebuild(id.v, logical.v, body.v);
 }
 
-export function fromMcpCarrier(carrier: Value): CodecResult {
-  if (carrier?.t !== "obj") return { ok: false, e: "invalid_type" };
+export function fromMcpCarrier(carrier: Value): Result<Envelope> {
+  if (carrier?.t !== "obj") return { ok: false, e: "invalid_type", subject: ["carrier"] };
   const bounded = boundedShape(carrier);
   if (!bounded.ok) return bounded;
   const id = carrierString(carrier.v, "taskId");
@@ -506,55 +510,110 @@ export function fromMcpCarrier(carrier: Value): CodecResult {
   const stateRaw = carrierString(carrier.v, "status");
   if (!stateRaw.ok) return stateRaw;
   const logical = fromMcpState(stateRaw.v);
-  if (!logical.ok) return logical;
+  if (!logical.ok) return { ...logical, subject: ["status"] };
   const body = carrierBody(carrier.v, "_meta", [mcpCarrierKey(), "com.example/federation"]);
   if (!body.ok) return body;
   const placed = noDoublePlacement(body.v);
   if (!placed.ok) return placed;
-  const rebuilt = rebuild(id.v, logical.v as string, body.v);
-  return rebuilt.ok ? { ok: true, v: { decoded: true } } : rebuilt;
+  return rebuild(id.v, logical.v, body.v);
 }
 
-function carrierString(members: [string, Value][], name: string): { ok: true; v: string } | { ok: false; e: string } {
+export function toA2aCarrier(envelope: Envelope): Result<Value> {
+  const parts = carrierParts(envelope);
+  if (!parts.ok) return parts;
+  const { id, state, body } = parts.v;
+  const spelling = toA2aState(state);
+  if (!spelling.ok) return { ...spelling, subject: ["status", "state"] };
+  return { ok: true, v: {
+    t: "obj", v: [
+      ["id", id],
+      ["status", { t: "obj", v: [["state", { t: "str", v: spelling.v }]] }],
+      ["metadata", { t: "obj", v: [[a2aCarrierKey(), body]] }],
+    ],
+  } };
+}
+
+export function toMcpCarrier(envelope: Envelope): Result<Value> {
+  const parts = carrierParts(envelope);
+  if (!parts.ok) return parts;
+  const { id, state, body } = parts.v;
+  const spelling = toMcpState(state);
+  if (!spelling.ok) return { ...spelling, subject: ["status"] };
+  return { ok: true, v: {
+    t: "obj", v: [
+      ["taskId", id],
+      ["status", { t: "str", v: spelling.v }],
+      ["_meta", { t: "obj", v: [[mcpCarrierKey(), body]] }],
+    ],
+  } };
+}
+
+function carrierParts(envelope: Envelope): Result<{ id: Value; state: string; body: Value }> {
+  if (envelope?.value?.t !== "obj") {
+    return { ok: false, e: "invalid_type", subject: ["federation_envelope"] };
+  }
+  const bounded = boundedShape(envelope.value);
+  if (!bounded.ok) return bounded;
+
+  const members = new Map(envelope.value.v);
+  const id = members.get("task_identity");
+  const recovery = members.get("recovery_handle");
+  if (id?.t !== "str" || recovery?.t !== "str" || id.v !== recovery.v) {
+    return { ok: false, e: "federation_mapping_conflict", subject: ["recovery_handle"] };
+  }
+
+  const member = members.has("terminal_state") ? "terminal_state" : "checkpoint_status";
+  const state = members.get(member);
+  if (state === undefined) return { ok: false, e: "invalid_constraint", subject: ["status", "state"] };
+  if (state.t !== "str") return { ok: false, e: "invalid_type", subject: [member] };
+  if (!WIRE_LOGICAL_STATES.includes(state.v)) {
+    return { ok: false, e: "invalid_constraint", subject: [member] };
+  }
+
+  const body: Value = { t: "obj", v: envelope.value.v.filter(([name]) => !NATIVE_MEMBERS.includes(name)) };
+  return { ok: true, v: { id, state: state.v, body } };
+}
+
+function carrierString(members: [string, Value][], name: string, subject = [name]): Result<string> {
   const found = keyfind(members, name);
-  if (found === null) return { ok: false, e: "missing_required_field" };
-  if (found.t !== "str") return { ok: false, e: "invalid_type" };
+  if (found === null) return { ok: false, e: "missing_required_field", subject };
+  if (found.t !== "str") return { ok: false, e: "invalid_type", subject };
   return { ok: true, v: found.v };
 }
 
-function carrierState(members: [string, Value][]): { ok: true; v: string } | { ok: false; e: string } {
+function carrierState(members: [string, Value][]): Result<string> {
   const found = keyfind(members, "status");
-  if (found === null) return { ok: false, e: "missing_required_field" };
-  if (found.t !== "obj") return { ok: false, e: "invalid_type" };
-  return carrierString(found.v, "state");
+  if (found === null) return { ok: false, e: "missing_required_field", subject: ["status"] };
+  if (found.t !== "obj") return { ok: false, e: "invalid_type", subject: ["status", "state"] };
+  return carrierString(found.v, "state", ["status", "state"]);
 }
 
 function carrierBody(
   members: [string, Value][],
   envelopeMember: string,
   keys: string[],
-): { ok: true; v: [string, Value][] } | { ok: false; e: string } {
+): Result<[string, Value][]> {
   const found = keyfind(members, envelopeMember);
-  if (found === null) return { ok: false, e: "missing_required_field" };
-  if (found.t !== "obj") return { ok: false, e: "invalid_type" };
+  if (found === null) return { ok: false, e: "missing_required_field", subject: [envelopeMember] };
+  if (found.t !== "obj") return { ok: false, e: "invalid_type", subject: [envelopeMember] };
   const entries = found.v.filter(([key]) => keys.includes(key));
-  if (entries.length === 0) return { ok: false, e: "missing_required_field" };
-  if (entries.length > 1) return { ok: false, e: "federation_mapping_conflict" };
+  if (entries.length === 0) return { ok: false, e: "missing_required_field", subject: [envelopeMember, keys[0]!] };
+  if (entries.length > 1) return { ok: false, e: "federation_mapping_conflict", subject: [envelopeMember] };
   const inner = entries[0]![1];
-  if (inner.t !== "obj") return { ok: false, e: "invalid_type" };
+  if (inner.t !== "obj") return { ok: false, e: "invalid_type", subject: [envelopeMember, keys[0]!] };
   return { ok: true, v: inner.v };
 }
 
 // A native member appearing in the body is a double placement.
 function noDoublePlacement(body: [string, Value][]): VResult {
   for (const [name] of body) {
-    if (NATIVE_MEMBERS.includes(name)) return { ok: false, e: "federation_mapping_conflict" };
+    if (NATIVE_MEMBERS.includes(name)) return { ok: false, e: "federation_mapping_conflict", subject: [name] };
   }
   return { ok: true };
 }
 
-function rebuild(id: string, logical: string, body: [string, Value][]): { ok: true } | { ok: false; e: string } {
-  const stateMember = TERMINAL_ATOMS.includes(logical) ? "terminal_state" : "checkpoint_status";
+function rebuild(id: string, logical: string, body: [string, Value][]): Result<Envelope> {
+  const stateMember = isTerminalState(logical) ? "terminal_state" : "checkpoint_status";
   const members: [string, Value][] = [
     ["task_identity", { t: "str", v: id }],
     ["recovery_handle", { t: "str", v: id }],
@@ -568,8 +627,10 @@ function rebuild(id: string, logical: string, body: [string, Value][]): { ok: tr
 
 // The Terminal Commitment: the domain-separated digest over exactly the
 // seven named components.
-export function terminalCommitment(envelope: Envelope): { ok: true; v: digest.Digest } | { ok: false; e: string } {
-  if (!envelope || !isValue(envelope.value) || envelope.value.t !== "obj") return { ok: false, e: "invalid_type" };
+export function terminalCommitment(envelope: Envelope): Result<digest.Digest> {
+  if (envelope?.value?.t !== "obj") return { ok: false, e: "invalid_type", subject: ["federation_envelope"] };
+  const bounded = boundedShape(envelope.value);
+  if (!bounded.ok) return bounded;
   const members = new Map(envelope.value.v);
 
   const taskOk = stringMember(members, "task_identity");
@@ -602,8 +663,12 @@ export function terminalCommitment(envelope: Envelope): { ok: true; v: digest.Di
 export function verifyCommitment(
   envelope: Envelope,
   context: Context,
-): { ok: true; v: { taskIdentity: string; verifiedIssuer: string | null } } | { ok: false; e: string; subject?: string[] } {
-  if (!envelope || !isValue(envelope.value) || envelope.value.t !== "obj") return { ok: false, e: "invalid_type" };
+): Result<ReceiptFact> {
+  if (envelope?.value?.t !== "obj" || !context || typeof context !== "object" || Array.isArray(context)) {
+    return { ok: false, e: "invalid_type", subject: ["federation_envelope"] };
+  }
+  const bounded = boundedShape(envelope.value);
+  if (!bounded.ok) return bounded;
   const members = new Map(envelope.value.v);
 
   const taskOk = stringMember(members, "task_identity");
@@ -616,11 +681,11 @@ export function verifyCommitment(
   const signatureEntry = receiptFetch(receipt.v, "signature");
   if (!signatureEntry.ok) return signatureEntry;
 
-  const validated = fromValue(envelope.value);
+  const validated = validate(table(), envelope.value);
   if (!validated.ok) return validated;
+  const scanned = scan(envelope.value);
+  if (!scanned.ok) return scanned;
 
-  if (!context || typeof context !== "object" || !Array.isArray(context.keys) ||
-      (context.issuerKeySets != null && (typeof context.issuerKeySets !== "object" || Array.isArray(context.issuerKeySets) || Object.values(context.issuerKeySets).some((keys) => !Array.isArray(keys))))) return { ok: false, e: "invalid_type" };
   const pool = resolvePool(members, context);
   if (!pool.ok) return pool;
 
@@ -658,26 +723,35 @@ export function verifyCommitment(
   const taskIdentity = members.get("task_identity");
   const issuer = members.get("issuer");
   const verifiedIssuer = pool.v.attributed && issuer?.t === "str" ? issuer.v : null;
-  return { ok: true, v: { taskIdentity: (taskIdentity as { t: "str"; v: string }).v, verifiedIssuer } };
+  const terminalState = members.get("terminal_state");
+  if (taskIdentity?.t !== "str" || terminalState?.t !== "str" || !isTerminalState(terminalState.v)) {
+    return { ok: false, e: "invalid_type" };
+  }
+  return { ok: true, v: {
+    taskIdentity: taskIdentity.v,
+    terminalState: terminalState.v,
+    terminalCommitment: commitment.v,
+    verifiedIssuer,
+  } };
 }
 
 function stringMember(members: Map<string, Value>, name: string): VResult {
   const found = members.get(name);
-  if (found === undefined) return { ok: false, e: "missing_required_field" };
-  if (found.t !== "str") return { ok: false, e: "invalid_type" };
+  if (found === undefined) return { ok: false, e: "missing_required_field", subject: [name] };
+  if (found.t !== "str") return { ok: false, e: "invalid_type", subject: [name] };
   return { ok: true };
 }
 
-function receiptOf(members: Map<string, Value>): { ok: true; v: [string, Value][] } | { ok: false; e: string } {
+function receiptOf(members: Map<string, Value>): Result<[string, Value][]> {
   const found = members.get("evidence_receipt");
-  if (found === undefined) return { ok: false, e: "missing_required_field" };
-  if (found.t !== "obj") return { ok: false, e: "invalid_type" };
+  if (found === undefined) return { ok: false, e: "missing_required_field", subject: ["evidence_receipt"] };
+  if (found.t !== "obj") return { ok: false, e: "invalid_type", subject: ["evidence_receipt"] };
   return { ok: true, v: found.v };
 }
 
-function receiptFetch(receipt: [string, Value][], name: string): { ok: true; v: Value } | { ok: false; e: string } {
+function receiptFetch(receipt: [string, Value][], name: string): Result<Value> {
   const found = keyfind(receipt, name);
-  if (found === null) return { ok: false, e: "missing_required_field" };
+  if (found === null) return { ok: false, e: "missing_required_field", subject: ["evidence_receipt", name] };
   return { ok: true, v: found };
 }
 
@@ -690,7 +764,10 @@ function signatureCheck(
   if (verified.ok) return { ok: true };
   // The key-miss class under attribution names the issuer; envelope and
   // algorithm failures keep the signature subject.
-  return { ok: false, e: verified.e };
+  const subject = attributed && verified.e === "signature_key_unsupported"
+    ? ["issuer"]
+    : ["evidence_receipt", "signature", ...(verified.subject ?? [])];
+  return { ok: false, e: verified.e, subject };
 }
 
 // Pool resolution: the flat pool is used only when issuer_key_sets is
@@ -699,16 +776,15 @@ function signatureCheck(
 function resolvePool(
   members: Map<string, Value>,
   context: Context,
-): { ok: true; v: { pool: signature.PublicKey[]; attributed: boolean } } | { ok: false; e: string } {
+): Result<{ pool: signature.PublicKey[]; attributed: boolean }> {
   if (context.issuerKeySets === null || context.issuerKeySets === undefined) {
-    if (!Array.isArray(context.keys)) return { ok: false, e: "invalid_type" };
+    if (!Array.isArray(context.keys)) return { ok: false, e: "invalid_type", subject: ["keys"] };
     return { ok: true, v: { pool: context.keys, attributed: false } };
   }
   const sets = context.issuerKeySets;
-  for (const [issuer, pool] of Object.entries(sets)) {
-    if (typeof issuer !== "string" || !Array.isArray(pool)) {
-      return { ok: false, e: "invalid_type" };
-    }
+  if (typeof sets !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(sets)) ||
+      Object.getOwnPropertyNames(sets).some((issuer) => !Array.isArray(sets[issuer]))) {
+    return { ok: false, e: "invalid_type", subject: ["issuer_key_sets"] };
   }
   const claimed = members.get("issuer");
   if (claimed !== undefined && claimed.t === "str") {
@@ -731,7 +807,7 @@ function bindingCheck(value: Value, signatureEntry: Value): VResult {
   if (!attrs.ok) return attrs;
 
   if (attrs.v.purpose !== "federation-envelope") {
-    return { ok: false, e: "invalid_constraint" };
+    return { ok: false, e: "invalid_constraint", subject: ["evidence_receipt", "signature"] };
   }
 
   const jcs = canonical.encode(coveredBody(value));
@@ -740,7 +816,7 @@ function bindingCheck(value: Value, signatureEntry: Value): VResult {
 
   return digest.equal(attrs.v.contentDigest, expected)
     ? { ok: true }
-    : { ok: false, e: "digest_mismatch" };
+    : { ok: false, e: "digest_mismatch", subject: ["evidence_receipt", "signature"] };
 }
 
 function coveredBody(value: Value): Value {
@@ -764,12 +840,12 @@ function commitmentCheck(receipt: [string, Value][], recomputed: digest.Digest):
   if (!declared.ok) return declared;
   return digest.equal(declared.v, recomputed)
     ? { ok: true }
-    : { ok: false, e: "digest_mismatch" };
+    : { ok: false, e: "digest_mismatch", subject: ["evidence_receipt", "terminal_commitment"] };
 }
 
 // One code for the issuer/subject/audience triple; a nil pin skips that
 // member entirely.
-function contextCompare(members: Map<string, Value>, context: Context): VResult | { ok: false; e: string; subject: string[] } {
+function contextCompare(members: Map<string, Value>, context: Context): VResult {
   const pins: [string, unknown][] = [
     ["issuer", context.issuer],
     ["subject", context.subject],
@@ -785,7 +861,7 @@ function contextCompare(members: Map<string, Value>, context: Context): VResult 
   return { ok: true };
 }
 
-function conflictCheck(members: Map<string, Value>, commitment: digest.Digest, context: Context): VResult | { ok: false; e: string; subject: string[] } {
+function conflictCheck(members: Map<string, Value>, commitment: digest.Digest, context: Context): VResult {
   if (!Array.isArray(context.priorReceipts) || !Array.from(context.priorReceipts).every(validPrior)) {
     return { ok: false, e: "invalid_type", subject: ["prior_receipts"] };
   }
@@ -800,16 +876,20 @@ function conflictCheck(members: Map<string, Value>, commitment: digest.Digest, c
       prior.taskIdentity === taskIdentity.v &&
       (prior.terminalState !== terminalState.v ||
         !digest.equal(prior.terminalCommitment, commitment));
-    if (divergent) return { ok: false, e: "federation_terminal_conflict" };
+    if (divergent) return { ok: false, e: "federation_terminal_conflict", subject: ["evidence_receipt"] };
   }
   return { ok: true };
+}
+
+function isTerminalState(value: string): value is TerminalState {
+  return TERMINAL_STATES.some((state) => state === value);
 }
 
 function validPrior(prior: PriorReceipt): boolean {
   return prior !== null && typeof prior === "object" &&
     typeof prior.taskIdentity === "string" &&
     checkIdentifier({ t: "str", v: prior.taskIdentity }).ok &&
-    TERMINAL_STATES.includes(prior.terminalState) &&
+    isTerminalState(prior.terminalState) &&
     typeof digest.toTagged(prior.terminalCommitment) === "string";
 }
 
@@ -818,9 +898,9 @@ function validPrior(prior: PriorReceipt): boolean {
 // detection so a stale AND equivocating receipt still reports the conflict.
 function freshnessCheck(signatureEntry: Value, context: Context): VResult {
   const after = pin(context.createdAfter);
-  if (!after.ok) return after;
+  if (!after.ok) return { ...after, subject: ["created_after"] };
   const before = pin(context.createdBefore);
-  if (!before.ok) return before;
+  if (!before.ok) return { ...before, subject: ["created_before"] };
 
   const attrs = blueprint.signatureAttributes(signatureEntry);
   if (!attrs.ok) return attrs;
@@ -830,7 +910,7 @@ function freshnessCheck(signatureEntry: Value, context: Context): VResult {
 
   const inWindow =
     (after.v === null || stamped >= after.v) && (before.v === null || stamped <= before.v);
-  return inWindow ? { ok: true } : { ok: false, e: "invalid_constraint" };
+  return inWindow ? { ok: true } : { ok: false, e: "invalid_constraint", subject: ["evidence_receipt", "signature", "created_at"] };
 }
 
 function pin(value: unknown): { ok: true; v: number | null } | { ok: false; e: string } {

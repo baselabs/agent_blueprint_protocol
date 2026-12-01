@@ -309,10 +309,16 @@ The package installs the `agent-blueprint-protocol` and `verifier` commands. Bot
 | `--version` | Print the package version. | `0`; `2` for invalid arguments; `3` if package metadata cannot be read. |
 | `--corpus <dir>` | Verify a corpus and print the aggregate report. | `0` agreement, `1` disagreement, `2` usage or corpus-read/integrity failure, `3` internal error. |
 | `--prior-corpus <dir>` | Verify an earlier released corpus with the same report format. | `0` agreement, `1` disagreement, `2` usage or corpus-read/integrity failure, `3` internal error. |
-| `--artifact <file>` | Decode a Blueprint, Deployment Manifest, or Federation TaskEnvelope and print a typed report. | `0` valid, `1` invalid, `2` unreadable input or usage error, `3` internal error. |
+| `--artifact <file> [--keys <file>]` | Decode a Blueprint, Deployment Manifest, or Federation TaskEnvelope and print a typed report. A terminal receipt must verify against supplied public keys. | `0` valid, `1` invalid, `2` unreadable input or usage error, `3` internal error. |
 | `--results --corpus <dir>` | Print a canonical [results document](glossary.md#results-document) with per-case projections. | `0` agreement, `1` disagreement, `2` usage or corpus-read/integrity failure, `3` internal error. |
 | `--serve --corpus <dir>` | Run as an adapter for the external execution protocol. | `0` clean completion, `2` invalid input or handshake, `3` internal error. |
 | `conformance run ... -- <command>` | Run the external harness against an adapter. | `0` agreement, `2` usage, corpus, or claim input failure, `3` internal error, `10` handshake mismatch, `11` duplicate response, `12` missing response, `13` extra response, `14` reordered response, `15` malformed line, `16` oversized line, `17` response timeout, `18` early exit, `19` disagreement. |
+
+For a terminal receipt, supply `--keys` with a JSON object containing a
+`keys` array. Each entry contains a string `key_id` and a raw Ed25519
+public `key` encoded as base64url. The file must come from the receiver's
+trust configuration. Without trusted keys, terminal receipt verification
+denies with `signature_key_unsupported`.
 
 For `conformance run`, the harness writes a results document only after receiving all expected responses and a clean adapter exit. See the [execution protocol](../spec/conformance/execution.md) for the line format and outcomes.
 
@@ -335,10 +341,17 @@ All functions below return `Result<T>`. On denial, read `error.code` and the val
 | `canonicalBytes(value: Artifact)` → `Uint8Array` | Encodes the view's JSON `value`. Does not insert a digest or sign edited content. |
 | `negotiate(value: Blueprint \| Deployment, options: Support)` → `Negotiated` | Required revision/core-field support, registry, and held schemas. Returns revision, critical and quarantined names, retained optional names, and notices. |
 | `intersect(options: Sources)` → `Intersection` | Three total bound sets. `protectedClamp` defaults to `"deny"`; `"acknowledge"` records permitted protected narrowing. Returns `effective` and `clamps`. |
+| `widens(candidate: BoundSet, baseline: BoundSet)` → `boolean` | Reports widening. Malformed, incomplete, or incomparable inputs yield `true`. |
 | `verifyCompatibility(value: Deployment, observed: Observed)` → `Evidence` | Exact independently observed kind/name/version/digest tuples. Missing, duplicate, or inexact identities deny. |
 | `reconcile(blueprint: Blueprint, deployment: Deployment, options: Inputs)` → `Evidence` | All host input fields are required; no implicit key discovery, limits, or clock. Skipped checks remain unverified. |
 | `federationMapping()` → `readonly MappingRow[]` | No arguments. Returns 23 inert mapping rows inside a `Result`; does not perform carrier conversion. |
 | `federationMappingIdentity()` → `string` | No arguments. Returns the tagged SHA-256 of the canonical mapping rows in index order. |
+| `terminalCommitment(envelope: FederationEnvelope)` → `string` | Compute the tagged terminal commitment. |
+| `verifyCommitment(envelope: FederationEnvelope, context: FederationContext)` → `ReceiptFact` | Verify a signature and terminal commitment against receiver context. Returns task identity, terminal state, tagged commitment, and the verified issuer when using issuer-scoped keys. |
+| `fromA2aCarrier(carrier: A2aCarrier \| JsonValue)` → `FederationEnvelope` | Bound the complete carrier and validate its reconstructed envelope. |
+| `toA2aCarrier(envelope: FederationEnvelope)` → `A2aCarrier` | Encode native task members and federation metadata. |
+| `fromMcpCarrier(carrier: McpCarrier \| JsonValue)` → `FederationEnvelope` | Bound the complete carrier and validate its reconstructed envelope. |
+| `toMcpCarrier(envelope: FederationEnvelope)` → `McpCarrier` | Encode native task members and federation metadata. Unsupported state mappings deny. |
 | `verifySignature(entry: JsonValue, keys: readonly PublicKey[])` → `SignedAttributes` | Detached entry and caller-trusted raw Ed25519 public keys. Returns verified algorithm, digest, time, key ID, and purpose. Missing key or failed verification denies. |
 | `verifyPackageContents(root: string, distribution: PackageDistribution, expected: unknown)` → `true` | Installed package root, `"hex"` or `"npm"`, and the corresponding checksum from the trusted release manifest. Checks covered file paths and bytes. |
 | `loadCorpus(files: ReadonlyMap<string, Uint8Array>, options: {priorCensus?: boolean} = {})` → `Corpus` | Paths relative to corpus root, including index/data/cases. Integrity-checks the set. `priorCensus` defaults to `false`; `true` permits an earlier census, without establishing release certification. Returns an in-memory handle. |
@@ -359,6 +372,8 @@ This is the complete root type surface, including the `ErrorCode` re-export:
 | `JsonValue`, `ProtocolError`, `Result<T>`, `ErrorCode` | Plain JSON, closed denial codes, paths, and success/denial union. |
 | `Bounds`, `CeilingKey`, `DecodeOptions` | Eight decoder ceilings and their options wrapper. |
 | `Artifact`, `Blueprint`, `Deployment`, `FederationEnvelope` | Read-only decoded views with JSON value, canonical bytes, kind, and content digest. |
+| `FederationContext`, `ReceiptFact`, `PriorReceipt`, `TerminalState` | Receiver inputs, verified terminal facts, and prior facts for conflict checks. |
+| `A2aCarrier`, `McpCarrier` | Native task and metadata fields emitted by each codec. |
 | `PublicKey`, `SignedAttributes` | Caller-supplied verification keys and returned signed attributes. |
 | `Support`, `Negotiated` | Host negotiation inputs and returned extension facts. |
 | `Classification`, `Cost`, `BoundSet`, `Sources`, `Clamp`, `Intersection` | Classification plus markers, integer money, three bound sources, and narrowing evidence. |

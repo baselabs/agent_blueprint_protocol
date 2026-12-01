@@ -16,7 +16,7 @@ import * as report from './report.ts';
 import { resultsDocument,canonical } from './results.ts';
 import { tagged,plain,jsonValue } from './plain.ts';
 import { rows } from './mapping.ts';
-import { toTagged } from './digest.ts';
+import { fromTagged,toTagged } from './digest.ts';
 
 /** Known output identifiers; future values remain valid strings throughout 1.x. */
 export const KNOWN_NOTICES=Object.freeze({clamp_applied:'clamp_applied',extension_deprecated:'extension_deprecated',extension_retired:'extension_retired',extension_unknown_optional_retained:'extension_unknown_optional_retained'} as const);
@@ -59,6 +59,43 @@ export type Deployment=Artifact & {readonly kind:'deployment';readonly contentDi
 export type FederationEnvelope=Artifact & {readonly kind:'federation'};
 /** Raw Ed25519 public key supplied by the caller. */
 export interface PublicKey {readonly keyId:string;readonly algorithm:'ed25519';readonly key:Uint8Array}
+/** Terminal states shared by both transport codecs. */
+export type TerminalState = fed.TerminalState;
+/** The three facts a receiver can supply for conflict checking. */
+export interface PriorReceipt {
+  readonly taskIdentity: string;
+  readonly terminalState: TerminalState;
+  readonly terminalCommitment: string;
+}
+/** Verified terminal receipt facts. A null issuer records flat-pool verification. */
+export interface ReceiptFact extends PriorReceipt {
+  readonly verifiedIssuer: string | null;
+}
+/** Receiver-supplied trust and comparison inputs for a terminal receipt. */
+export interface FederationContext {
+  readonly keys?: readonly PublicKey[];
+  readonly issuerKeySets?: Readonly<Record<string, readonly PublicKey[]>> | null;
+  readonly issuer?: string | null;
+  readonly subject?: string | null;
+  readonly audience?: string | null;
+  readonly mappingIdentity?: string | null;
+  readonly createdAfter?: string | null;
+  readonly createdBefore?: string | null;
+  readonly priorReceipts?: readonly PriorReceipt[];
+}
+/** Task fields emitted by the A2A carrier codec. */
+export interface A2aCarrier {
+  readonly id: string;
+  readonly status: { readonly state: string };
+  readonly metadata: Readonly<Record<string, JsonValue>>;
+}
+/** Task fields emitted by the MCP carrier codec. */
+export interface McpCarrier {
+  readonly taskId: string;
+  readonly status: string;
+  readonly _meta: Readonly<Record<string, JsonValue>>;
+}
+
 /** Negotiation support with host registrations and held schema documents. Compiled entries preserve their criticality and schema pins. */
 export interface Support {readonly revisions:ReadonlySet<number>;readonly coreFields:ReadonlySet<string>;readonly registry:Readonly<Record<string,{readonly owner:string;readonly criticality:'critical'|'optional';readonly state:'reserved'|'active'|'deprecated'|'retired';readonly schemaDigest:string|null;readonly a2aUri:string|null;readonly promotedAtRevision:number|null}>>;readonly schemas:Readonly<Record<string,JsonValue>>}
 /** An ordinal classification and its retained regulatory markers. */
@@ -168,6 +205,80 @@ export function reconcile(blueprint:Blueprint,deployment:Deployment,options:Inpu
 export function federationMapping():Result<readonly MappingRow[]>{return guarded(()=>rows.map(row=>({...row})));}
 /** Return the tagged digest of the canonical transport mapping rows (since 1.5.0). */
 export function federationMappingIdentity():Result<string>{return guarded(fed.mappingIdentity);}
+/** Compute the tagged terminal commitment from an envelope. */
+export function terminalCommitment(envelope: FederationEnvelope): Result<string> {
+  return guarded(() => {
+    const result = fed.terminalCommitment({ value: tagged(envelope.value) });
+    return result.ok ? toTagged(result.v) : result;
+  });
+}
+
+/** Verify a terminal receipt against receiver-supplied keys and comparison facts. */
+export function verifyCommitment(envelope: FederationEnvelope, context: FederationContext): Result<ReceiptFact> {
+  return guarded(() => {
+    const convertKeys = (pool: readonly PublicKey[]): sig.PublicKey[] => pool.map(key => ({
+      keyId: key.keyId, key: key.algorithm === 'ed25519' ? key.key : new Uint8Array(),
+    }));
+    const { keys, issuerKeySets, priorReceipts = [], ...pins } = context;
+    const priors: fed.PriorReceipt[] = [];
+    if (!Array.isArray(priorReceipts)) return { ok: false, e: 'invalid_type', subject: ['prior_receipts'] };
+    for (const prior of priorReceipts) {
+      const commitment = fromTagged(prior?.terminalCommitment);
+      if (!commitment.ok) return { ok: false, e: 'invalid_type', subject: ['prior_receipts'] };
+      priors.push({
+        taskIdentity: prior.taskIdentity,
+        terminalState: prior.terminalState,
+        terminalCommitment: commitment.v,
+      });
+    }
+    if (issuerKeySets != null &&
+        (typeof issuerKeySets !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(issuerKeySets)) ||
+          Object.getOwnPropertyNames(issuerKeySets).some(issuer => !Array.isArray(issuerKeySets[issuer])))) {
+      return { ok: false, e: 'invalid_type', subject: ['issuer_key_sets'] };
+    }
+    if (issuerKeySets == null && keys !== undefined && !Array.isArray(keys)) {
+      return { ok: false, e: 'invalid_type', subject: ['keys'] };
+    }
+    const result = fed.verifyCommitment({ value: tagged(envelope.value) }, {
+      ...pins,
+      keys: issuerKeySets == null ? convertKeys(keys ?? []) : [],
+      issuerKeySets: issuerKeySets == null ? null : Object.fromEntries(
+        Object.getOwnPropertyNames(issuerKeySets).map(issuer => [issuer, convertKeys(issuerKeySets[issuer]!)]),
+      ),
+      priorReceipts: priors,
+    });
+    return result.ok ? { ok: true, v: {
+      ...result.v, terminalCommitment: toTagged(result.v.terminalCommitment),
+    } } : result;
+  });
+}
+
+/** Reconstruct and validate the envelope in an A2A task carrier. */
+export function fromA2aCarrier(carrier: A2aCarrier | JsonValue): Result<FederationEnvelope> {
+  return guarded(() => artifact('federation', fed.fromA2aCarrier(tagged(carrier)), fed));
+}
+
+/** Reconstruct and validate the envelope in an MCP task carrier. */
+export function fromMcpCarrier(carrier: McpCarrier | JsonValue): Result<FederationEnvelope> {
+  return guarded(() => artifact('federation', fed.fromMcpCarrier(tagged(carrier)), fed));
+}
+
+/** Encode an envelope as an A2A task carrier. */
+export function toA2aCarrier(envelope: FederationEnvelope): Result<A2aCarrier> {
+  return guarded(() => {
+    const result = fed.toA2aCarrier({ value: tagged(envelope.value) });
+    return result.ok ? plain(result.v) : result;
+  });
+}
+
+/** Encode an envelope as an MCP task carrier. */
+export function toMcpCarrier(envelope: FederationEnvelope): Result<McpCarrier> {
+  return guarded(() => {
+    const result = fed.toMcpCarrier({ value: tagged(envelope.value) });
+    return result.ok ? plain(result.v) : result;
+  });
+}
+
 /** Verify a detached signature and return the verified attributes. */
 export function verifySignature(entry:JsonValue,keys:readonly PublicKey[]):Result<SignedAttributes>{return guarded(()=>{const r=sig.verify(tagged(entry),keys.map(key=>({keyId:key.keyId,key:key.algorithm==='ed25519'?key.key:new Uint8Array()})));return r.ok?{ok:true,v:{...r.v,contentDigest:toTagged(r.v.contentDigest)}}:r;});}
 /** Load and integrity-check a corpus from a path-to-bytes map. */
