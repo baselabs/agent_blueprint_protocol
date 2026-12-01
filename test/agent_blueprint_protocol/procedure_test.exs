@@ -119,6 +119,30 @@ defmodule AgentBlueprintProtocol.ProcedureTest do
     end
   end
 
+  test "a coverage edge must match the target of an explicit relation" do
+    original = body()
+    [part_role] = original["profile"]["roles"]
+    [part] = original["instances"]
+    whole_role = %{part_role | "role" => "example.roles/whole"}
+    whole_role = Map.put(whole_role, "covers", [part_role["role"]])
+    whole = %{part | "id" => "example.instances/whole", "role" => whole_role["role"]}
+    part = Map.put(part, "binds", [%{"relation" => "part_of", "target" => whole["id"]}])
+    rule = %{"relation" => "part_of", "target_role" => whole_role["role"], "min" => 1, "max" => 1}
+
+    with_rule = fn rule ->
+      original
+      |> put_in(["profile", "roles"], [Map.put(part_role, "relations", [rule]), whole_role])
+      |> Map.put("instances", [whole, part])
+    end
+
+    assert {:ok, _} = verify(with_rule.(rule))
+
+    assert {:error, %Error{code: :invalid_constraint, subject: ["instances", id, "binds"]}} =
+             verify(with_rule.(%{rule | "target_role" => part_role["role"]}))
+
+    assert id == part["id"]
+  end
+
   test "struct observations deny a typed input error without raising" do
     assert {:error, %Error{code: :invalid_type, subject: ["inputs"]}} =
              verify(body(), &put_in(&1.inventory["instances"], [%URI{}]))

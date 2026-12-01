@@ -122,3 +122,38 @@ test('canonical encoding bounds emitted numeric tokens', async () => {
     });
   }
 });
+
+test('procedure coverage edges must satisfy an explicit relation target', async () => {
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/procedure-verify.json', 'utf8'));
+  const row = cases.find(row => row.id === 'procedure-covered-instance');
+  const { contentDigest } = await import('../../verifier/deployment.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const { encode } = await import('../../verifier/canonical.ts');
+  const { verify, NAMESPACE } = await import('../../verifier/procedure.ts');
+  const { createHash } = await import('node:crypto');
+  const value = JSON.parse(row.input.text);
+  const body = value.extensions.critical[NAMESPACE];
+  const part = body.instances.find(instance => instance.binds?.length);
+  const whole = body.instances.find(instance => instance.id === part.binds[0].target);
+  const role = body.profile.roles.find(role => role.role === part.role);
+  const rule = { relation: 'part_of', target_role: whole.role, min: 1, max: 1 };
+  role.relations = [rule];
+
+  const check = () => {
+    value.deployment_digest = contentDigest({ value: tagged(value) });
+    const profile = encode(tagged(body.profile));
+    assert.equal(profile.ok, true);
+    const profileDigest = 'sha-256:' + createHash('sha256').update(profile.v).digest('base64url');
+    const inputs = {
+      ...row.input.inputs, documents: {}, accepted_profiles: [profileDigest],
+      inventory: { ...row.input.inputs.inventory, manifest_digest: value.deployment_digest },
+    };
+    return verify({ value: tagged(value) }, inputs);
+  };
+
+  assert.equal(check().ok, true);
+  rule.target_role = part.role;
+  assert.deepEqual(check(), {
+    ok: false, e: 'invalid_constraint', subject: ['instances', part.id, 'binds'],
+  });
+});

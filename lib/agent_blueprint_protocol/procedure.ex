@@ -607,11 +607,17 @@ defmodule AgentBlueprintProtocol.Procedure do
     target = ids[binding["target"]]
     relation = Enum.find(role["relations"] || [], &(&1["relation"] == binding["relation"]))
 
-    covered =
-      binding["relation"] == "part_of" and target != nil and
-        instance["role"] in (roles[target["role"]]["covers"] || [])
+    cond do
+      target == nil ->
+        false
 
-    target != nil and (covered or (relation != nil and relation["target_role"] == target["role"]))
+      relation != nil ->
+        relation["target_role"] == target["role"]
+
+      true ->
+        binding["relation"] == "part_of" and
+          instance["role"] in (roles[target["role"]]["covers"] || [])
+    end
   end
 
   defp documents_check(body, documents) do

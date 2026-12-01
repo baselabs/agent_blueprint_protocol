@@ -591,7 +591,9 @@ pairs are unique. Build references resolve to revision 1 `build_identities`.
 Relations resolve to declared instances and form an acyclic graph. `covers`
 never exempts a covered instance from attribution and transitive comparison.
 Every declared instance of a covered role requires a `part_of` bind to an
-instance whose role covers it.
+instance whose role covers it. When an explicit rule declares a relation,
+every bind with that relation MUST resolve to its declared target and count
+toward its cardinality.
 
 Host documents have a mandatory `type` and a 256-bit nonce, spelled as 64
 lowercase hexadecimal characters or 43 canonical unpadded base64url characters.

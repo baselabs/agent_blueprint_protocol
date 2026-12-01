@@ -146,7 +146,7 @@ function declarationCheck(body:any,dep:deployment.Deployment):void {
     for(const b of binds){
       const target=ids.get(b.target),relation=(r.relations??[]).find((r:any)=>r.relation===b.relation);
       const covered=b.relation==='part_of'&&target&&(roles.get(target.role)?.covers??[]).includes(i.role);
-      requireCheck(target&&(covered||(relation&&relation.target_role===target.role)),'invalid_constraint',[...path,'binds']);
+      requireCheck(target&&(relation?relation.target_role===target.role:covered),'invalid_constraint',[...path,'binds']);
     }
     requireCheck(![...roles.values()].some(r=>(r.covers??[]).includes(i.role))||binds.some((b:any)=>b.relation==='part_of'&&(roles.get(ids.get(b.target)?.role)?.covers??[]).includes(i.role)),'invalid_constraint',[...path,'binds']);
     for(const relation of r.relations??[]){const n=binds.filter((b:any)=>b.relation===relation.relation).length;requireCheck(n>=relation.min&&n<=relation.max,'invalid_constraint',[...path,'binds']);}
