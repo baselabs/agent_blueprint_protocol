@@ -294,21 +294,16 @@ defmodule AgentBlueprintProtocol.Reconcile do
     authored_ns = MapSet.new(authored)
 
     scans =
-      extension_body_scans(members, authored_ns) ++
-        authored_scans(members, kind) ++
-        core_string_scans(members, kind) ++
-        evidence_key_id_scans(members)
+      [
+        Extension.scan_bodies(members, authored_ns)
+        | authored_scans(members, kind) ++
+            core_string_scans(members, kind) ++ evidence_key_id_scans(members)
+      ]
 
     Enum.find_value(scans, :ok, fn
       :ok -> nil
       {:error, _reason} = error -> error
     end)
-  end
-
-  defp extension_body_scans(members, authored_ns) do
-    for {ns, body} <- Extension.bodies(members),
-        not MapSet.member?(authored_ns, ns),
-        do: Portability.scan(body)
   end
 
   # Authored JSON per artifact kind (blueprint.ex / deployment.ex's own

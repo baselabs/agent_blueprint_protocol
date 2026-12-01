@@ -1,7 +1,7 @@
 defmodule AgentBlueprintProtocol.Extension do
   @moduledoc false
 
-  alias AgentBlueprintProtocol.{Canonicalization, Json}
+  alias AgentBlueprintProtocol.{Canonicalization, Json, Portability}
 
   @identifier_bytes 512
   @ceiling_extensions 32
@@ -34,6 +34,28 @@ defmodule AgentBlueprintProtocol.Extension do
   end
 
   def bodies(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  @doc false
+  @spec scan_bodies(list(), MapSet.t(binary())) :: :ok | {:error, AgentBlueprintProtocol.Error.t()}
+  def scan_bodies(members, authored) do
+    case bodies(members) do
+      {:error, _} = error ->
+        error
+
+      entries ->
+        Enum.reduce_while(entries, :ok, fn {namespace, body}, :ok ->
+          scan =
+            if namespace != "io.github.baselabs/procedure" and MapSet.member?(authored, namespace),
+              do: Portability.scan_names(body),
+              else: Portability.scan(body)
+
+          case scan do
+            :ok -> {:cont, :ok}
+            error -> {:halt, error}
+          end
+        end)
+    end
+  end
 
   @doc false
   @spec critical_namespaces(list() | map()) ::

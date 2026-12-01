@@ -80,22 +80,26 @@ const forbidden = (): ScanResult => ({ ok: false, e: "forbidden_portable_value" 
 
 // Names + values, identifier exemption OFF (extension bodies).
 export function scan(value: Value): ScanResult {
-  return walk(value, true, false);
+  return walk(value, true, "strict");
 }
 
 // Names + values, identifier exemption ON (authored JSON: schemas, predicate operands).
 export function scanAuthored(value: Value): ScanResult {
-  return walk(value, true, true);
+  return walk(value, true, "identifier");
 }
 
 // Values only, identifier exemption ON (the protocol's identifier positions).
 export function scanIdentifier(value: Value): ScanResult {
-  return walk(value, false, true);
+  return walk(value, false, "identifier");
 }
 
 // Values only, exemption OFF (every other string position).
 export function scanValue(value: Value): ScanResult {
-  return walk(value, false, false);
+  return walk(value, false, "strict");
+}
+
+export function scanNames(value: Value): ScanResult {
+  return walk(value, true, "skip");
 }
 
 function deniedName(name: string): boolean {
@@ -103,7 +107,7 @@ function deniedName(name: string): boolean {
   return DENIED_NAMES.has(normalized);
 }
 
-function walk(value: Value, names: boolean, exempt: boolean, depth = 0): ScanResult {
+function walk(value: Value, names: boolean, mode: "strict" | "identifier" | "skip", depth = 0): ScanResult {
   if (value === null || typeof value !== "object") return { ok: false, e: "invalid_type" };
   if ((value.t === "obj" || value.t === "arr") && depth >= MAXIMA.depth) return { ok: false, e: "ceiling:depth" };
   switch (value.t) {
@@ -111,7 +115,7 @@ function walk(value: Value, names: boolean, exempt: boolean, depth = 0): ScanRes
       if (!Array.isArray(value.v) || Array.from(value.v).some((pair) => !Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string")) return { ok: false, e: "invalid_type" };
       if (names && value.v.some(([name]) => deniedName(name))) return forbidden();
       for (const [, member] of value.v) {
-        const result = walk(member, names, exempt, depth + 1);
+        const result = walk(member, names, mode, depth + 1);
         if (!result.ok) return result;
       }
       return { ok: true };
@@ -119,14 +123,14 @@ function walk(value: Value, names: boolean, exempt: boolean, depth = 0): ScanRes
     case "arr": {
       if (!Array.isArray(value.v)) return { ok: false, e: "invalid_type" };
       for (const item of value.v) {
-        const result = walk(item, names, exempt, depth + 1);
+        const result = walk(item, names, mode, depth + 1);
         if (!result.ok) return result;
       }
       return { ok: true };
     }
     case "str":
       if (typeof value.v !== "string") return { ok: false, e: "invalid_type" };
-      if (exempt && identifierStyle(value.v)) return { ok: true };
+      if (mode === "skip" || (mode === "identifier" && identifierStyle(value.v))) return { ok: true };
       return forbiddenValue(value.v) ? forbidden() : { ok: true };
     default:
       return { ok: true };

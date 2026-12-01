@@ -181,3 +181,33 @@ test('an output schema assertion cannot target an input port', async () => {
   assertion.port = blueprint.input_ports[0].name;
   assert.equal(fromValue(tagged(blueprint)).e, 'invalid_constraint');
 });
+
+test('schema-pinned extension bodies still deny forbidden member names', async () => {
+  const { contentDigest, fromValue } = await import('../../verifier/deployment.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const { hash, toTagged } = await import('../../verifier/digest.ts');
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
+  const row = cases.find(row => row.id === 'reconcile-unsigned');
+  const blueprint = decodeBlueprint(row.input.blueprint);
+  const deployment = decodeDeployment(row.input.deployment);
+  assert.equal(blueprint.ok, true);
+  assert.equal(deployment.ok, true);
+
+  const namespace = 'example.demo/x';
+  const schema = { type: 'object' };
+  const schemaDigest = toTagged(hash('extension_schema', Buffer.from(JSON.stringify(schema))));
+  const payload = { tenant_id: 'example' };
+  const value = { ...deployment.value.value, extensions: { critical: { [namespace]: payload }, optional: {} } };
+  value.deployment_digest = contentDigest({ value: tagged(value) });
+  const support = {
+    revisions: new Set([1]), coreFields: new Set(),
+    registry: { [namespace]: { owner: 'Example', criticality: 'critical', state: 'active', schemaDigest } },
+    schemas: { [namespace]: schema },
+  };
+  assert.equal(fromValue(tagged(value), { authoredExtensions: [namespace] }).e, 'forbidden_portable_value');
+  assert.deepEqual(reconcile(blueprint.value, { ...deployment.value, value }, {
+    hostBounds: row.input.inputs.host_bounds, support, keys: [],
+    protectedClamp: row.input.inputs.protected_clamp,
+    observations: { now: null, maxAttestationAgeMs: null, observed: {} },
+  }), { ok: false, error: { code: 'forbidden_portable_value', subject: ['deployment'] } });
+});

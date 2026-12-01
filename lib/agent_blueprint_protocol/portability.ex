@@ -110,7 +110,7 @@ defmodule AgentBlueprintProtocol.Portability do
       :ok
   """
   @doc since: "1.0.0"
-  def scan(value), do: walk(value, true, false, 0)
+  def scan(value), do: walk(value, true, :strict, 0)
 
   @spec scan_authored(Json.value()) :: :ok | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
@@ -122,7 +122,7 @@ defmodule AgentBlueprintProtocol.Portability do
       :ok
   """
   @doc since: "1.0.0"
-  def scan_authored(value), do: walk(value, true, true, 0)
+  def scan_authored(value), do: walk(value, true, :identifier, 0)
 
   @spec scan_identifier(Json.value()) :: :ok | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
@@ -134,7 +134,7 @@ defmodule AgentBlueprintProtocol.Portability do
       :ok
   """
   @doc since: "1.0.0"
-  def scan_identifier(value), do: walk(value, false, true, 0)
+  def scan_identifier(value), do: walk(value, false, :identifier, 0)
 
   @spec scan_value(Json.value()) :: :ok | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
@@ -146,7 +146,11 @@ defmodule AgentBlueprintProtocol.Portability do
       :ok
   """
   @doc since: "1.0.0"
-  def scan_value(value), do: walk(value, false, false, 0)
+  def scan_value(value), do: walk(value, false, :strict, 0)
+
+  @doc false
+  @spec scan_names(Json.value()) :: :ok | {:error, AgentBlueprintProtocol.Error.t()}
+  def scan_names(value), do: walk(value, true, :skip, 0)
 
   # Names normalize kebab/SCREAMING/camel onto the stored forms before the
   # denylist compare (the normalized
@@ -159,35 +163,36 @@ defmodule AgentBlueprintProtocol.Portability do
     MapSet.member?(@denied_names, normalized)
   end
 
-  defp walk({tag, _}, _names?, _exempt?, depth)
+  defp walk({tag, _}, _names?, _mode, depth)
        when tag in [:array, :object] and depth >= @max_depth,
        do: {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :depth}}}
 
-  defp walk({:object, members}, names?, exempt?, depth) when is_list(members) do
+  defp walk({:object, members}, names?, mode, depth) when is_list(members) do
     if member_pairs?(members),
-      do: walk_object(members, names?, exempt?, depth),
+      do: walk_object(members, names?, mode, depth),
       else: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
   end
 
-  defp walk({:array, items}, names?, exempt?, depth) when is_list(items) do
-    walk_array(items, names?, exempt?, depth)
+  defp walk({:array, items}, names?, mode, depth) when is_list(items) do
+    walk_array(items, names?, mode, depth)
   end
 
-  defp walk({:string, s}, _names?, exempt?, _depth) when is_binary(s) do
-    forbidden = if exempt? and identifier_style?(s), do: false, else: forbidden_value?(s)
+  defp walk({:string, s}, _names?, mode, _depth) when is_binary(s) do
+    forbidden =
+      mode != :skip and not (mode == :identifier and identifier_style?(s)) and forbidden_value?(s)
 
     if forbidden,
       do: {:error, %AgentBlueprintProtocol.Error{code: :forbidden_portable_value}},
       else: :ok
   end
 
-  defp walk(_other, _names?, _exempt?, _depth), do: :ok
+  defp walk(_other, _names?, _mode, _depth), do: :ok
 
-  defp walk_array([], _names?, _exempt?, _depth), do: :ok
+  defp walk_array([], _names?, _mode, _depth), do: :ok
 
-  defp walk_array([value | rest], names?, exempt?, depth) do
-    with :ok <- walk(value, names?, exempt?, depth + 1),
-         do: walk_array(rest, names?, exempt?, depth)
+  defp walk_array([value | rest], names?, mode, depth) do
+    with :ok <- walk(value, names?, mode, depth + 1),
+         do: walk_array(rest, names?, mode, depth)
   end
 
   defp walk_array(_, _, _, _), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
@@ -196,13 +201,13 @@ defmodule AgentBlueprintProtocol.Portability do
   defp member_pairs?([{name, _} | rest]) when is_binary(name), do: member_pairs?(rest)
   defp member_pairs?(_), do: false
 
-  defp walk_object(members, names?, exempt?, depth) do
+  defp walk_object(members, names?, mode, depth) do
     member_ok? =
       if names?, do: Enum.all?(members, fn {name, _} -> not denied_name?(name) end), else: true
 
     if member_ok? do
       Enum.find_value(members, :ok, fn {_name, value} ->
-        pass_nil(walk(value, names?, exempt?, depth + 1))
+        pass_nil(walk(value, names?, mode, depth + 1))
       end)
     else
       {:error, %AgentBlueprintProtocol.Error{code: :forbidden_portable_value}}

@@ -1309,24 +1309,16 @@ defmodule AgentBlueprintProtocol.Deployment do
   # the authored exemption; a policy DSL naming roles legitimately carries
   # identifier-shaped strings, the same posture as schema documents).
   defp scan_open_regions(members, validated_ns) do
-    {_validated_bodies, strict_bodies} =
-      Enum.split_with(Extension.bodies(members), fn {ns, _body} ->
-        ns != "io.github.baselabs/procedure" and MapSet.member?(validated_ns, ns)
-      end)
-
-    scans =
-      Enum.map(strict_bodies, fn {_ns, body} -> Portability.scan(body) end) ++
-        Enum.map(eligibility_values(members), &Portability.scan_authored/1)
+    scans = [
+      Extension.scan_bodies(members, validated_ns)
+      | Enum.map(eligibility_values(members), &Portability.scan_authored/1)
+    ]
 
     scans
-    |> Enum.find_value(fn
+    |> Enum.find_value(:ok, fn
       :ok -> nil
       {:error, _reason} = error -> error
     end)
-    |> case do
-      nil -> :ok
-      {:error, _reason} = error -> error
-    end
   end
 
   # The registry stage guarantees the eligibility member is a validated

@@ -83,8 +83,8 @@ clients, billing, evaluation truth. The reference implementation is an inert lib
 - **Authored channel**: the validated critical-extension path by which a
   producer-declared critical extension body, validated against a
   digest-pinned host schema, is treated as authored content and spared
-  the generic value-shape heuristics (still covered by the artifact's
-  digest).
+  the generic value-shape heuristics. The member-name portability check
+  still applies, and the body remains covered by the artifact digest.
 
 ## 2. Artifacts and the closed world
 

@@ -3,6 +3,7 @@ import { isValue } from "./value.ts";
 // {"critical": {ns → body}, "optional": {ns → body}}, shared by both artifact
 // tables as a table check and by the scans as the open-region walk.
 
+import { scan, scanNames } from "./portability.ts";
 import type { Value } from "./value.ts";
 
 const IDENTIFIER_BYTES = 512;
@@ -56,6 +57,16 @@ export function bodies(members: [string, Value][]): [string, Value][] {
     for (const [ns, body] of regionValue.v) out.push([ns, body]);
   }
   return out;
+}
+
+export function scanBodies(members: [string, Value][], authored: ReadonlySet<string>): VResult {
+  for (const [namespace, body] of bodies(members)) {
+    const result = namespace !== "io.github.baselabs/procedure" && authored.has(namespace)
+      ? scanNames(body)
+      : scan(body);
+    if (!result.ok) return result;
+  }
+  return { ok: true };
 }
 
 // The critical region's namespace set for THIS value: the authored-channel

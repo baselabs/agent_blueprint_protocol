@@ -96,6 +96,45 @@ defmodule AgentBlueprintProtocol.ReconcileTest do
 
   defp surfaces(%Evidence{} = evidence), do: Enum.map(evidence.checks, & &1.surface)
 
+  test "schema-pinned extension bodies still deny forbidden member names" do
+    namespace = "example.demo/x"
+    schema = {:object, [{"type", {:string, "object"}}]}
+    {:ok, bytes} = AgentBlueprintProtocol.Canonicalization.encode(schema)
+
+    entry = %ExtensionRegistry{
+      namespace: namespace,
+      owner: "Example",
+      criticality: :critical,
+      state: :active,
+      schema_digest: Digest.to_tagged(Digest.hash(:extension_schema, bytes))
+    }
+
+    support = %Support{
+      revisions: MapSet.new([1]),
+      registry: %{namespace => entry},
+      schemas: %{namespace => schema}
+    }
+
+    value =
+      DeploymentFixture.fixture_value(
+        host_bounds: wide_host_bounds(),
+        extensions:
+          DeploymentFixture.extensions(
+            critical: %{namespace => {:object, [{"tenant_id", {:string, "example"}}]}}
+          )
+      )
+
+    assert {:error, %Error{code: :forbidden_portable_value}} =
+             Deployment.from_value(value, %{authored_extensions: [namespace]})
+
+    assert {:error, %Error{code: :forbidden_portable_value, subject: ["deployment"]}} =
+             Reconcile.reconcile(
+               golden_blueprint(),
+               %Deployment{value: value},
+               inputs(support: support)
+             )
+  end
+
   test "predicate content is scanned at every depth during composed import" do
     leaf =
       {:object,

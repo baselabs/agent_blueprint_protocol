@@ -947,27 +947,19 @@ defmodule AgentBlueprintProtocol.Blueprint do
   # JSON whose values legitimately carry long identifier-shaped strings
   # legitimately.
   defp scan_open_regions(members, validated_ns) do
-    {_validated_bodies, strict_bodies} =
-      Enum.split_with(Extension.bodies(members), fn {ns, _body} ->
-        ns != "io.github.baselabs/procedure" and MapSet.member?(validated_ns, ns)
-      end)
-
-    scans =
-      Enum.map(strict_bodies, fn {_ns, body} -> Portability.scan(body) end) ++
-        Enum.map(
+    scans = [
+      Extension.scan_bodies(members, validated_ns)
+      | Enum.map(
           schema_documents(members) ++ predicate_operands(members),
           &Portability.scan_authored/1
         )
+    ]
 
     scans
-    |> Enum.find_value(fn
+    |> Enum.find_value(:ok, fn
       :ok -> nil
       {:error, _reason} = error -> error
     end)
-    |> case do
-      nil -> :ok
-      {:error, _reason} = error -> error
-    end
   end
 
   # The arbitrary-JSON operands a deterministic_predicate carries: open
