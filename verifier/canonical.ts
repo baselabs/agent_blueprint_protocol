@@ -88,13 +88,11 @@ function walk(value: Value, out: string[], bounds: Bounds, depth: number, counte
       if (!Number.isSafeInteger(value.v) || Math.abs(value.v) > IJSON_MAX) {
         return err("integer_magnitude");
       }
-      out.push(String(value.v));
-      return ok(undefined);
+      return emitNumber(String(value.v), out, bounds.number_lexeme);
     case "float":
       if (typeof value.v !== "number") return err("invalid_type");
       if (!Number.isFinite(value.v)) return err("invalid_number");
-      out.push(number(value.v));
-      return ok(undefined);
+      return emitNumber(number(value.v), out, bounds.number_lexeme);
     case "str": {
       if (typeof value.v !== "string") return err("invalid_type");
       if (Buffer.byteLength(value.v) > bounds.bytes) return err("ceiling:bytes");
@@ -139,6 +137,12 @@ function walk(value: Value, out: string[], bounds: Bounds, depth: number, counte
     }
     default: return err("invalid_type");
   }
+}
+
+function emitNumber(token: string, out: string[], limit: number) {
+  if (token.length > limit) return err("ceiling:number_lexeme");
+  out.push(token);
+  return ok(undefined);
 }
 
 function escapeString(s: string): { ok: true; v: string } | { ok: false; e: string } {

@@ -106,3 +106,19 @@ test('negotiation and binding deny artifacts outside their implemented revision 
     now: null, maxAttestationAgeMs: null, observed: {},
   }).e, 'protocol_revision_unsupported');
 });
+
+test('canonical encoding bounds emitted numeric tokens', async () => {
+  const { encode, verify } = await import('../../verifier/canonical.ts');
+  for (const [value, token] of [
+    [{ t: 'int', v: 123 }, '123'],
+    [{ t: 'float', v: -1e22 }, '-1e+22'],
+  ]) {
+    const input = { t: 'obj', v: [['n', value]] };
+    const accepted = encode(input, { number_lexeme: token.length });
+    assert.equal(accepted.ok, true);
+    assert.equal(verify(accepted.v, { number_lexeme: token.length }).ok, true);
+    assert.deepEqual(encode(input, { number_lexeme: token.length - 1 }), {
+      ok: false, e: 'ceiling:number_lexeme',
+    });
+  }
+});

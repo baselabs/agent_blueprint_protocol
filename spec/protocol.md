@@ -300,7 +300,8 @@ The canonical form MUST be RFC 8785 JSON Canonicalization Scheme:
 - Numbers per ECMA-262 7.1.12.1 including the Note 2 enhancement:
   `1.0 → "1"`, `1.0e22 → "1e+22"`, `-0.0 → "0"`, `5.0e-324 → "5e-324"`,
   `1.7976931348623157e308 → "1.7976931348623157e+308"`; NaN and Infinity
-  deny (§3.2.2.3).
+  deny (§3.2.2.3). The emitted numeric token MUST fit the configured
+  `number_lexeme` ceiling, including any sign, decimal point, or exponent.
 - Object members sorted as UTF-16 code units compared as unsigned
   integers (§3.2.3), NOT by UTF-8 byte order: for `U+FF3A` vs
   `U+10000`, UTF-16 order puts `U+10000` first.

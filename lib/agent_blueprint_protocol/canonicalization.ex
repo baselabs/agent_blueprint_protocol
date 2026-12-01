@@ -43,7 +43,7 @@ defmodule AgentBlueprintProtocol.Canonicalization do
   def encode(value, bounds \\ Bounds.maximum()) do
     with {:ok, bounds} <- Bounds.coerce(bounds),
          {:ok, _nodes} <- shape(value, bounds, 0, 0),
-         {:ok, iodata} <- iodata(value) do
+         {:ok, iodata} <- iodata(value, bounds.number_lexeme) do
       binary = IO.iodata_to_binary(iodata)
 
       if byte_size(binary) > bounds.bytes,
@@ -173,48 +173,56 @@ defmodule AgentBlueprintProtocol.Canonicalization do
   defp shape_children(_, _, _, _, _),
     do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
-  defp iodata(:null), do: {:ok, "null"}
-  defp iodata({:boolean, true}), do: {:ok, "true"}
-  defp iodata({:boolean, false}), do: {:ok, "false"}
+  defp iodata(:null, _limit), do: {:ok, "null"}
+  defp iodata({:boolean, true}, _limit), do: {:ok, "true"}
+  defp iodata({:boolean, false}, _limit), do: {:ok, "false"}
 
-  defp iodata({:integer, n}) when is_integer(n) do
+  defp iodata({:integer, n}, limit) when is_integer(n) do
     if abs(n) > @ijson_max,
       do: {:error, %AgentBlueprintProtocol.Error{code: :integer_magnitude}},
-      else: {:ok, Integer.to_string(n)}
+      else: number_token(Integer.to_string(n), limit)
   end
 
-  defp iodata({:float, f}) when is_float(f), do: number(f)
-  defp iodata({:string, s}) when is_binary(s), do: string_iodata(s)
+  defp iodata({:float, f}, limit) when is_float(f) do
+    with {:ok, token} <- number(f), do: number_token(token, limit)
+  end
 
-  defp iodata({:array, items}) do
-    with {:ok, inner} <- sequence(items, []) do
+  defp iodata({:string, s}, _limit) when is_binary(s), do: string_iodata(s)
+
+  defp iodata({:array, items}, limit) do
+    with {:ok, inner} <- sequence(items, limit, []) do
       {:ok, [?[, inner, ?]]}
     end
   end
 
-  defp iodata({:object, members}) do
+  defp iodata({:object, members}, limit) do
     with :ok <- check_names(members),
          {:ok, sorted} <- sort_members(members),
          :ok <- reject_adjacent_duplicates(sorted),
-         {:ok, inner} <- member_sequence(sorted, []) do
+         {:ok, inner} <- member_sequence(sorted, limit, []) do
       {:ok, [?{, inner, ?}]}
     end
   end
 
-  defp sequence([], acc), do: {:ok, Enum.reverse(acc)}
+  defp number_token(token, limit) when byte_size(token) <= limit, do: {:ok, token}
 
-  defp sequence([item | rest], acc) do
-    with {:ok, element} <- iodata(item) do
-      sequence(rest, [[maybe_comma(acc), element] | acc])
+  defp number_token(_token, _limit),
+    do: {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :number_lexeme}}}
+
+  defp sequence([], _limit, acc), do: {:ok, Enum.reverse(acc)}
+
+  defp sequence([item | rest], limit, acc) do
+    with {:ok, element} <- iodata(item, limit) do
+      sequence(rest, limit, [[maybe_comma(acc), element] | acc])
     end
   end
 
-  defp member_sequence([], acc), do: {:ok, Enum.reverse(acc)}
+  defp member_sequence([], _limit, acc), do: {:ok, Enum.reverse(acc)}
 
-  defp member_sequence([{name, value} | rest], acc) do
+  defp member_sequence([{name, value} | rest], limit, acc) do
     with {:ok, key} <- string_iodata(name),
-         {:ok, element} <- iodata(value) do
-      member_sequence(rest, [[maybe_comma(acc), key, ?:, element] | acc])
+         {:ok, element} <- iodata(value, limit) do
+      member_sequence(rest, limit, [[maybe_comma(acc), key, ?:, element] | acc])
     end
   end
 
