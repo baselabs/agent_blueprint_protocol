@@ -36,7 +36,8 @@ defmodule AgentBlueprintProtocol.Extension do
   def bodies(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
   @doc false
-  @spec scan_bodies(list(), MapSet.t(binary())) :: :ok | {:error, AgentBlueprintProtocol.Error.t()}
+  @spec scan_bodies(list(), MapSet.t(binary())) ::
+          :ok | {:error, AgentBlueprintProtocol.Error.t()}
   def scan_bodies(members, authored) do
     case bodies(members) do
       {:error, _} = error ->
@@ -44,8 +45,10 @@ defmodule AgentBlueprintProtocol.Extension do
 
       entries ->
         Enum.reduce_while(entries, :ok, fn {namespace, body}, :ok ->
+          authored? = MapSet.member?(authored, namespace)
+
           scan =
-            if namespace != "io.github.baselabs/procedure" and MapSet.member?(authored, namespace),
+            if authored? and namespace != "io.github.baselabs/procedure",
               do: Portability.scan_names(body),
               else: Portability.scan(body)
 

@@ -294,11 +294,10 @@ defmodule AgentBlueprintProtocol.Reconcile do
     authored_ns = MapSet.new(authored)
 
     scans =
-      [
-        Extension.scan_bodies(members, authored_ns)
-        | authored_scans(members, kind) ++
-            core_string_scans(members, kind) ++ evidence_key_id_scans(members)
-      ]
+      [Extension.scan_bodies(members, authored_ns)] ++
+        authored_scans(members, kind) ++
+        core_string_scans(members, kind) ++
+        evidence_key_id_scans(members)
 
     Enum.find_value(scans, :ok, fn
       :ok -> nil

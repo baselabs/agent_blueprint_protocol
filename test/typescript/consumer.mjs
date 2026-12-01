@@ -97,7 +97,6 @@ const cyclic={};cyclic.value=cyclic;malformed.push(cyclic);
 let seed=73;
 for(let i=0;i<256;i++) {seed=(Math.imul(seed,1664525)+1013904223)>>>0;const sample=malformed[seed%14];malformed.push(i%3===0?{value:sample,bounds:{depth:sample}}:i%3===1?[sample,{hostBounds:sample}]:String.fromCharCode(seed%65536));}
 for(const [name,fn] of Object.entries(api).filter(([,value])=>typeof value==='function'))for(const input of malformed){const r=fn(input,input,input);assert.ok(r&&typeof r.ok==='boolean',name);if(!r.ok)assert.ok(typeof r.error.code==='string'&&Array.isArray(r.error.subject),name);}
-console.log('consumer: every facade, corpus, malformed inputs, and deep-import denial passed');
 
 assert.equal(value(api.widens(bounds, bounds)), false);
 assert.equal(value(api.widens({ ...bounds, max_attempts: 1 }, bounds)), false);
@@ -105,3 +104,4 @@ assert.equal(value(api.widens(bounds, { ...bounds, max_attempts: 1 })), true);
 assert.equal(value(api.widens({ ...bounds, max_attempts: 0 }, bounds)), true);
 assert.equal(value(api.widens(bounds, { ...bounds, max_attempts: 0 })), true);
 assert.equal(value(api.widens({ ...bounds, max_cost: { ...bounds.max_cost, currency: 'EUR' } }, bounds)), true);
+console.log('consumer: every facade, corpus, malformed inputs, and deep-import denial passed');

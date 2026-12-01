@@ -104,10 +104,11 @@ The logical and A2A spelling is `canceled`; MCP uses `cancelled`. Some native st
 | Envelope decode / canonical bytes | `Federation.decode/2`, `canonical_bytes/1` | `decodeFederationEnvelope`, `canonicalBytes` |
 | Mapping rows | `federation_mapping/0` | `federationMapping()` returning a `Result` |
 | Mapping identity | `Federation.mapping_identity/0` | `federationMappingIdentity()` returning a `Result` |
-| State and carrier codecs | `from_a2a_state/1`, `to_a2a_state/1`, MCP equivalents; `to_a2a_carrier/1`, `from_a2a_carrier/1`, MCP equivalents | Not exported in 1.5.1-rc.1 |
-| Commitment verification and receiver context | `Federation.verify_commitment/2`, `Federation.Context` | Not exported in 1.5.1-rc.1 |
+| Carrier codecs | `to_a2a_carrier/1`, `from_a2a_carrier/1`, MCP equivalents | `toA2aCarrier`, `fromA2aCarrier`, `toMcpCarrier`, `fromMcpCarrier` |
+| Commitment | `Federation.terminal_commitment/1` | `terminalCommitment` |
+| Commitment verification and receiver context | `Federation.verify_commitment/2`, `Federation.Context` | `verifyCommitment`, `FederationContext` |
 
-Do not deep-import npm implementation modules. Exposing more functions requires a code release; the [root reference](typescript.md#package-root-reference) is the supported surface.
+The [TypeScript root reference](typescript.md#package-root-reference) describes the supported package imports.
 
 ## Terminal commitments
 
@@ -126,7 +127,7 @@ The public `AgentBlueprintProtocol.Federation.verify_commitment/2` function perf
 | `created_after`, `created_before` | Optional inclusive Z-form timestamp bounds on the signed creation time. Malformed or out-of-window values deny. |
 | `prior_receipts` | Previously verified facts, each with `task_identity`, `terminal_state`, and a `Digest` in `terminal_commitment`; conflicting terminal facts deny. Defaults to `[]`. |
 
-The notebook loads `commitment-valid` from the installed `priv/conformance/cases/federation-verify_commitment.json`, decodes its envelope, converts the fixture's public keys, and calls `verify_commitment/2`. Success is `{:ok, %{task_identity: ..., terminal_state: ..., terminal_commitment: %Digest{}}}`. This fact can be retained for subsequent consistency comparisons. It does not authorize execution. The context's public keys are verification inputs; the fixture demonstrates verification only.
+The notebook loads `commitment-valid` from the installed `priv/conformance/cases/federation-verify_commitment.json`, decodes its envelope, converts the fixture's public keys, and calls `verify_commitment/2`. Success returns `task_identity`, `terminal_state`, `terminal_commitment`, and `verified_issuer`. The issuer is `nil` for a flat key pool. The TypeScript result carries the same facts with a tagged digest string and camel-case field names. This fact can be retained for subsequent consistency comparisons. It does not authorize execution. The context's public keys are verification inputs; the fixture demonstrates verification only.
 
 ### Pinning the carrier mapping
 

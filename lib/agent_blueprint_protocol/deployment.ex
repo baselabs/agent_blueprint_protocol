@@ -771,12 +771,14 @@ defmodule AgentBlueprintProtocol.Deployment do
          %__MODULE__{value: {:object, deployment_members}},
          %Blueprint{value: {:object, blueprint_members}}
        ) do
-    case {List.keyfind(deployment_members, "protocol_revision", 0),
-          List.keyfind(blueprint_members, "protocol_revision", 0)} do
-      {{"protocol_revision", {:integer, 1}}, {"protocol_revision", {:integer, 1}}} ->
+    deployment_revision = member_of(deployment_members, "protocol_revision")
+    blueprint_revision = member_of(blueprint_members, "protocol_revision")
+
+    case {deployment_revision, blueprint_revision} do
+      {{:integer, 1}, {:integer, 1}} ->
         :ok
 
-      {{"protocol_revision", {:integer, _}}, {"protocol_revision", {:integer, _}}} ->
+      {{:integer, _}, {:integer, _}} ->
         {:error,
          %AgentBlueprintProtocol.Error{
            code: :protocol_revision_unsupported,
@@ -784,7 +786,8 @@ defmodule AgentBlueprintProtocol.Deployment do
          }}
 
       _ ->
-        {:error, %AgentBlueprintProtocol.Error{code: :invalid_type, subject: ["protocol_revision"]}}
+        {:error,
+         %AgentBlueprintProtocol.Error{code: :invalid_type, subject: ["protocol_revision"]}}
     end
   end
 

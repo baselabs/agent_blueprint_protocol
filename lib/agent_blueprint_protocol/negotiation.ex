@@ -290,11 +290,13 @@ defmodule AgentBlueprintProtocol.Negotiation do
   end
 
   defp revision_verdict(revision, support) do
+    implemented? = Map.has_key?(@vocabularies, revision)
+
     cond do
       revision < 1 ->
         {:error, %AgentBlueprintProtocol.Error{code: :invalid_constraint}}
 
-      not (Map.has_key?(@vocabularies, revision) and MapSet.member?(support.revisions, revision)) ->
+      not implemented? or not MapSet.member?(support.revisions, revision) ->
         {:error,
          %AgentBlueprintProtocol.Error{
            code: :protocol_revision_unsupported,
