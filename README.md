@@ -14,7 +14,7 @@ Every successful verification is non-authorizing: it reports protocol facts and 
 - **Deployment Manifest** binds a Blueprint release to environment-specific descriptors and bounds.
 - **Federation TaskEnvelope** records a task's identity, state, and terminal commitments for carriage in Agent2Agent (A2A) task metadata and Model Context Protocol (MCP) `_meta`.
 
-This is the complete example from [`priv/examples/echo-blueprint.json`](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.5.1-rc.1/priv/examples/echo-blueprint.json), formatted for reading:
+This is the complete example from [`priv/examples/echo-blueprint.json`](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/echo-blueprint.json), formatted for reading:
 
 ```json
 {
@@ -45,7 +45,7 @@ Verification decodes bounded JSON, negotiates protocol support, binds related ar
 
 | Language | Package | Install |
 | --- | --- | --- |
-| Elixir | Hex `agent_blueprint_protocol` | `{:agent_blueprint_protocol, "~> 1.5.1-rc.1"}` |
+| Elixir | Hex `agent_blueprint_protocol` | `{:agent_blueprint_protocol, "~> 1.6.0-rc.1"}` |
 | TypeScript | npm `@agent-blueprint-protocol/verifier` | [TypeScript setup](#typescript) |
 
 The Elixir package requires Elixir 1.19 or newer on Erlang/OTP 27, 28, or 29. The npm package requires Node.js 24 or newer. Both implement protocol revision 1; the [stability policy](documentation/stability.md) lists the tested combinations.
@@ -66,17 +66,17 @@ The conformance corpus contains 747 cases. It is a collection of inputs and expe
 Install the verifier and run its CLI to check the embedded conformance corpus.
 
 ```sh
-npm install @agent-blueprint-protocol/verifier@1.5.1-rc.1
-npx @agent-blueprint-protocol/verifier@1.5.1-rc.1
+npm install @agent-blueprint-protocol/verifier@1.6.0-rc.1
+npx @agent-blueprint-protocol/verifier@1.6.0-rc.1
 ```
 
 `npm view @agent-blueprint-protocol/verifier dist-tags` lists the published version for each npm tag.
 
-Import `decodeBlueprint`, `decodeDeployment`, and `decodeFederationEnvelope` from `@agent-blueprint-protocol/verifier` to read artifacts. Use `reconcile` to check a Blueprint and Deployment Manifest against host inputs. The [TypeScript guide](documentation/typescript.md) has runnable examples, CLI modes, and the full export reference.
+Import `decodeBlueprint`, `decodeDeployment`, and `decodeFederationEnvelope` from `@agent-blueprint-protocol/verifier` to read artifacts. Use `reconcile` to check a Blueprint and Deployment Manifest against host inputs and `verifyCommitment` to check a terminal receipt against receiver inputs. The [TypeScript guide](documentation/typescript.md) has runnable examples, CLI modes, and the full export reference.
 
 ## Documentation
 
-- [HexDocs](https://hexdocs.pm/agent_blueprint_protocol/1.5.1-rc.1/)
+- [HexDocs](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/)
 - [Quickstart](documentation/quickstart.md)
 - [Procedure identity guide](documentation/procedure-identity.md)
 - [Conformance guide](documentation/conformance.md)

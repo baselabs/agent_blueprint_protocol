@@ -91,13 +91,10 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     historic = Enum.find(history["rows"], &(&1["package_version"] == "1.0.0"))
     current = metadata["verification_semantics_version"]
 
-    # The first final release that carries the current verification semantics.
+    # The first release that carries the current verification semantics can be a candidate.
     since =
       history["rows"]
-      |> Enum.find(
-        &(&1["verification_semantics_version"] == current and
-            not String.contains?(&1["package_version"], "-"))
-      )
+      |> Enum.find(&(&1["verification_semantics_version"] == current))
       |> Map.fetch!("package_version")
       |> String.split(".")
       |> Enum.take(2)

@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0-rc.1] - 2026-12-01
+
+### Added
+
+- Export terminal commitment calculation, receipt verification, and A2A and MCP
+  task carrier codecs from the TypeScript package root.
+
+### Fixed
+
+- Preserve four-digit years in time comparisons. Deny invalid binding clocks
+  and report the freshness and descriptor checks supported by the supplied
+  observations.
+- Restrict negotiation and binding to implemented protocol revisions. Require
+  compiled registrations for protocol-owned namespaces.
+- Enforce the numeric lexeme ceiling on decoded and canonical JSON tokens.
+  Validate predicate operands before resolving paths and require complete,
+  valid bound sets for widening comparisons.
+- Resolve output schema assertions against output ports and enforce explicit
+  Procedure relation targets. Scan authored extension member names and both
+  fields of federation compatibility references for portability.
+- Apply decoder ceilings to complete federation task carriers. Validate the
+  envelope and prior receipt facts, and attribute a verified issuer only
+  when the signature verifies against its scoped keys. The npm CLI now
+  requires trusted public keys to verify a terminal receipt in artifact mode.
+
+### Changed
+
+- Advance verification semantics to 5. The protocol revision stays at 1.
+
 ## [1.5.1-rc.1] - 2026-11-27
 
 Names BaseLabs Holdings LLC as steward and updates the copyright notices,
@@ -1269,7 +1298,8 @@ second-language verifier.
   raise. Multi-failure reasons follow a fixed canonical keyword order
   (mirrored for the TS verifier).
 
-[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.5.1-rc.1...HEAD
+[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.6.0-rc.1...HEAD
+[1.6.0-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.5.1-rc.1...baselabs_agent_blueprint_protocol-v1.6.0-rc.1
 [1.5.1-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0...baselabs_agent_blueprint_protocol-v1.5.1-rc.1
 [1.5.0]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0-rc.1...v1.5.0
 [1.5.0-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.1.2...v1.5.0-rc.1

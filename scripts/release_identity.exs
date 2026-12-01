@@ -43,7 +43,7 @@ defmodule AgentBlueprintProtocol.ReleaseIdentity do
   # changes a prior verdict changes semantics. `mix compatibility.replay` certifies the claim
   # (a disagreement under an "equivalent" claim reds the battery); the
   # integer itself is authored intent, never gate-derived.
-  @verification_semantics_version 4
+  @verification_semantics_version 5
 
   # The closed digest scheme, named so a consumer can bind the computation
   # identity without a registry lookup (unchanged across every release; an

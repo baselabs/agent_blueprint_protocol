@@ -14,20 +14,27 @@ The protocol uses separate version values for separate contracts:
 The Hex and npm packages carry the same complete version, including prerelease identifiers. To select this exact release in both registries, use this Hex requirement and npm command:
 
 ```elixir
-{:agent_blueprint_protocol, "== 1.5.1-rc.1"}
+{:agent_blueprint_protocol, "== 1.6.0-rc.1"}
 ```
 
 Install the exact release from npm:
 
 ```sh
-npm install @agent-blueprint-protocol/verifier@1.5.1-rc.1
+npm install @agent-blueprint-protocol/verifier@1.6.0-rc.1
 ```
 
-Use `~> 1.5.1-rc.1` when later compatible 1.5 patches are acceptable, and use the resolved lockfile version for identity comparisons.
+Use `~> 1.6.0-rc.1` when later compatible 1.6 patches are acceptable, and use the resolved lockfile version for identity comparisons.
 
 ## Release identity
 
 `priv/release-metadata.json` records the package version, verification-semantics version, and current specification, corpus, and registry identities. `priv/release-history.json` carries an append-only row for each manifest-era release. Published identities are immutable; corrections appear in a later release.
+
+## Changes in 1.6
+
+Verification semantics advances to `5` and the protocol revision stays at
+`1`. Reverify artifacts with the current package before relying on earlier
+verification results. See the [changelog](../CHANGELOG.md) for the
+changed timestamp, artifact, and receipt checks.
 
 ## Changes in 1.5
 
