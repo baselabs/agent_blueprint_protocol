@@ -23,3 +23,34 @@ test('reconcile reports all three host-owned time facts in the declared order', 
   ]);
   assert.equal(KNOWN_EVIDENCE_SURFACES.signature_time_validity, 'signature_time_validity');
 });
+
+test('reconcile credits only descriptors it actually compares', () => {
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
+  const row = cases.find(row => row.id === 'reconcile-unsigned');
+  const blueprint = decodeBlueprint(row.input.blueprint);
+  const deployment = decodeDeployment(row.input.deployment);
+  assert.equal(blueprint.ok, true);
+  assert.equal(deployment.ok, true);
+  const bindings = JSON.parse(row.input.deployment).tool_bindings;
+  assert.ok(bindings.length > 0);
+  const observed = Object.fromEntries(bindings.map(binding => [
+    binding.logical_operation, binding.descriptor_digest,
+  ]));
+  const options = {
+    hostBounds: row.input.inputs.host_bounds,
+    support: { revisions: new Set([1]), coreFields: new Set(), registry: {}, schemas: {} },
+    keys: [],
+    protectedClamp: row.input.inputs.protected_clamp,
+    observations: { now: null, maxAttestationAgeMs: null, observed },
+  };
+
+  const compared = reconcile(blueprint.value, deployment.value, options);
+  assert.equal(compared.ok, true);
+  assert.ok(compared.value.checks.find(check => check.surface === 'bind')
+    .detail.checked.includes('binding_descriptors'));
+
+  Object.defineProperty(observed, bindings[0].logical_operation, { enumerable: false });
+  const skipped = reconcile(blueprint.value, deployment.value, options);
+  assert.equal(skipped.ok, true);
+  assert.ok(skipped.value.not_verified.includes('binding_descriptors'));
+});

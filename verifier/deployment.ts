@@ -427,7 +427,7 @@ export function verifyBinding(
   deployment: Deployment,
   bound: blueprint.Blueprint,
   obs: Observations,
-): VResult {
+): { ok: true; descriptorsCompared: ReadonlySet<string> } | Exclude<VResult, { ok: true }> {
   if (!deployment || !isValue(deployment.value) || !bound || !isValue(bound.value) || !obs || typeof obs !== "object" || !obs.observed || typeof obs.observed !== "object" ||
       (Object.getPrototypeOf(obs.observed) !== Object.prototype && Object.getPrototypeOf(obs.observed) !== null)) return { ok: false, e: "invalid_type" };
   const bindings = boundToolBindings(deployment);
@@ -528,9 +528,11 @@ function stageStaleness(bindings: Value[], obs: Observations): VResult {
   return { ok: true };
 }
 
-function stageRugPull(bindings: Value[], obs: Observations): VResult {
+function stageRugPull(bindings: Value[], obs: Observations):
+  { ok: true; descriptorsCompared: ReadonlySet<string> } | Exclude<VResult, { ok: true }> {
   const observedEntries = Object.entries(obs.observed);
-  if (observedEntries.length === 0) return { ok: true };
+  const descriptorsCompared = new Set<string>();
+  if (observedEntries.length === 0) return { ok: true, descriptorsCompared };
 
   const attested = new Map<string, digest.Digest>();
   for (const entry of bindings) {
@@ -549,8 +551,9 @@ function stageRugPull(bindings: Value[], obs: Observations): VResult {
     if (!digest.equal(observed.v, declared)) {
       return { ok: false, e: "binding_descriptor_mismatch" };
     }
+    descriptorsCompared.add(operation);
   }
-  return { ok: true };
+  return { ok: true, descriptorsCompared };
 }
 
 function recoveryMode(deployment: Deployment): { ok: true; v: string } | { ok: false; e: string; subject?: (string|number)[] } {
