@@ -88,6 +88,28 @@ defmodule AgentBlueprintProtocol.JsonTest do
     assert {:error, %AgentBlueprintProtocol.Error{code: :invalid_number}} = Json.decode("1e400")
   end
 
+  test "the number lexeme ceiling measures source numbers outside strings" do
+    text = ~S({"123":[2,"\"99.0e+99",{"x":-1E+22},-0]})
+
+    assert {:ok,
+            {:object,
+             [
+               {"123",
+                {:array,
+                 [
+                   {:integer, 2},
+                   {:string, "\"99.0e+99"},
+                   {:object, [{"x", {:float, -1.0e22}}]},
+                   {:integer, 0}
+                 ]}}
+             ]}} = Json.decode(text, %{number_lexeme: 6})
+
+    for {input, limit} <- [{text, 5}, {"-1.0e+22", 6}, {"-0", 1}] do
+      assert {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :number_lexeme}}} =
+               Json.decode(input, %{number_lexeme: limit})
+    end
+  end
+
   test "propagates a bounds coercion error unchanged" do
     assert Json.decode("1", %{depth: 9999}) ==
              {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :depth}}}

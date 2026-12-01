@@ -49,14 +49,14 @@ defmodule AgentBlueprintProtocol.Json do
   def decode(input, bounds) when is_binary(input) do
     with {:ok, bounds} <- Bounds.coerce(bounds),
          :ok <- check_bytes(input, bounds) do
-      # counters: index 1 = live depth, index 2 = monotonic node count.
-      counters = :counters.new(2, [:atomics])
+      # Live depth, monotonic node count, and source cursor for numeric tokens.
+      counters = :counters.new(3, [:atomics])
 
       try do
-        {value, :root, rest} = :json.decode(input, :root, decoders(bounds, counters))
+        {value, :root, rest} = :json.decode(input, :root, decoders(input, bounds, counters))
 
         if blank?(rest) do
-          finalize_root(value, bounds, counters)
+          finalize_root(value, input, bounds, counters)
         else
           {:error, %AgentBlueprintProtocol.Error{code: :trailing_bytes}}
         end
@@ -88,13 +88,13 @@ defmodule AgentBlueprintProtocol.Json do
   # denial, never a FunctionClauseError raise.
   def decode(_input, _bounds), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
-  defp decoders(bounds, counters) do
+  defp decoders(input, bounds, counters) do
     %{
       null: :null,
-      # Scalars return their raw lexeme; numbers are validated and parsed at the
-      # value sinks (`:json` discards a throw raised inside these hooks).
-      integer: &{:integer, &1},
-      float: &{:float, &1},
+      # OTP can normalize numbers before calling these hooks. Recover the
+      # source lexeme at the sink, where decoder limits are enforced.
+      integer: fn _ -> :integer end,
+      float: fn _ -> :float end,
       string: &{:string, &1},
       array_start: fn _acc ->
         enter(counters, bounds)
@@ -103,7 +103,7 @@ defmodule AgentBlueprintProtocol.Json do
       array_push: fn value, {n, items} ->
         guard(n + 1, bounds.items, :items)
         bump_nodes(counters, bounds)
-        {n + 1, [sink(value, bounds) | items]}
+        {n + 1, [sink(value, input, bounds, counters) | items]}
       end,
       array_finish: fn {_n, items}, old ->
         leave(counters)
@@ -117,7 +117,7 @@ defmodule AgentBlueprintProtocol.Json do
         guard(n + 1, bounds.members, :members)
         guard(byte_size(key), bounds.key, :key)
         bump_nodes(counters, bounds)
-        {n + 1, [{key, sink(value, bounds)} | members]}
+        {n + 1, [{key, sink(value, input, bounds, counters)} | members]}
       end,
       object_finish: fn {_n, members}, old ->
         leave(counters)
@@ -128,23 +128,53 @@ defmodule AgentBlueprintProtocol.Json do
     }
   end
 
-  # A value settling into its container (or the root): tag bare booleans, parse
-  # and bound numbers, bound string length.
-  defp sink(value, bounds) do
-    value
-    |> tag_scalar()
-    |> resolve_number(bounds)
-    |> check_string_size(bounds)
+  defp sink(tag, input, bounds, counters) when tag in [:integer, :float] do
+    lexeme = next_number(input, counters)
+    guard(byte_size(lexeme), bounds.number_lexeme, :number_lexeme)
+    resolve_number(tag, lexeme)
   end
 
-  defp finalize_root(value, bounds, counters) do
+  defp sink({:string, s} = value, _input, bounds, _counters) do
+    guard(byte_size(s), bounds.string, :string)
+    value
+  end
+
+  defp sink(value, _input, _bounds, _counters), do: tag_scalar(value)
+
+  defp finalize_root(value, input, bounds, counters) do
     # The root value is a node too; count it so `nodes` is an exact bound.
     bump_nodes(counters, bounds)
-    {:ok, sink(value, bounds)}
+    {:ok, sink(value, input, bounds, counters)}
   end
 
-  defp resolve_number({:integer, lexeme}, bounds) when is_binary(lexeme) do
-    guard(byte_size(lexeme), bounds.number_lexeme, :number_lexeme)
+  # Numeric sinks run in source order, including inside nested containers.
+  # OTP validates the syntax. This cursor skips strings and measures each
+  # original token, including a sign on zero or an exponent without a dot.
+  defp next_number(input, counters) do
+    cursor = :counters.get(counters, 3)
+    <<_::binary-size(cursor), rest::binary>> = input
+    {token, start} = number_start(rest, cursor)
+    size = number_size(token, 0)
+    :counters.put(counters, 3, start + size)
+    binary_part(token, 0, size)
+  end
+
+  defp number_start(<<byte, _::binary>> = token, offset) when byte in ?0..?9 or byte == ?-,
+    do: {token, offset}
+
+  defp number_start(<<?", rest::binary>>, offset), do: skip_string(rest, offset + 1)
+  defp number_start(<<_, rest::binary>>, offset), do: number_start(rest, offset + 1)
+
+  defp skip_string(<<?\\, _, rest::binary>>, offset), do: skip_string(rest, offset + 2)
+  defp skip_string(<<?", rest::binary>>, offset), do: number_start(rest, offset + 1)
+  defp skip_string(<<_, rest::binary>>, offset), do: skip_string(rest, offset + 1)
+
+  defp number_size(<<byte, rest::binary>>, size) when byte in ~c"0123456789.eE+-",
+    do: number_size(rest, size + 1)
+
+  defp number_size(_rest, size), do: size
+
+  defp resolve_number(:integer, lexeme) do
     integer = String.to_integer(lexeme)
 
     if abs(integer) > @ijson_max do
@@ -166,23 +196,12 @@ defmodule AgentBlueprintProtocol.Json do
     end
   end
 
-  defp resolve_number({:float, lexeme}, bounds) when is_binary(lexeme) do
-    guard(byte_size(lexeme), bounds.number_lexeme, :number_lexeme)
-
+  defp resolve_number(:float, lexeme) do
     case Float.parse(lexeme) do
       {float, ""} -> {:float, float}
       _ -> throw({:abp_error, :invalid_number})
     end
   end
-
-  defp resolve_number(value, _bounds), do: value
-
-  defp check_string_size({:string, s} = value, bounds) do
-    guard(byte_size(s), bounds.string, :string)
-    value
-  end
-
-  defp check_string_size(value, _bounds), do: value
 
   defp check_bytes(input, bounds) do
     if byte_size(input) > bounds.bytes,

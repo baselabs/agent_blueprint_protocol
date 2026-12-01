@@ -38,11 +38,16 @@ defmodule AgentBlueprintProtocol.CanonicalizationTest do
     end
 
     test "the number lexeme ceiling applies to emitted digits, signs, and exponents" do
-      for {value, token} <- [{{:integer, 123}, "123"}, {{:float, -1.0e22}, "-1e+22"}] do
+      for {value, token} <- [
+            {{:integer, 123}, "123"},
+            {{:float, -1.0e22}, "-1e+22"},
+            {{:float, 1.5e-7}, "1.5e-7"}
+          ] do
         input = {:object, [{"n", value}]}
         maximum = byte_size(token)
 
         assert {:ok, bytes} = Canonicalization.encode(input, %{number_lexeme: maximum})
+        assert bytes == ~s({"n":#{token}})
         assert {:ok, _} = Canonicalization.verify(bytes, %{number_lexeme: maximum})
 
         assert {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :number_lexeme}}} =

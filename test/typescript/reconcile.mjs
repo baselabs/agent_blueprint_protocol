@@ -129,15 +129,25 @@ test('negotiation and binding deny artifacts outside their implemented revision 
 
 test('canonical encoding bounds emitted numeric tokens', async () => {
   const { encode, verify } = await import('../../verifier/canonical.ts');
+  const { decode } = await import('../../verifier/decode.ts');
   for (const [value, token] of [
     [{ t: 'int', v: 123 }, '123'],
     [{ t: 'float', v: -1e22 }, '-1e+22'],
+    [{ t: 'float', v: 1.5e-7 }, '1.5e-7'],
   ]) {
     const input = { t: 'obj', v: [['n', value]] };
     const accepted = encode(input, { number_lexeme: token.length });
-    assert.equal(accepted.ok, true);
+    assert.deepEqual(accepted, { ok: true, v: `{"n":${token}}` });
     assert.equal(verify(accepted.v, { number_lexeme: token.length }).ok, true);
     assert.deepEqual(encode(input, { number_lexeme: token.length - 1 }), {
+      ok: false, e: 'ceiling:number_lexeme',
+    });
+  }
+
+  const text = String.raw`{"123":[2,"\"99.0e+99",{"x":-1E+22},-0]}`;
+  assert.equal(decode(text, { number_lexeme: 6 }).ok, true);
+  for (const [input, limit] of [[text, 5], ['-1.0e+22', 6], ['-0', 1]]) {
+    assert.deepEqual(decode(input, { number_lexeme: limit }), {
       ok: false, e: 'ceiling:number_lexeme',
     });
   }

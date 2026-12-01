@@ -311,17 +311,15 @@ class Scanner {
       if (this.eof() || this.peek() < 0x30 || this.peek() > 0x39) throw new SyntaxFail();
       while (!this.eof() && this.peek() >= 0x30 && this.peek() <= 0x39) this.pos++;
     }
-    return { raw: "number", lexeme: this.b.toString("utf8", start, this.pos), isFloat };
+    return { raw: "number", start, end: this.pos, isFloat };
   }
 
   // The sink: number resolution then string-size bounding, exactly at the
   // point a value settles into its container (or the root).
   private sink(value: Value | RawNumber): Value {
     if (isRawNumber(value)) {
-      const lexeme = value.lexeme;
-      if (Buffer.byteLength(lexeme, "utf8") > this.bounds.number_lexeme) {
-        throw new CodeFail("ceiling:number_lexeme");
-      }
+      this.guard(value.end - value.start, this.bounds.number_lexeme, "number_lexeme");
+      const lexeme = this.b.toString("utf8", value.start, value.end);
       if (value.isFloat) {
         const parsed = Number(lexeme);
         if (!Number.isFinite(parsed)) throw new CodeFail("invalid_number");
@@ -377,7 +375,8 @@ class Scanner {
 // root sink resolves it before returning).
 interface RawNumber {
   raw: "number";
-  lexeme: string;
+  start: number;
+  end: number;
   isFloat: boolean;
 }
 
