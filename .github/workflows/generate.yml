@@ -1,0 +1,77 @@
+name: Generate derived files
+
+# Public repositories run code only on GitHub-hosted runners: never on a
+# maintainer machine and never on private build hosts. This repository's
+# derived files (the conformance corpus with its certified results, and the
+# release metadata with the current release-history row) come only from its
+# own generators, which need the Elixir toolchain. This workflow runs those
+# generators on a hosted runner when a maintainer dispatches it, and uploads
+# their output. It writes nothing to the repository and gates nothing: a
+# maintainer commits the output, and CI's existing release-candidate and
+# conformance checks prove it matches before main moves.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Run the generators
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the default toolchain
+        id: versions
+        run: scripts/toolchain.sh >> "$GITHUB_OUTPUT"
+
+      - name: Set up BEAM
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-type: strict
+          elixir-version: ${{ steps.versions.outputs.elixir }}
+          otp-version: ${{ steps.versions.outputs.otp }}
+          install-hex: false
+
+      - name: Verify installed BEAM versions
+        shell: bash
+        env:
+          TOOLCHAIN_ELIXIR: ${{ steps.versions.outputs.elixir }}
+          TOOLCHAIN_ERLANG: ${{ steps.versions.outputs.otp }}
+        run: scripts/toolchain.sh --installed elixir="$TOOLCHAIN_ELIXIR" erlang="$TOOLCHAIN_ERLANG"
+
+      - name: Install the pinned Hex client
+        run: mix local.hex 2.7.0 --force
+
+      - name: Install dependencies
+        env:
+          MIX_ENV: test
+        run: mix deps.get --check-locked
+
+      - name: Generate the conformance corpus and certified results
+        env:
+          MIX_ENV: test
+        run: mix run --no-start scripts/generate_conformance_corpus.exs
+
+      - name: Generate the release metadata
+        env:
+          MIX_ENV: test
+        run: mix run --no-start scripts/generate_release_metadata.exs
+
+      - name: Upload the generated files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-files
+          path: |
+            priv/conformance/
+            spec/conformance/certified-results.json
+            priv/release-metadata.json
+            priv/release-history.json
+          retention-days: 1
+          if-no-files-found: error
