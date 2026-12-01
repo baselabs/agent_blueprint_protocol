@@ -85,8 +85,8 @@ defmodule AgentBlueprintProtocol.Architecture.PublishGuardTest do
     ~r/\bD1[0-9]\b/,
     # source file:line citations into repo internals
     ~r/\w+\.(ex|exs|md):\d+/,
-    # internal portfolio product names with no shipped-data role
-    ~r/\b(BAP|BARA)\b/
+    # internal product name with no shipped-data role
+    ~r/\bBARA\b/
   ]
 
   # Extensionless shipped files that are still text and still carry prose

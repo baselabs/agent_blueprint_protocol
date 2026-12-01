@@ -153,11 +153,14 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
     for invalid <- [
           String.replace(valid, expected_ref, "main"),
           String.replace(valid, expected_ref, "v0.0.0"),
-          String.replace(valid, "spec/protocol.md", "spec/missing-link-probe.md"),
-          root
+          String.replace(valid, "spec/protocol.md", "spec/missing-link-probe.md")
         ] do
       assert versioned_link_offences(invalid, expected_ref) != []
     end
+
+    # The repository root is a home link, not a file citation.
+    assert versioned_link_offences(root, expected_ref) == []
+    assert versioned_link_offences(root <> "/", expected_ref) == []
   end
 
   test "HexDocs extras link directly to other rendered extras" do
@@ -188,6 +191,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
     for link <- github_repo_path(target),
         link.kind in ["blob", "tree", nil],
         not live_repository_route?(target),
+        not repository_home?(target),
         reason <- [
           link.repo != "agent_blueprint_protocol" && "unexpected repository link",
           link.ref != expected_ref && "found ref #{inspect(link.ref)}",
@@ -195,6 +199,13 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
         ],
         is_binary(reason),
         do: reason
+  end
+
+  defp repository_home?(target) do
+    (URI.parse(target).path || "") in [
+      "/baselabs/agent_blueprint_protocol",
+      "/baselabs/agent_blueprint_protocol/"
+    ]
   end
 
   defp live_repository_route?(target) do
