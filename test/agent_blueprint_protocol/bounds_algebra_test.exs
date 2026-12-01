@@ -637,6 +637,15 @@ defmodule AgentBlueprintProtocol.BoundsAlgebraTest do
     end
   end
 
+  test "widens? fails closed when either complete set has an invalid positive ceiling" do
+    {:ok, good} = BoundSet.new(@base)
+    forged = forge(good, :max_attempts, 0)
+
+    assert BoundsAlgebra.widens?(forged, good)
+    assert BoundsAlgebra.widens?(good, forged)
+    assert BoundsAlgebra.widens?(forged, forged)
+  end
+
   test "widens?/2 fails closed on partial sets, non-set arguments, and forged values of every family" do
     {:ok, good} = BoundSet.new(@base)
     {:ok, partial} = BoundSet.new(%{max_depth: 5})

@@ -120,6 +120,22 @@ export function intersect(
   return compose(sources, posture);
 }
 
+export function widens(candidate: Record<string, unknown>, baseline: Record<string, unknown>): boolean {
+  const left = buildSet(candidate);
+  const right = buildSet(baseline);
+  if (!left.ok || !right.ok) return true;
+  if (Object.keys(left.v).length !== NAMES.length || Object.keys(right.v).length !== NAMES.length) return true;
+
+  const leftCost = left.v.max_cost!;
+  const rightCost = right.v.max_cost!;
+  if (!isCost(leftCost) || !isCost(rightCost) || leftCost.currency !== rightCost.currency) return true;
+
+  return NAMES.some((name) => {
+    const value = left.v[name]!;
+    return !boundValueEqual(value, meet(name, [value, right.v[name]!]));
+  });
+}
+
 // ---- construction ------------------------------------------------------------------
 //
 // The TS runner passes corpus bound-set objects through verbatim (the Elixir
@@ -251,7 +267,7 @@ function compose(
   for (const name of NAMES) {
     const def = TABLE[name]!;
     const requested = sources.blueprint[name]!;
-    const met = meet(name, sources);
+    const met = meet(name, SOURCE_ORDER.map((role) => sources[role]![name]!));
 
     if (boundValueEqual(met, requested)) {
       effective[name] = projectValue(met);
@@ -276,13 +292,12 @@ function compose(
   return { ok: true, v: { effective, clamps } };
 }
 
-function meet(name: string, sources: Record<string, Record<string, BoundValue>>): BoundValue {
+function meet(name: string, values: BoundValue[]): BoundValue {
   const kind = TABLE[name]!.kind;
-  const values = SOURCE_ORDER.map((role) => sources[role]![name]!);
 
   if (kind === "cost") {
     const amounts = values.map((v) => (v as { amount: number }).amount);
-    const currency = (sources.blueprint["max_cost"] as { currency: string }).currency;
+    const currency = (values[0] as { currency: string }).currency;
     return { amount: Math.min(...amounts), currency };
   }
 

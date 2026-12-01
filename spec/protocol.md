@@ -703,6 +703,9 @@ Federation `resource_policy.cost` uses the same millionths scale in the
 currency of the bound Deployment Manifest's `host_bounds.max_cost`.
 This unit definition adds no new federation comparison or host operation.
 
+A widening comparison requires two valid, complete bound sets. A
+malformed, incomplete, or incomparable set cannot establish non-widening.
+
 ### Lattice ordering and marker placement
 
 The orders below run from first to last. Classification and disclosure

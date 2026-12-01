@@ -152,6 +152,10 @@ export function canonicalBytes(value:Artifact):Result<Uint8Array>{return guarded
 export function negotiate(value:Blueprint|Deployment,options:Support):Result<Negotiated>{return guarded(()=>neg.negotiate(tagged(value.value),support(options)));}
 /** Intersect three total bound sources and record every narrowing. */
 export function intersect(options:Sources):Result<Intersection>{return guarded(()=>{const r=alg.intersect(options.blueprint as any,options.deployment as any,options.host as any,options.protectedClamp??'deny');return r.ok?{ok:true,v:{effective:r.v.effective,clamps:r.v.clamps.map(c=>({field:c.field,class:c.cls,unit:c.cls==='protected'?'ordinal':c.field==='max_cost'?'money':c.field==='max_elapsed_ms'?'millisecond':c.field==='max_tokens'?'token':'count',requested:jsonValue(c.requested),effective:jsonValue(c.effective),source:c.source,acknowledged:c.acknowledged}))}}:r;});}
+/** Report whether a candidate widens its baseline or the sets cannot be compared. */
+export function widens(candidate: BoundSet, baseline: BoundSet): Result<boolean> {
+  return guarded(() => alg.widens(candidate as Record<string, unknown>, baseline as Record<string, unknown>));
+}
 /** Verify exact observed build identities against a Deployment. */
 export function verifyCompatibility(value:Deployment,observed:Observed):Result<Evidence>{return guarded(()=>{
   const result=compat.verify({value:tagged(value.value)},observed as any);

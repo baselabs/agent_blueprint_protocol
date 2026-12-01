@@ -637,19 +637,18 @@ defmodule AgentBlueprintProtocol.BoundsAlgebra do
   ```
   """
   @doc since: "1.0.0"
-  def widens?(%BoundSet{bounds: a}, %BoundSet{bounds: b}) when is_map(a) and is_map(b) do
-    Enum.any?(names(), fn name ->
-      case {Map.fetch(a, name), Map.fetch(b, name)} do
-        {{:ok, %Bound{value: left}}, {:ok, %Bound{value: right}}} ->
-          widens_value(name, left, right)
-
-        _incomplete ->
-          true
-      end
-    end)
+  def widens?(left, right) do
+    with nil <- source_defect(left, :blueprint),
+         nil <- source_defect(right, :host) do
+      Enum.any?(names(), fn name ->
+        {:ok, %Bound{value: a}} = BoundSet.fetch(left, name)
+        {:ok, %Bound{value: b}} = BoundSet.fetch(right, name)
+        widens_value(name, a, b)
+      end)
+    else
+      {:error, _} -> true
+    end
   end
-
-  def widens?(_, _), do: true
 
   # Classification compares in the PRODUCT order the meet computes in
   # (ordinal ≤ AND markers ⊇: the marker-retention rule; a marker dropped at
