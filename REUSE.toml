@@ -11,6 +11,7 @@ path = [
     "priv/conformance/**",
     "priv/examples/**",
     "verifier/testdata/**",
+    "verifier/procedure_schema.ts",
     "**/*.json",
     ".tool-versions",
     "mix.lock",
