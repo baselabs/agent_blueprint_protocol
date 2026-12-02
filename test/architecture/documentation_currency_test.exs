@@ -144,7 +144,9 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       {"report", "build", "buildReport"}
     ]
 
-    migration = "../how-to/migrating-to-1.0.md#1-import-typescript-functions-from-the-package-root"
+    migration =
+      "../how-to/migrating-to-1.0.md#1-import-typescript-functions-from-the-package-root"
+
     assert File.read!(@typescript_path) =~ "(#{migration})"
     file = "documentation/how-to/migrating-to-1.0.md"
     source = File.read!(file)
@@ -306,6 +308,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     typescript = File.read!(@typescript_path)
 
     assert typescript =~ "\nnpx @agent-blueprint-protocol/verifier@#{version}\n"
+
     assert npm_pins(typescript, "(?:npm install|npx)") == ["@" <> version],
            "the TypeScript tutorial must run the exact npm release #{version}"
 
@@ -426,10 +429,25 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     refute current_release_ref?("SUPPORT.md", "v2.0.0", "2.0.0", "frozen")
     refute current_release_ref?("SUPPORT.md", "0123abc", "2.0.0", "frozen")
     assert current_release_ref?("SUPPORT.md", "main", "2.0.0", "frozen")
-    assert current_release_ref?("documentation/how-to/migrating-to-1.0.md", "v0.8.4", "2.0.0", "version")
 
-    assert allowed_document_version?("documentation/how-to/verifying-releases.md", "2.0.0", "2.0.0-rc.1")
-    refute allowed_document_version?("documentation/how-to/verifying-releases.md", "1.0.0", "2.0.0-rc.1")
+    assert current_release_ref?(
+             "documentation/how-to/migrating-to-1.0.md",
+             "v0.8.4",
+             "2.0.0",
+             "version"
+           )
+
+    assert allowed_document_version?(
+             "documentation/how-to/verifying-releases.md",
+             "2.0.0",
+             "2.0.0-rc.1"
+           )
+
+    refute allowed_document_version?(
+             "documentation/how-to/verifying-releases.md",
+             "1.0.0",
+             "2.0.0-rc.1"
+           )
 
     document = File.read!("documentation/topics/verification/errors.md")
 

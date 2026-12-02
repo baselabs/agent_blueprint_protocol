@@ -32,10 +32,13 @@ defmodule AgentBlueprintProtocol.Architecture.ExamplesGalleryTest do
         {file, name, fields, binary_part(source, body_at, body_size)}
       end
 
-    gallery_count = length(Regex.scan(~r/^```json$/m, File.read!("documentation/tutorials/examples.md")))
+    gallery_count =
+      length(Regex.scan(~r/^```json$/m, File.read!("documentation/tutorials/examples.md")))
+
     assert gallery_count > 0
 
-    assert Enum.count(blocks, &(elem(&1, 0) == "documentation/tutorials/examples.md")) == gallery_count,
+    assert Enum.count(blocks, &(elem(&1, 0) == "documentation/tutorials/examples.md")) ==
+             gallery_count,
            "every gallery JSON block must name its priv/examples source"
 
     assert Enum.any?(blocks, fn {file, name, fields, _body} ->

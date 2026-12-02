@@ -189,8 +189,15 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert %{"app" => @package, "directory" => ".", "files" => files} = declared[@package]
     refute Map.has_key?(declared[@package], "aliases")
     assert files == Enum.sort(Enum.uniq(files))
+
     assert Enum.all?(
-             ["CHANGELOG.md", "LICENSE", "LICENSES/Apache-2.0.txt", "mix.exs", "lib/#{@package}.ex"],
+             [
+               "CHANGELOG.md",
+               "LICENSE",
+               "LICENSES/Apache-2.0.txt",
+               "mix.exs",
+               "lib/#{@package}.ex"
+             ],
              &(&1 in files)
            )
 

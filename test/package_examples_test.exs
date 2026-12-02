@@ -117,7 +117,8 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
 
     for file <- documents,
         cell <- interactive_cells(file),
-        file == "documentation/how-to/compose-and-sign.md" or String.contains?(cell.code, "private_key") do
+        file == "documentation/how-to/compose-and-sign.md" or
+          String.contains?(cell.code, "private_key") do
       code = String.trim(cell.code)
 
       assert String.starts_with?(code, "(\n") and String.ends_with?(code, "\n)"),
