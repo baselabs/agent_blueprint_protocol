@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 alias AgentBlueprintProtocol.{Json, Schema}
 alias AgentBlueprintProtocol.Conformance.Corpus
 

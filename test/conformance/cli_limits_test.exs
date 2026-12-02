@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.CliLimitsTest do
   use ExUnit.Case, async: false
 

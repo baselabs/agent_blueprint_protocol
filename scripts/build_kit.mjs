@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // Kit assembly for @agent-blueprint-protocol/verifier.
 //
 //   node scripts/build_kit.mjs        (after `tsc -p tsconfig.json`)

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Property.EvidenceTest do
   @moduledoc """
   The Evidence record's host-owned non-establishment laws:

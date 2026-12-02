@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.SchemaPropertyTest do
   @moduledoc """
   Properties for the bounded schema dialect validator.

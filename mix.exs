@@ -121,6 +121,7 @@ defmodule AgentBlueprintProtocol.MixProject do
         "README.md",
         "CHANGELOG.md",
         "LICENSE",
+        "LICENSES/Apache-2.0.txt",
         "NOTICE",
         "SECURITY.md",
         "usage-rules.md"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { createInterface } from 'node:readline';
 import { basename } from 'node:path';
 import { readFileSync } from 'node:fs';

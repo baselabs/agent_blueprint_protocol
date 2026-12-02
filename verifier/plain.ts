@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Value } from './value.ts';
 
 export function tagged(value: unknown, depth = 0): Value {

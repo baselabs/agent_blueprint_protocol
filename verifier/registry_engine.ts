@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { isValue } from "./value.ts";
 // The generic field-registry validate engine, the mirror of
 // AgentBlueprintProtocol.Registry: ONE table-driven walk parameterized by the

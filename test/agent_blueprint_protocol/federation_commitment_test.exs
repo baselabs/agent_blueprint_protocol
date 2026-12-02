@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.FederationCommitmentTest do
   @moduledoc """
   The terminal-commitment contract (the commitment law, federation design note): the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.CorpusTest do
   @moduledoc """
   The conformance corpus loader: every integrity check, each proven able to

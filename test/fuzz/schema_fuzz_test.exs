@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Fuzz.SchemaFuzzTest do
   @moduledoc """
   Raw-binary fuzz over the schema surface: arbitrary bytes either fail the

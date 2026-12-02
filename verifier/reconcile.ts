@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { criticalNamespaces } from './extension.ts';
 import * as procedure from './procedure.ts';
 import * as blueprint from './blueprint.ts';

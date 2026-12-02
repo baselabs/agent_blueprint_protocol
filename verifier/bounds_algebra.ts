@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The bounds algebra, the mirror of AgentBlueprintProtocol.BoundsAlgebra:
 // the pointwise narrowest intersection of three total bound sets over the
 // closed 13-bound vocabulary. Scope families meet at the written-order

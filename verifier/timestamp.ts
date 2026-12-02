@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The wire profile is whole seconds in Z form. Binding observations can
 // also supply a numeric offset for a known local time.
 export function parseTimestamp(value: unknown, allowOffset = false): number | null {

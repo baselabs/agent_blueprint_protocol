@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.PublishGuardTest do
   @moduledoc """
   Publish guard: no internal-planning reference, private-tool path, or
@@ -24,7 +27,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishGuardTest do
     tracked paths and contents with keyed fingerprints, and
     `PublicSurfacePrivacyTest` exercises that command with a test key and
     canary.
-  - Reference patterns (text files only: `.md`, `.cheatmd`, `.ex`, `.exs`): tracker
+  - Reference patterns (text files only: `.md`, `.cheatmd`, `.ex`, `.exs`, `.txt`): tracker
     numerals `00NN` (word-bounded; quoted base64url digests are intact word
     tokens and the only shipped digest form is `sha-256:`-prefixed, so the
     token-leading case cannot arise), tracker slug form `00NN-…`, explicit
@@ -93,7 +96,7 @@ defmodule AgentBlueprintProtocol.Architecture.PublishGuardTest do
   # (LICENSE, NOTICE) join the text-pattern scan.
   @text_basenames ["LICENSE", "NOTICE"]
 
-  @text_extensions [".md", ".cheatmd", ".ex", ".exs"]
+  @text_extensions [".md", ".cheatmd", ".ex", ".exs", ".txt"]
 
   test "every declared package file exists" do
     missing = for entry <- declared_paths(), expand(entry) == [], do: entry

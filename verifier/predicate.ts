@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The closed, portable boolean predicate algebra, the mirror of
 // AgentBlueprintProtocol.Predicate's validate/2 (the shape walk the Blueprint
 // root hook consumes): closed operator world, per-operator operand members,

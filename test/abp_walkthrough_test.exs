@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.WalkthroughTest do
   @moduledoc """
   Evaluates every Livebook notebook against the repository source. Each

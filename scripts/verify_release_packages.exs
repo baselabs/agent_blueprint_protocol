@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # Derive the contents manifest from both archives, verify the packages in
 # consumer projects, and run the packaged examples. Compatibility replay
 # needs this checkout's release tags and scripts. The examples run from the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.SpecCoverageTest do
   @moduledoc """
   Spec-coverage gate: every public function carries a `@spec`, and every

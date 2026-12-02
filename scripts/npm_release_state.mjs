@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import {appendFileSync} from 'node:fs';
 import {npmIntegrity} from './release_artifact_info.mjs';
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # The grammar-derivation gate: the CDDL grammars under spec/grammar/
 # are the normative machine-readable grammar; the JSON Schema files
 # under spec/grammar/derived/ are DERIVED from them (never hand-edited)

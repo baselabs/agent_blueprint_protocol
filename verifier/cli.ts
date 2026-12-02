@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The verifier CLI, the mirror of AgentBlueprintProtocol.Conformance.Cli:
 // `--corpus <dir>` is REQUIRED (no default, so a vacuous run is impossible);
 // exit 0 agreement, 1 disagreement, 2 usage error or corpus integrity

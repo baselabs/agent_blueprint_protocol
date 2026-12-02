@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
+version = 1
+
+# Published protocol, release metadata, generated data, and byte-exact toolchain inputs.
+# JSON has no comment syntax.
+[[annotations]]
+path = [
+    "spec/**",
+    "priv/conformance/**",
+    "priv/examples/**",
+    "verifier/testdata/**",
+    "**/*.json",
+    ".tool-versions",
+    "mix.lock",
+    "scripts/toolchain.sh",
+    "LICENSE",
+    "LICENSES/Apache-2.0.txt",
+    "NOTICE",
+]
+SPDX-FileCopyrightText = "BaseLabs Holdings LLC"
+SPDX-License-Identifier = "Apache-2.0"

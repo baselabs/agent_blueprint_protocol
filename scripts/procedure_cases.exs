@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.ProcedureCases do
   @moduledoc false
   alias AgentBlueprintProtocol.{Canonicalization, DeploymentFixture, Digest, Json}

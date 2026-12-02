@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.ArchitectureScan do
   @moduledoc false
   # Test-only static-analysis helpers backing the architecture gates

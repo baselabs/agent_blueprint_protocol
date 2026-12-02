@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.CanonicalizationTest do
   @moduledoc """
   Unit contract of `AgentBlueprintProtocol.Canonicalization` over the tagged

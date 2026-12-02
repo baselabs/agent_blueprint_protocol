@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Readable } from 'node:stream';
 import { decode } from './decode.ts';
 import { plain } from './plain.ts';

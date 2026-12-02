@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.SchemaShapeTest do
   @moduledoc """
   Structural tripwire for the bounded dialect's DoS/SSRF posture (protocol §2.2

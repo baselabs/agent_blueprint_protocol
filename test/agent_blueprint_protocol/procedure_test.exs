@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 Code.require_file("../../scripts/procedure_cases.exs", __DIR__)
 
 defmodule AgentBlueprintProtocol.ProcedureTest do

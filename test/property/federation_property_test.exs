@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.FederationPropertyTest do
   @moduledoc """
   Properties of the federation carrier codecs (the federation design note):

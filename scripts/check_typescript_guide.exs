@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 Code.require_file("gate_node.exs", __DIR__)
 node = AgentBlueprintProtocol.GateNode.find_node!()
 

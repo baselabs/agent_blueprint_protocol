@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.SignatureTest do
   @moduledoc """
   Unit contract for the detached JWS envelope: RFC 7797 `b64=false` signing

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // Bounded JSON scanner, the mirror of AgentBlueprintProtocol.Json over
 // Erlang's :json decoder. Own scanner (JSON.parse keeps LAST duplicate, the
 // proven divergence the design names), every ceiling enforced, duplicate members

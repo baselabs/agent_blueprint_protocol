@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # Regenerates release metadata and the current release-history row from live state.
 #
 #   MIX_ENV=test mix run --no-start scripts/generate_release_metadata.exs

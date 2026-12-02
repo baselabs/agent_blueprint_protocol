@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.NoFileAccessTest do
   @moduledoc """
   Shipped modules that verify in-memory artifacts and corpus data have no

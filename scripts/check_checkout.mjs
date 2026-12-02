@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import {capture} from './gate_command.mjs';
 import { readFileSync,lstatSync } from 'node:fs';
 import assert from 'node:assert/strict';

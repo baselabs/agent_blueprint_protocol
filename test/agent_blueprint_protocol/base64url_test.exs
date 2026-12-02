@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Base64UrlTest do
   @moduledoc """
   Unit contract for the strict unpadded base64url codec: RFC 4648 §5

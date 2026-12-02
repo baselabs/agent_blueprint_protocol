@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { encode } from './canonical.ts';
 import { tagged } from './plain.ts';
 import { project } from './runner.ts';

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # Load the extracted package's Elixir gates in-process: Node cannot spawn Windows
 # .bat files, and program source must never cross a shell argument boundary.
 # This driver ships in the Hex package, so it loads only the package's own

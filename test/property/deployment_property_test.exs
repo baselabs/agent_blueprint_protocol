@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Property.DeploymentTest do
   @moduledoc """
   Deployment properties: the digest-coverage law in BOTH directions

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { isValue } from "./value.ts";
 // The compatibility surface, the mirror of AgentBlueprintProtocol.Compatibility:
 // identity-exact or error. A manifest identity (one build_identities entry)

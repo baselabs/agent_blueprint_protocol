@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { isValue } from "./value.ts";
 // Negotiation, the mirror of AgentBlueprintProtocol.Negotiation: the
 // evolution gate over protocol machinery only (protocol_revision →

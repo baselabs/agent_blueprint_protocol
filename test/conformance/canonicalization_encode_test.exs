@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.CanonicalizationEncodeTest do
   @moduledoc """
   Conformance corpus row `canonicalization.encode`. Byte-exact vectors from

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.GlobRootTest do
   @moduledoc """
   Only a glob pattern is glob syntax. A filesystem root belongs in

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // Parse ceilings, the mirror of AgentBlueprintProtocol.Bounds: the immutable
 // profile maxima and the tighten-only override rule (unknown key denies
 // `unknown_bound`; a non-positive, non-integer, or super-maximum value denies

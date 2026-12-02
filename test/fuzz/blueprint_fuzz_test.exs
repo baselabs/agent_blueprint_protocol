@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Fuzz.BlueprintTest do
   @moduledoc """
   Facade closure for `decode_blueprint/2`: arbitrary bytes under arbitrary

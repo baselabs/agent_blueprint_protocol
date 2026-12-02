@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 name: Registry request
 description: Register or change an extension namespace per spec/registry/OPERATIONS.md.
 labels: ["registry"]

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.DocumentationMirrorTest do
   @moduledoc """
   Mirror-test gate: every result-claiming example in the documentation

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   @moduledoc """
   Public documentation tracks the current package version, install pins,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.SchemaConformanceTest do
   @moduledoc """
   Conformance corpus row `schema.validate_instance` (spec applicability

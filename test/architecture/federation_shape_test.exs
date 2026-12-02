@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.FederationShapeTest do
   @moduledoc """
   Mapping-integrity + engine-reuse gates for the federation surface

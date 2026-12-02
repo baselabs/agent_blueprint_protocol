@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { parseTimestamp } from "./timestamp.ts";
 import { isValue } from "./value.ts";
 // The Blueprint artifact, the mirror of AgentBlueprintProtocol.Blueprint:

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Base64UrlPropertyTest do
   @moduledoc """
   Properties of the strict base64url codec: total round-trip, agreement

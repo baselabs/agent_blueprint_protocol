@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 name: Bug report
 description: The package or verifier behaves contrary to the normative specification.
 labels: ["bug"]

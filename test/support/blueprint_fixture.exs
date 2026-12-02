@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.BlueprintFixture do
   @moduledoc """
   Shared builder for a complete, valid Blueprint artifact (the 15 required

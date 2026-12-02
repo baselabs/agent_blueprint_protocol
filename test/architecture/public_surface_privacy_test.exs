@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 Code.require_file("../../scripts/check_public_privacy.exs", __DIR__)
 
 defmodule AgentBlueprintProtocol.Architecture.PublicSurfacePrivacyTest do

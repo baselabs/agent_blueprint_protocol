@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.EvidenceTest do
   @moduledoc """
   The Evidence constructor's contract: the frozen host-owned field set,

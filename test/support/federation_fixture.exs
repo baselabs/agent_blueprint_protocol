@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.FederationFixture do
   @moduledoc """
   Shared builder for a complete, valid Federation.TaskEnvelope value (the

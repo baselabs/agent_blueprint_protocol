@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.BlueprintTest do
   @moduledoc """
   The Blueprint artifact: the 18-member table through the generic engine,

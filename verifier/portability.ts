@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The never-portable structural guard, the mirror of AgentBlueprintProtocol.Portability:
 // member-name and value-shape denylists over tagged values, four walks
 // (scan / scanAuthored / scanIdentifier / scanValue) with the position-scoped

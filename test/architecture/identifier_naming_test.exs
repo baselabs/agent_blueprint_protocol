@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.IdentifierNamingTest do
   @moduledoc """
   Identifier-naming gate: no version token appears in any shipped identifier —

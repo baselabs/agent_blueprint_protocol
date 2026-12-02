@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # The grammar derivation: parses the disciplined CDDL subset under
 # spec/grammar/ and renders the derived JSON Schema files. The gate entry
 # is scripts/check_grammar_derivation.exs; tests require this file to

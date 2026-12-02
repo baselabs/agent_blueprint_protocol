@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.CompatibilityTest do
   @moduledoc """
   The compatibility surface (the compatibility law): identity-exact or

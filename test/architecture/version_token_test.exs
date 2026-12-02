@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.VersionTokenTest do
   @moduledoc """
   Non-vacuity for the identifier gate's core predicate: it must flag release

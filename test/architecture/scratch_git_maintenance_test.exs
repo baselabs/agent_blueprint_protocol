@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.ScratchGitMaintenanceTest do
   @moduledoc """
   Scratch-repository maintenance gate: every script or test that runs a git

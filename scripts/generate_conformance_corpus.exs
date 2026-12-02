@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # Generates the shipped conformance corpus (priv/conformance/**).
 #
 #   MIX_ENV=test mix run --no-start scripts/generate_conformance_corpus.exs [--output DIRECTORY]

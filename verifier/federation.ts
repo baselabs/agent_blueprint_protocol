@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { parseTimestamp } from "./timestamp.ts";
 // The federation profile, the mirror of AgentBlueprintProtocol.Federation:
 // the 23-member TaskEnvelope decoded through the registry engine (carrier-key

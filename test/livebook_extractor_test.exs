@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 Code.require_file(Path.expand("../scripts/extract_livebooks.exs", __DIR__))
 
 defmodule AgentBlueprintProtocol.LivebookExtractorTest do

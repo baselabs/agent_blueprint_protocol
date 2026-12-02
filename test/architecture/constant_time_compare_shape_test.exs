@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.ConstantTimeCompareShapeTest do
   @moduledoc """
   Structural tripwire for the constant-time comparison in `Digest.equal?/2`.

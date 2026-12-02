@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.VerifyOnlyTest do
   @moduledoc """
   Verify-only gate (the base protocol's verify-only clause): the package NEVER signs and

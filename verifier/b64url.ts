@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // Two base64url decoders, mirroring the substrate's split (design note Q3b):
 //
 // - decodeStrict: the package codec's exact matrix (AgentBlueprintProtocol.Base64Url):

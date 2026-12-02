@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.RegistryEngineShapeTest do
   @moduledoc """
   Dependency-direction gate for the generic registry engine (the engine-reuse spec): the

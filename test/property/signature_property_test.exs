@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.SignaturePropertyTest do
   @moduledoc """
   Properties of the detached JWS envelope: generated keypairs sign (in the

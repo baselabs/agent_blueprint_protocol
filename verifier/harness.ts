@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { spawn,type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readFileSync,writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';

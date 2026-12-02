@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.InternalCitationGateTest do
   @moduledoc """
   Repo-side citation gate: every tracked text file under `lib/`, `test/`,

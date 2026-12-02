@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 Code.require_file("support/scratch.exs", __DIR__)
 Code.require_file("support/shipped_documents.exs", __DIR__)
 Code.require_file("support/architecture_scan.exs", __DIR__)

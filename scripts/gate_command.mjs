@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import {spawnSync} from 'node:child_process';
 import {relative,resolve} from 'node:path';
 

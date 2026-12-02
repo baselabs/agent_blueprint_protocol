@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The conformance-corpus loader and integrity verifier, the mirror of
 // AgentBlueprintProtocol.Conformance.Corpus. No I/O: load() takes a path→bytes
 // map; the CLI owns the filesystem. Every check is two-directional and fails

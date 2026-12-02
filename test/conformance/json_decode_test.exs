@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.JsonDecodeTest do
   @moduledoc """
   Conformance corpus row `json.decode`. Every negative class is an input the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.ReconcileTest do
   @moduledoc """
   The composed import (the composed-import law): reconcile/3 runs the eight

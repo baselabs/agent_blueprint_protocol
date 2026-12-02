@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.CanonicalizationPropertyTest do
   @moduledoc """
   Properties of canonical bytes. The fixed-point property is TOTAL over the

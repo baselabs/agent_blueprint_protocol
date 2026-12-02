@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { parseTimestamp } from "./timestamp.ts";
 // Detached JWS verification, the mirror of AgentBlueprintProtocol.Signature:
 // RFC 7515 compact + RFC 7797 b64=false unencoded detached payload, Ed25519

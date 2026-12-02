@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.Base64UrlDecodeTest do
   @moduledoc """
   Conformance corpus row `base64url.decode` (spec applicability floor):

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.NonAuthorizingVocabularyTest do
   @moduledoc """
   Non-authorizing vocabulary gate: the shipped API carries no

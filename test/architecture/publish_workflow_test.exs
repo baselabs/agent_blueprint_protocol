@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
   use ExUnit.Case, async: true
 
@@ -186,7 +189,12 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
     assert %{"app" => @package, "directory" => ".", "files" => files} = declared[@package]
     refute Map.has_key?(declared[@package], "aliases")
     assert files == Enum.sort(Enum.uniq(files))
-    assert Enum.all?(["CHANGELOG.md", "mix.exs", "lib/#{@package}.ex"], &(&1 in files))
+    assert Enum.all?(
+             ["CHANGELOG.md", "LICENSE", "LICENSES/Apache-2.0.txt", "mix.exs", "lib/#{@package}.ex"],
+             &(&1 in files)
+           )
+
+    refute "REUSE.toml" in files
   end
 
   test "upload stages npm first and gives only the pinned Hex action the organization key" do

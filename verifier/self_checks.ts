@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // Self-check battery: the corpus-independent anchors:
 // RFC 8785 Appendix B transcribed first-hand from the RFC (2026-08-23), the
 // RFC's §3.2.2→§3.2.4 canonicalization sample, the §3.2.3 sort-order fixture,

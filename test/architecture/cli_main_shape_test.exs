@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.CliMainShapeTest do
   @moduledoc """
   Source-shape gate for the escript entry. `AgentBlueprintProtocol.Conformance.Cli.Main`

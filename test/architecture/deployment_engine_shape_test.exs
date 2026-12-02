@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.DeploymentEngineShapeTest do
   @moduledoc """
   Engine-reuse gate for the Deployment table (the engine-reuse spec + the

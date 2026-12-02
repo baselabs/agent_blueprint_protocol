@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.DigestTest do
   @moduledoc """
   Unit contract for the tagged content digest: FIPS 180-4 known-answer

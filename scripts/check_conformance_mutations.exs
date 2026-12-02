@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # The conformance mutation gate.
 #
 #   MIX_ENV=test mix run --no-start scripts/check_conformance_mutations.exs

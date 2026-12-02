@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # Generates verifier/testdata/jose-vectors.json — the stored
 # Stored detached-JWS vectors the TS verifier's standard-JOSE cross-check consumes
 # ("the TS side verifies the stored JWS vectors with

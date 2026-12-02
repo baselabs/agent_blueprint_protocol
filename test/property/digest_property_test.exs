@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.DigestPropertyTest do
   @moduledoc """
   Properties of the tagged digest: wire-form round-trip and shape,

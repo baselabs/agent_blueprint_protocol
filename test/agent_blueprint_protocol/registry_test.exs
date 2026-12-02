@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.RegistryTest do
   @moduledoc """
   The generic field-registry engine: closed-world walk, tag-strict kinds,

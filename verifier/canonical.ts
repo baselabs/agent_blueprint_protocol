@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // RFC 8785 JCS encoder, the mirror of AgentBlueprintProtocol.Canonicalization.
 //
 // The ES6 number oracle lives HERE and only here: canonical

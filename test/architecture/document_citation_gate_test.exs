@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
   @moduledoc """
   Document-citation gate: a shipped document may only cite documents that

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The report builder, the mirror of AgentBlueprintProtocol.Conformance.Report:
 // refuses vacuous green (agreement requires total > 0 AND zero disagreements)
 // and emits deterministic JCS report bytes identity-bound to the corpus.

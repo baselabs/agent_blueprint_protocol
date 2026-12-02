@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { isValue } from "./value.ts";
 // The positional extension envelope, the mirror of AgentBlueprintProtocol.Extension:
 // {"critical": {ns → body}, "optional": {ns → body}}, shared by both artifact

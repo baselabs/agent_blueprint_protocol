@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { parseTimestamp } from "./timestamp.ts";
 import * as procedure from "./procedure.ts";
 import * as reconcile from "./reconcile.ts";

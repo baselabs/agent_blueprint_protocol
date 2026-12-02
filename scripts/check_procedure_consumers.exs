@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # Run the real preceding release's consumers, with no replacement registry.
 Code.require_file("gate_command.exs", __DIR__)
 Code.require_file("../test/support/scratch.exs", __DIR__)

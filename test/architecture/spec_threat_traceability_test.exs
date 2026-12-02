@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.SpecThreatTraceabilityTest do
   @moduledoc """
   Threat-traceability gate: every corpus class cited by the

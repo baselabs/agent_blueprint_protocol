@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 /** Closed denial vocabulary, including the decoder ceiling family. */
 export type ErrorCode =
   | "attestation_malformed"

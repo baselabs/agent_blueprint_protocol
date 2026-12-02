@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.BoundsAlgebraTest do
   @moduledoc """
   The bounds algebra (re-derived 2026-08-22): the 13-bound vocabulary's

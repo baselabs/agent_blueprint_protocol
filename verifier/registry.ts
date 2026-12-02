@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The protocol-owned registry and schemas. Hosts supply other
 // registrations through negotiation support. The corpus binds both runtimes
 // to the same registry content digest.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # The release-identity derivations — the single source for the
 # specification digest and every priv/release-metadata.json field.
 #

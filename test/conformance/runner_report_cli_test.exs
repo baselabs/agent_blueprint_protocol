@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.RunnerReportCliTest do
   @moduledoc """
   The case executor, the report builder, and the CLI: dispatch over the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 Code.require_file("../scripts/consumer_examples.exs", __DIR__)
 Code.require_file("../scripts/verify_release_packages.exs", __DIR__)
 

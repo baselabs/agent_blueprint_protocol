@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 name: Generate derived files
 
 # Public repositories run code only on GitHub-hosted runners: never on a

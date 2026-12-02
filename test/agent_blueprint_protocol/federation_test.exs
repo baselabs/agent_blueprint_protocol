@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.FederationTest do
   @moduledoc """
   Unit contract for the federation profile's envelope surface: the 23-member closed world, the decode pipeline

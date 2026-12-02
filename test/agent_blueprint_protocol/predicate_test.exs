@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.PredicateTest do
   @moduledoc """
   The closed predicate algebra: grammar shape against declared ports, the

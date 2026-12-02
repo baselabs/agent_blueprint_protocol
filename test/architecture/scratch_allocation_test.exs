@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.ScratchAllocationTest do
   @moduledoc """
   One rule for every scratch directory, in each runtime that makes one:

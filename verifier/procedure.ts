@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import { parseTimestamp } from "./timestamp.ts";
 // Procedure bindings are an import stage. A denial halts the import.
 import { createHash } from 'node:crypto';

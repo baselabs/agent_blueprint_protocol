@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Ed25519StrictFixture do
   @moduledoc """
   Test-side Ed25519 algebra for the strict signature rule (canonical R

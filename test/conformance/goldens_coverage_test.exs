@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.GoldensCoverageTest do
   @moduledoc """
   Track-A's mechanical coverage assertion (the corpus acceptance line): the

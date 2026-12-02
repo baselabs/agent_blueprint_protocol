@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.PortabilityTest do
   @moduledoc """
   The never-portable structural guard (the base protocol's never-portable clause): member-name and

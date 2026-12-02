@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.ExamplesGalleryTest do
   @moduledoc """
   Examples-gallery gate: every example artifact is a byte-exact

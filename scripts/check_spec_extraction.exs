@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # The specification-extraction check: spec/ + priv/conformance extract as
 # a standalone tree that renders with no dangling references.
 #

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.ErrorTest do
   @moduledoc """
   The Error record's declared-vocabulary surface: `codes/0`,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 Code.require_file("gate_command.exs", __DIR__)
 
 # The compatibility replay gate: certifies the manifest's compatibility

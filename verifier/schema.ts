@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // Bounded JSON Schema 2020-12 dialect + instance validator, the mirror of
 // AgentBlueprintProtocol.Schema: the closed 16-keyword subset, positional
 // keyword recognition, document-local $ref (RFC 6901 pointers), the 512

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Architecture.ErrorVocabularyGateTest do
   @moduledoc """
   The two-directional error-vocabulary gate: reachable codes == declared

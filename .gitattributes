@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 # Preserve byte-exact release identities and corpus files on every platform.
 # Disable line-ending conversion regardless of local Git settings.
 * -text

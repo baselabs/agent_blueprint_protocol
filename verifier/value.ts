@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 // The closed tagged value algebra, the mirror of AgentBlueprintProtocol.Json's
 // value() union. Objects are pair-arrays so member order, "__proto__" keys, and
 // integer-like keys keep byte-level semantics (no JS object coercion anywhere).

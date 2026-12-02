@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.ExtensionRegistryTest do
   @moduledoc "The protocol-owned registry and its schema and digest bindings."
 

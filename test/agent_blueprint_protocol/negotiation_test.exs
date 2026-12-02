@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.NegotiationTest do
   @moduledoc """
   Negotiation: the revision SET, the three required-core-fields checks, the

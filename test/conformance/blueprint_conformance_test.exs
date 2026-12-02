@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.BlueprintTest do
   @moduledoc """
   Corpus-row classes for the `blueprint.decode` surface (the surface's

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 version: 2
 # Pull requests signal available updates. The landing tool qualifies every
 # update on kci/<sha> before main moves; these requests are never merged directly.

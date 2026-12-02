@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.DeploymentTest do
   @moduledoc """
   The Deployment artifact (protocol §2, re-derived 2026-08-22): the 19-member
