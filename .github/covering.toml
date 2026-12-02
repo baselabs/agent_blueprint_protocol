@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
+gate = [
+    "python3 scripts/covering_parity.py check",
+    "scripts/ci-gate.sh",
+]
+setup = ["actions/checkout", "actions/setup-go", "actions/setup-node", "erlef/setup-beam"]
+
+[[ci_only]]
+job = "gate"
+step = "Install the workflow parser, specification and license prerequisites"
+reason = "Installs system prerequisites on the disposable Ubuntu runner. Covering uses an already provisioned runner."
+
+[[ci_only]]
+job = "gate"
+step = "Publish toolchain outputs for workflow setup"
+reason = "Writes Actions step outputs for runtime setup and downstream jobs. The portable gate reads the same declaration."
+
+[[ci_only]]
+job = "gate"
+step = "Verify installed Go versions"
+reason = "Verifies Go against the version supplied to the runner setup action."
+
+[[ci_only]]
+job = "gate"
+step = "Verify installed Node versions"
+reason = "Verifies Node against the version supplied to the runner setup action."
+
+[[ci_only]]
+job = "gate"
+step = "Verify installed BEAM versions"
+reason = "Verifies Elixir and OTP against the versions supplied to the runner setup action."
+
+[[ci_only]]
+job = "gate"
+step = "Install the pinned Hex client"
+reason = "Installs Hex on the disposable runner. Covering uses the pinned client already installed."
+
+[[ci_only]]
+job = "gate"
+step = "Check public privacy over full history"
+reason = "Requires the publication key supplied by a repository secret in CI."
+
+[[ignore_env]]
+name = "MIX_OS_CONCURRENCY_LOCK"
+reason = "Sets the runner's serial Mix policy. The portable gate sets the same value explicitly."

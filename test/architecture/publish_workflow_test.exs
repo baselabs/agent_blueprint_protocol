@@ -125,8 +125,13 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
       end
 
     assert Enum.sort(overrides) == [
+             {"ci.yml", "compatibility", "0"},
+             {"ci.yml", "coverage", "0"},
+             {"ci.yml", "coverage-producer", "0"},
+             {"ci.yml", "gate", "0"},
              {"ci.yml", "hex-qualification", "0"},
-             {"ci.yml", "spec-extraction", "0"},
+             {"ci.yml", "platforms", "0"},
+             {"ci.yml", "quality", "0"},
              {"ci.yml", "typescript-consumers", "0"},
              {"publish.yml", "read-back", "0"},
              {"publish.yml", "upload", "0"}
@@ -502,7 +507,13 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
       end
 
     assert Enum.sort(retention) ==
-             [{"pages:pages", "1"}, {"release-assets", "7"}, {"verified-release", "1"}]
+             [
+               {"contributor-coverage", "1"},
+               {"pages:pages", "1"},
+               {"quality-kit", "1"},
+               {"release-assets", "7"},
+               {"verified-release", "1"}
+             ]
   end
 
   test "credential-free published-package checks need the upload and retain their measured platforms" do

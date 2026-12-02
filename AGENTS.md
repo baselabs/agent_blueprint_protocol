@@ -3,13 +3,6 @@
 
 # Agent instructions
 
-```sh
-mix deps.get --check-locked
-npm ci --ignore-scripts --no-audit --no-fund
-npm run build
-mix quality
-```
-
 Requirements:
 
 - Install the toolchain in `.tool-versions`.
@@ -61,10 +54,20 @@ copied here.
 
 ## Build and test
 
-- Commands below run only in CI on GitHub-hosted runners.
-- Build: `mix compile --warnings-as-errors`, then
-  `npm ci --ignore-scripts --no-audit --no-fund && npm run build` for the kit.
-- Covering tests: `mix test <test files for the changed modules and their direct callers>`.
+- Builds, covering tests and full qualification run only in CI on GitHub-hosted runners.
+- Start covering with `python3 scripts/covering_parity.py gate`. It runs the commands in
+  [the covering declaration](.github/covering.toml) in workflow order. The gate runner needs
+  Python 3.11 or later with PyYAML and venv, git-filter-repo, the toolchain in `.tool-versions`
+  and Hex 2.7.0. The declaration records which runner steps require CI.
+- After the gate, run the changed-path proof. For Elixir, build the kit with `mix kit.build`
+  when the affected tests use it, then run the test files for the changed modules and their
+  direct callers with `mix test --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter AgentBlueprintProtocol.TestProgress <test files>`.
+  For a workflow change, include `test/architecture/ci_workflow_test.exs`,
+  `test/architecture/publish_workflow_test.exs` and `test/architecture/script_invocation_test.exs`.
+  For TypeScript, run `mix kit.build` and `node --test --test-reporter=spec <test files>`.
+  For changes to the corpus, grammar, registry or packaged files, run the relevant
+  `conformance.verify`, `grammar.derivation`, `registry.equality`, or `release.candidate` Mix
+  task and the affected packaged examples. Build the kit before a proof that uses it.
 - Suite-wide changes (spec, corpus, registry, release metadata, workflows, shared test
   support): land through the landing tool, whose push to `kci/<sha>` runs `ci.yml` in full
   before `main` moves. The full suite runs in CI only.

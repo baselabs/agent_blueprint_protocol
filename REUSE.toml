@@ -22,3 +22,8 @@ path = [
 ]
 SPDX-FileCopyrightText = "BaseLabs Holdings LLC"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "scripts/covering_parity.py"
+SPDX-FileCopyrightText = "2026 BaseLabs"
+SPDX-License-Identifier = "MIT"
