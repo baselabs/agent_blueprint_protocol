@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Conformance.Runner do
   @moduledoc """
   This module runs loaded conformance cases against the reference implementation.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol do
   @moduledoc """
   The facade decodes and verifies protocol artifacts through the Elixir reference implementation.

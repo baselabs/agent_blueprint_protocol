@@ -75,7 +75,8 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
     sources = Jason.decode!(File.read!("tsconfig.json"))["include"]
 
     (config[:package][:files] ++
-       config[:docs][:extras] ++ sources ++ inputs ++ packed ++ ["site", ".github/ISSUE_TEMPLATE"])
+       AgentBlueprintProtocol.ShippedDocuments.extra_paths() ++
+       sources ++ inputs ++ packed ++ ["site", ".github/ISSUE_TEMPLATE"])
     |> Enum.flat_map(&document_files/1)
     |> Enum.uniq()
     |> Enum.sort()
@@ -164,7 +165,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
   end
 
   test "HexDocs extras link directly to other rendered extras" do
-    extras = MapSet.new(Mix.Project.config()[:docs][:extras])
+    extras = MapSet.new(AgentBlueprintProtocol.ShippedDocuments.extra_paths())
 
     offenders =
       for file <- extras,
@@ -178,7 +179,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
 
   defp versioned_documents do
     (["README.md"] ++
-       Enum.flat_map(~w(documentation spec docs/livebooks site), fn directory ->
+       Enum.flat_map(~w(documentation spec site), fn directory ->
          for relative <- :filelib.wildcard(~c"**/*", String.to_charlist(directory)),
              do: Path.join(directory, List.to_string(relative))
        end))
@@ -323,7 +324,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentCitationGateTest do
       |> MapSet.new()
 
     unpackaged_extras =
-      Mix.Project.config()[:docs][:extras]
+      AgentBlueprintProtocol.ShippedDocuments.extra_paths()
       |> Enum.reject(&MapSet.member?(packaged, Path.expand(&1)))
 
     assert unpackaged_extras == [],

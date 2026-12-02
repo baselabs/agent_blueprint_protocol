@@ -1,5 +1,8 @@
 # Changelog
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -95,7 +98,7 @@ is `sha-256:ApBL9MQaREgJAmnb-2do6Rt_pYslPMIpl2poxIP9098`.
 
 Promotes 1.1.2-rc.3 without changes. The specification cites the IETF SCITT
 architecture and the first adopted Internet-Draft on dialog management from the
-IETF agentproto working group. The [ARD mapping](docs/ard-mapping.md) pins AI
+IETF agentproto working group. The [ARD mapping](documentation/topics/protocol/ard-mapping.md) pins AI
 Catalog v0.9.0. The final-release promotion check lets only inert repository
 metadata differ between a candidate and its final release, and every artifact
 the release workflows upload sets its own retention.
@@ -137,7 +140,7 @@ from 1.1.2-rc.1.
 - Cite RFC 9943, the IETF SCITT architecture, in the informative references.
 - Describe the IETF agentproto working group's dialog management work and cite
   its first adopted Internet-Draft.
-- Pin AI Catalog v0.9.0 in the [ARD mapping](docs/ard-mapping.md).
+- Pin AI Catalog v0.9.0 in the [ARD mapping](documentation/topics/protocol/ard-mapping.md).
 
 Library and verifier behavior, protocol revision 1, verification semantics 4,
 and the corpus and registry digests are unchanged from 1.1.1. The

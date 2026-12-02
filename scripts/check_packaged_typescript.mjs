@@ -9,5 +9,5 @@ try {
   const packed=capture(process.execPath,[npmCli(),'pack','.','--ignore-scripts','--json','--pack-destination',scratch],{encoding:'utf8'});
   if(packed.status!==0)throw new Error(packed.stdout+packed.stderr);
   const archive=join(scratch,JSON.parse(packed.stdout)[0].filename);
-  run(archive,['README.md','documentation/typescript.md']);
+  run(archive,['README.md','documentation/tutorials/typescript.md']);
 } finally { rmSync(scratch,{recursive:true,force:true}); }

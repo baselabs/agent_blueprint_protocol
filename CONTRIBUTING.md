@@ -1,16 +1,21 @@
 # Contributing
 
-Contributions are licensed under Apache-2.0, as section 5 of the license describes, and
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
+Use this guide to set up a source checkout, validate a change, or prepare a
+release. Contributions are licensed under Apache-2.0, and
 every commit carries a Developer Certificate of Origin sign-off (`git commit -s`). See
 [spec/IPR.md](spec/IPR.md).
 
 ## Prerequisites
 
-Use Elixir 1.19 or newer with OTP 27, 28, or 29. Install Node.js 24 or newer for the TypeScript verifier and package checks. The source checkout declares the exact development toolchain pins.
+Install the development tooling declared in `.tool-versions`. For runtime
+and compiler support, see [compatibility](documentation/topics/releases/stability.md).
 
 ## Clean-checkout setup
 
-Install the declared development toolchain, including Elixir 1.19+ with supported OTP and Node.js 24+. Keep the repository release tags available because compatibility replay checks released versions. Fetch missing tags with `git fetch --tags origin` (and unshallow a shallow checkout first with `git fetch --unshallow origin`). Then prepare both toolchains:
+Keep the repository release tags available because compatibility replay checks released versions. Fetch missing tags with `git fetch --tags origin` (and unshallow a shallow checkout first with `git fetch --unshallow origin`). Then prepare both toolchains:
 
 ```sh
 mix deps.get --check-locked
@@ -156,8 +161,7 @@ No tag push or workflow event starts Pages.
 
 ## Next steps
 
-- [Roadmap](docs/ROADMAP.md)
-- [Quickstart](documentation/quickstart.md)
-- [TypeScript guide](documentation/typescript.md)
-- [Conformance guide](documentation/conformance.md)
-- [Stability policy](documentation/stability.md)
+- [Quickstart](documentation/tutorials/quickstart.md)
+- [TypeScript guide](documentation/tutorials/typescript.md)
+- [Conformance guide](documentation/how-to/conformance.md)
+- [Stability policy](documentation/topics/releases/stability.md)

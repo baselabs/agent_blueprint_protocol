@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Json do
   @moduledoc """
   This module decodes bounded JSON into an order-preserving tagged value.

@@ -57,17 +57,27 @@ defmodule AgentBlueprintProtocol.ConsumerExamplesTest do
     AgentBlueprintProtocol.Scratch.with_dir("consumer-documents", fn scratch ->
       package = Path.join(scratch, "pkg[1]{a}\\x")
 
-      for relative <- ~w(docs/livebooks/a.livemd documentation/b.md documentation/c.cheatmd) do
+      for relative <- [
+            "docs/livebooks/a.livemd",
+            "documentation/b.md",
+            "documentation/topics/protocol/c.cheatmd",
+            "documentation/tutorials/livebooks/d.livemd"
+          ] do
         File.mkdir_p!(Path.dirname(Path.join(package, relative)))
         File.write!(Path.join(package, relative), "")
       end
 
-      assert ConsumerExamples.documents!(package, "docs/livebooks/*.livemd") ==
-               [Path.join(package, "docs/livebooks/a.livemd")]
+      assert ConsumerExamples.documents!(
+               package,
+               "{docs,documentation}/**/*.livemd"
+             ) == [
+               Path.join(package, "docs/livebooks/a.livemd"),
+               Path.join(package, "documentation/tutorials/livebooks/d.livemd")
+             ]
 
-      assert ConsumerExamples.documents!(package, "documentation/*.{md,cheatmd}") == [
+      assert ConsumerExamples.documents!(package, "documentation/**/*.{md,cheatmd}") == [
                Path.join(package, "documentation/b.md"),
-               Path.join(package, "documentation/c.cheatmd")
+               Path.join(package, "documentation/topics/protocol/c.cheatmd")
              ]
 
       assert_raise RuntimeError, "package has no example documents", fn ->

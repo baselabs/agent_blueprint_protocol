@@ -2,6 +2,9 @@
 
 Status: Accepted
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
 ## Decision
 
 The constructors ARE the intended producer surface. The facade stays a

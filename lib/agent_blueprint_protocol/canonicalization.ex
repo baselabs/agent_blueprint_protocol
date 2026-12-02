@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Canonicalization do
   @moduledoc """
   This module encodes tagged JSON values using RFC 8785 canonicalization and verifies canonical input bytes.

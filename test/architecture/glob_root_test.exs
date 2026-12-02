@@ -34,9 +34,9 @@ defmodule AgentBlueprintProtocol.Architecture.GlobRootTest do
           "lib/agent_blueprint_protocol/conformance/corpus.ex",
           "scripts/check_spec_extraction.exs",
           "test/support/architecture_scan.exs",
-          "documentation/quickstart.md",
-          "docs/livebooks/abp-walkthrough.livemd",
-          "docs/livebooks/conformance-and-attacks.livemd",
+          "documentation/tutorials/quickstart.md",
+          "documentation/tutorials/livebooks/abp-walkthrough.livemd",
+          "documentation/tutorials/livebooks/conformance-and-attacks.livemd",
           "README.md",
           "usage-rules.md"
         ] do
@@ -97,9 +97,9 @@ defmodule AgentBlueprintProtocol.Architecture.GlobRootTest do
             {"lib/agent_blueprint_protocol/conformance/corpus.ex", 2},
             {"lib/agent_blueprint_protocol/conformance/report.ex", 3},
             {"lib/agent_blueprint_protocol/conformance/runner.ex", 2},
-            {"documentation/quickstart.md", 1},
-            {"docs/livebooks/abp-walkthrough.livemd", 1},
-            {"docs/livebooks/conformance-and-attacks.livemd", 1}
+            {"documentation/tutorials/quickstart.md", 1},
+            {"documentation/tutorials/livebooks/abp-walkthrough.livemd", 1},
+            {"documentation/tutorials/livebooks/conformance-and-attacks.livemd", 1}
           ],
           reduce: [] do
         recipes ->

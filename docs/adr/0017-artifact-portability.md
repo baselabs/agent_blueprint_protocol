@@ -2,6 +2,9 @@
 
 Status: Accepted
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
 ## Context
 
 An agent blueprint moves between hosts. Every host has its own endpoints,

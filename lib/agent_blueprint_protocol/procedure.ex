@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Procedure do
   @moduledoc """
   The procedure binding stage for per-attempt deployment and returned-run imports.

@@ -22,7 +22,7 @@ try {
   command(process.execPath,['consumer.mjs',root]);
   cpSync('test/typescript/package_contents.mjs',join(scratch,'package_contents.mjs'));
   command(process.execPath,['package_contents.mjs']);
-  const guide=readFileSync('documentation/typescript.md','utf8');
+  const guide=readFileSync('documentation/tutorials/typescript.md','utf8');
   const sample=guide.match(/```js\n([\s\S]*?)```/)[1];
   const claimed=sample.match(/console\.log\(.*\); \/\/ (\S+)\n/)[1];
   writeFileSync(join(scratch,'verify.mjs'),sample);

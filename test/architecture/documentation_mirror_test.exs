@@ -30,7 +30,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationMirrorTest do
   # The README's first-verification example is a guide example too.
   defp guide_examples do
     guides =
-      for relative <- :filelib.wildcard(~c"*.md", String.to_charlist(@guides_dir)),
+      for relative <- :filelib.wildcard(~c"**/*.md", String.to_charlist(@guides_dir)),
           not Enum.any?(Path.split(List.to_string(relative)), &String.starts_with?(&1, ".")),
           do: Path.join(@guides_dir, List.to_string(relative))
 

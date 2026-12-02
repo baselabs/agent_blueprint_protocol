@@ -2,6 +2,9 @@
 
 Status: Accepted
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
 ## Context
 
 The installed npm kit carries a certified corpus. The core verifier CLI and Elixir escript also support explicit corpus execution without depending on an installed kit layout.

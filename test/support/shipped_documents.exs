@@ -1,6 +1,13 @@
 defmodule AgentBlueprintProtocol.ShippedDocuments do
   @moduledoc false
 
+  def extra_paths do
+    Enum.map(Mix.Project.config()[:docs][:extras], fn
+      {path, _options} -> path
+      path -> path
+    end)
+  end
+
   def paths do
     npm = Jason.decode!(File.read!("package.json"))
 

@@ -58,7 +58,7 @@ defmodule AgentBlueprintProtocol.LivebookExtractorTest do
   end
 
   test "extracts notebook cells against an unpacked package path" do
-    source = File.read!("docs/livebooks/abp-walkthrough.livemd")
+    source = File.read!("documentation/tutorials/livebooks/abp-walkthrough.livemd")
 
     assert {:ok, script} =
              PackageLivebooks.extract(source, :another_package, "/unpacked", "tour.livemd")
@@ -118,7 +118,7 @@ defmodule AgentBlueprintProtocol.LivebookExtractorTest do
   end
 
   test "extracts every checked-in notebook using a single package-independent implementation" do
-    paths = Path.wildcard("docs/livebooks/*.livemd")
+    paths = Path.wildcard("documentation/tutorials/livebooks/*.livemd")
     assert paths != []
 
     for path <- paths do

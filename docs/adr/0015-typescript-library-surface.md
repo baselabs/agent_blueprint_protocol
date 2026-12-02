@@ -2,6 +2,9 @@
 
 Status: Accepted
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
 ## Context
 
 Internal deep imports exposed implementation layout and required consumers to know internal result records.

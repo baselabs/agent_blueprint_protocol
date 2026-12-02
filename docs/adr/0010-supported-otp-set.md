@@ -2,6 +2,9 @@
 
 Status: Accepted
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
 ## Decision
 
 The supported OTP set is 27/28/29, exercised as: Elixir 1.19 on OTP 28,

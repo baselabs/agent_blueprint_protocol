@@ -1,15 +1,58 @@
-# Usage rules for coding agents
+# Agent Blueprint Protocol usage rules
 
-Use these rules when generating or changing code that consumes Agent Blueprint Protocol. See the [glossary](documentation/glossary.md) for protocol terms.
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
 
-| Rule | Do | Don't |
-| --- | --- | --- |
-| Decode before use. | `{:ok, bp} = AgentBlueprintProtocol.decode_blueprint(bytes)` | `AgentBlueprintProtocol.reconcile(bytes, deployment, inputs)` |
-| Verification is never authorization. | `may_run = host_policy.allows?(evidence)` | `authorized = result.ok` |
-| Match the typed Elixir denial. | `{:error, %AgentBlueprintProtocol.Error{code: code}} = result` | `{:error, code} = result` |
-| Pass host keys explicitly. | `keys: host_public_keys` | `keys: []` for an artifact that has signatures |
-| Use `reconcile/3` for imports and read `not_verified`. | `{:ok, evidence} = reconcile(bp, dep, inputs); evidence.not_verified` | `decode_blueprint(bytes)` as the whole import check |
-| Prefer the `Ed25519` header identifier for new artifacts. | `%{"alg" => "Ed25519"}` | `%{"alg" => "EdDSA"}` for a new artifact |
-| In TypeScript, import from the package root and handle every `ErrorCode`. | `import { decodeBlueprint } from "@agent-blueprint-protocol/verifier"` | `import { decode } from "@agent-blueprint-protocol/verifier/dist/verifier/blueprint.js"` |
+Follow these rules when writing Elixir or TypeScript code that consumes
+Agent Blueprint Protocol. See [compatibility](documentation/topics/releases/stability.md)
+for supported environments and the [glossary](documentation/topics/protocol/glossary.md)
+for protocol terms.
 
-For TypeScript denials, use an exhaustive `switch` over `ErrorCode` and include a `never` check in the default branch. The [TypeScript guide](documentation/typescript.md) has a complete example.
+## Decode before use
+
+Pass decoded values to reconciliation. Keep the original canonical bytes when
+comparing digests.
+
+- Correct: `{:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(bytes)`
+- Incorrect: `AgentBlueprintProtocol.reconcile(bytes, deployment, inputs)`
+
+## Keep authorization in the host
+
+Use verification results as evidence for a separate host decision.
+
+- Correct: read `evidence.not_verified` and apply the host's policy.
+- Incorrect: treat `{:ok, evidence}` or `result.ok` as permission to execute.
+
+## Match typed denials
+
+Match `%AgentBlueprintProtocol.Error{}` on failure. In TypeScript, check `ok`
+before reading the value. Switch exhaustively on `ErrorCode`, as shown in the
+[TypeScript tutorial](documentation/tutorials/typescript.md#read-a-denial).
+
+- Correct: `{:error, %AgentBlueprintProtocol.Error{code: code}} = result`
+- Incorrect: `{:error, code} = result` when `code` is expected to be an atom.
+
+## Reconcile a Blueprint and Deployment
+
+Pass an `AgentBlueprintProtocol.Reconcile.Inputs` struct with host bounds,
+support, and public keys. Read verified checks and `not_verified` with the
+[host integration guide](documentation/how-to/host-integration.md).
+
+- Correct: `{:ok, evidence} = AgentBlueprintProtocol.reconcile(blueprint, deployment, inputs)`
+- Incorrect: use `AgentBlueprintProtocol.decode_blueprint(bytes)` as the complete import check.
+
+## Verify against host public keys
+
+Supply public keys from the host's trusted inventory. Set `"alg"` to
+`"Ed25519"` when producing a new signature. See the
+[producer guide](documentation/how-to/producer.md) for the signed attributes.
+
+- Correct: pass the host's configured public keys.
+- Incorrect: pass a key supplied by the artifact it would verify.
+
+## Import TypeScript from the package root
+
+Use the package's declared exports.
+
+- Correct: `import { decodeBlueprint } from "@agent-blueprint-protocol/verifier"`
+- Incorrect: `import { decode } from "@agent-blueprint-protocol/verifier/dist/verifier/blueprint.js"`

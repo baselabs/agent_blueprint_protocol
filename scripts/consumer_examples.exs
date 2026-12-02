@@ -115,8 +115,10 @@ defmodule ConsumerExamples do
     gates!(package)
     Code.require_file(Path.join(package, "scripts/extract_livebooks.exs"))
     Code.require_file(Path.join(package, "scripts/package_examples.exs"))
-    notebooks = documents!(package, "docs/livebooks/*.livemd")
-    guides = documents!(package, "documentation/*.{md,cheatmd}")
+    # The older archive layout keeps its notebooks under docs/livebooks.
+    notebooks = documents!(package, "{docs,documentation}/**/*.livemd")
+    guides = documents!(package, "documentation/**/*.{md,cheatmd}")
+    [typescript_guide] = documents!(package, "documentation/**/typescript.md")
     apply(PackageLivebooks, :run, [archive, notebooks])
     apply(PackageExamples, :run, [archive, :doctests, []])
     apply(PackageExamples, :run, [archive, :snippets, [Path.join(package, "README.md") | guides]])
@@ -131,7 +133,7 @@ defmodule ConsumerExamples do
         Path.join(package, "scripts/run_package_typescript_examples.mjs"),
         tarball,
         Path.join(installed, "package/README.md"),
-        Path.join(package, "documentation/typescript.md")
+        typescript_guide
       ],
       []
     )

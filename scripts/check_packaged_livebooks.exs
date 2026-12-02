@@ -12,6 +12,6 @@ AgentBlueprintProtocol.Scratch.with_dir("packaged-livebooks", fn scratch ->
     )
 
   if status != 0, do: raise("mix hex.build exited #{status}")
-  notebooks = Path.wildcard("docs/livebooks/*.livemd") |> Enum.sort()
+  notebooks = Path.wildcard("documentation/tutorials/livebooks/*.livemd") |> Enum.sort()
   PackageLivebooks.run(archive, notebooks)
 end)

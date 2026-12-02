@@ -1,23 +1,12 @@
 # Security policy
 
-## Supported versions
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
 
-| Version | Supported |
-| --- | --- |
-| 1.6.0-rc.1 | yes |
-| 1.5.x | yes |
-| 1.1.x | yes |
-| 1.0.x | no; upgrade to the current line |
-| 0.8.x | yes |
-| 0.7.x | no; upgrade to the current line |
-| 0.6.x | no; upgrade to the current line |
-| 0.5.x | no; upgrade to the current line |
-| 0.4.x | no; upgrade to the current line |
-| 0.3.x | no; upgrade to the current line |
-| 0.2.x | no; upgrade to the current line |
-| 0.1.x | no; upgrade to the current line |
+Use this policy to report vulnerabilities in Agent Blueprint Protocol. The
+[compatibility page](documentation/topics/releases/stability.md#security-support)
+lists the releases that receive security fixes.
 
-Supported versions receive security fixes. See the [stability policy](documentation/stability.md).
 Reports are handled on a best-effort basis; there is no guaranteed response time.
 
 ## Reporting a vulnerability
@@ -35,7 +24,5 @@ fail-closed result.
 
 ## Security boundary
 
-This package validates structural protocol facts. It does not discover trust,
-hold keys, issue or revoke grants, evaluate live authorization, reserve replay,
-execute tools, own effects, or decide product policy. Consuming hosts
-must treat every successful result as non-authorizing evidence.
+See the [security model](documentation/topics/verification/security-model.md)
+for the checks the verifier performs and the decisions the host owns.

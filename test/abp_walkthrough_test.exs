@@ -8,7 +8,7 @@ defmodule AgentBlueprintProtocol.WalkthroughTest do
 
   use ExUnit.Case, async: false
 
-  @notebook_dir Path.expand("../docs/livebooks", __DIR__)
+  @notebook_dir Path.expand("../documentation/tutorials/livebooks", __DIR__)
   setup_all do
     notebooks =
       for(
@@ -18,7 +18,7 @@ defmodule AgentBlueprintProtocol.WalkthroughTest do
       )
       |> Enum.sort()
 
-    assert notebooks != [], "docs/livebooks must contain at least one notebook"
+    assert notebooks != [], "documentation/tutorials/livebooks must contain at least one notebook"
 
     evaluated =
       Map.new(notebooks, fn path ->

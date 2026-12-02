@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Federation do
   @moduledoc """
   This module validates Federation TaskEnvelope values and converts supported state and carrier shapes.

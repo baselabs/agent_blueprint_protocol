@@ -29,16 +29,19 @@ defmodule AgentBlueprintProtocol.Architecture.ExamplesGalleryTest do
         {file, name, fields, binary_part(source, body_at, body_size)}
       end
 
-    gallery_count = length(Regex.scan(~r/^```json$/m, File.read!("documentation/examples.md")))
+    gallery_count = length(Regex.scan(~r/^```json$/m, File.read!("documentation/tutorials/examples.md")))
     assert gallery_count > 0
 
-    assert Enum.count(blocks, &(elem(&1, 0) == "documentation/examples.md")) == gallery_count,
+    assert Enum.count(blocks, &(elem(&1, 0) == "documentation/tutorials/examples.md")) == gallery_count,
            "every gallery JSON block must name its priv/examples source"
 
-    assert Enum.any?(blocks, &(elem(&1, 0) == "README.md"))
+    assert Enum.any?(blocks, fn {file, name, fields, _body} ->
+             file == "documentation/tutorials/examples.md" and name == "echo-blueprint.json" and
+               is_nil(fields)
+           end)
 
     assert Enum.all?(blocks, fn {file, _name, fields, _body} ->
-             file != "documentation/examples.md" or is_nil(fields)
+             file != "documentation/tutorials/examples.md" or is_nil(fields)
            end),
            "the complete gallery must compare every source member"
 

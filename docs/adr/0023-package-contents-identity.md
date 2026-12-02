@@ -2,6 +2,9 @@
 
 Status: Accepted (2026-11-25)
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
 ## Context
 
 Installed consumers have package files. Registry checksums identify complete

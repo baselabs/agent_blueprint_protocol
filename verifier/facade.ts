@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+// SPDX-License-Identifier: Apache-2.0
+
 import type { ErrorCode } from './errors.ts';
 import { packageChecksum, type PackageDistribution } from './package_contents.ts';
 export type { PackageDistribution } from './package_contents.ts';

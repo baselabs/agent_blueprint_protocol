@@ -1,7 +1,7 @@
 Code.require_file("package_examples.exs", __DIR__)
 Code.require_file("../test/support/scratch.exs", __DIR__)
 
-files = ["README.md" | Path.wildcard("documentation/*.{md,cheatmd}")] |> Enum.sort()
+files = ["README.md" | Path.wildcard("documentation/**/*.{md,cheatmd}")] |> Enum.sort()
 
 AgentBlueprintProtocol.Scratch.with_dir("packaged-examples", fn scratch ->
   archive = Path.join(scratch, "package.tar")

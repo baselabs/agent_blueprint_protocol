@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.ExtensionRegistry do
   @moduledoc """
   This module exposes registered extension namespaces and their lifecycle data.

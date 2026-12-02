@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const git=args=>{const r=capture('git',args,{maxBuffer:20_000_000});if(r.status!==0)throw Error('release promotion: git reference unavailable');return r.stdout;};
 const hash=bytes=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 const paths=()=>git(['ls-files','--cached','--others','--exclude-standard','-z']).toString().split('\0').filter(Boolean);
+const compatibilityPath='documentation/topics/releases/stability.md';
 const hexTagPrefix='baselabs_agent_blueprint_protocol-v';
 const candidateTagPattern=new RegExp(`^(?:${hexTagPrefix}|v)((\\d+\\.\\d+\\.\\d+)-rc\\.(\\d+))$`);
 
@@ -67,13 +68,13 @@ function promotionRule(path){
   // may differ. Workflows stay frozen: the release commit's own workflows
   // produce the qualification Publish requires.
   if(path==='.github/dependabot.yml'||path.startsWith('.github/ISSUE_TEMPLATE/'))return 'repository';
+  if(path===compatibilityPath)return 'compatibility';
   // Namespace pages also carry release-pinned documentation links.
   if(path.startsWith('site/extensions/'))return 'version';
   if(['mix.exs','package.json','package-lock.json','README.md'].includes(path)||['documentation/','docs/','site/'].some(dir=>path.startsWith(dir)))return 'version';
   if(path==='priv/release-metadata.json')return 'metadata';
   if(path==='priv/release-history.json')return 'history';
   if(path==='CHANGELOG.md')return 'changelog';
-  if(path==='SECURITY.md')return 'security';
   return 'frozen';
 }
 function check(changes,rc,final,candidateTag=hexTagPrefix+rc){
@@ -97,11 +98,11 @@ function check(changes,rc,final,candidateTag=hexTagPrefix+rc){
       }
       case 'changelog':
         if(!changelogPromotes(a,b,rc,final,candidateTag))denied.push(path);break;
-      case 'security':{
+      case 'compatibility':{
         const line=final.split('.').slice(0,2).join('.')+'.x';
         const rcRow='| '+rc+' | yes |\n';
         const finalRow='| '+line+' | yes |\n';
-        const normalized=a.replace(rcRow,a.includes(finalRow)?'':finalRow);
+        const normalized=promoteVersionPins(a.replace(rcRow,a.includes(finalRow)?'':finalRow),rc,final);
         if(normalized!==b)denied.push(path);break;
       }
       case 'frozen':denied.push(path);
@@ -135,12 +136,14 @@ function selfTest(){
   assert.throws(()=>check([['priv/release-metadata.json',Buffer.from(JSON.stringify(metadata)),Buffer.from(JSON.stringify(contaminated))]],rc,final),/forbidden differences/);
   assert.equal(promotionRule('site/extensions/example/index.html'),'version');
   assert.equal(promotionRule('README.md'),'version');
+  assert.equal(promotionRule(compatibilityPath),'compatibility');
+  assert.equal(promotionRule('SECURITY.md'),'frozen');
   check([['mix.exs',Buffer.from('@version "'+rc+'"'),Buffer.from('@version "'+final+'"')]],rc,final);
   const readme=Buffer.from('# Example\n\n{:agent_blueprint_protocol, "~> '+rc+'"}\n\nnpm install @agent-blueprint-protocol/verifier@'+rc+'\nnpx @agent-blueprint-protocol/verifier@'+rc+' --help\n');
   checkTree([['README.md',readme]],rc);
-  const security=Buffer.from('# Security policy\n\n| Version | Supported |\n| --- | --- |\n| '+rc+' | yes |\n| 1.0.x | yes |\n| 0.8.x | yes |\n');
+  const compatibility=Buffer.from('# Compatibility\n\nPackage: '+rc+'\n\n| Version | Supported |\n| --- | --- |\n| '+rc+' | yes |\n| 1.0.x | yes |\n| 0.8.x | yes |\n');
   const finalReadme=Buffer.from(readme.toString().replaceAll(rc,final));
-  const finalSecurity=Buffer.from(security.toString().replace('| '+rc+' | yes |\n',''));
+  const finalCompatibility=Buffer.from(compatibility.toString().replace('| '+rc+' | yes |\n','').replaceAll(rc,final));
   const rcHeading='## ['+rc+']';
   const changelog='# Changelog\n\n'+rcHeading+' - 2026-11-11\n\nCandidate package.\n\n## [0.8.4] - 2026-10-01\n\nEarlier package.\n';
   const finalChangelog=changelog.replace(rcHeading,'## ['+final+'] - 2026-12-01\n\nPromotes '+rc+' unchanged.\n\n'+rcHeading);
@@ -172,11 +175,12 @@ function selfTest(){
   assert.throws(()=>check([['CHANGELOG.md',Buffer.from(changelog),Buffer.from(changelog.replace(rcHeading,'## ['+final+']'))]],rc,final),/forbidden differences/);
   assert.throws(()=>check([['CHANGELOG.md',Buffer.from(changelog),Buffer.from(finalChangelog+'edited released text\n')]],rc,final),/forbidden differences/);
   assert.notDeepEqual(readme,finalReadme);
-  assert.notDeepEqual(security,finalSecurity);
+  assert.notDeepEqual(compatibility,finalCompatibility);
+  assert.ok(finalCompatibility.includes('Package: '+final));
   assert.notEqual(changelog,finalChangelog);
-  check([['README.md',readme,finalReadme],['SECURITY.md',security,finalSecurity]],rc,final);
-  for(const [path,before,after] of [['README.md',readme,Buffer.from(finalReadme.toString().replaceAll(final,rc))],['README.md',readme,Buffer.from(finalReadme.toString().replaceAll('@agent-blueprint-protocol/verifier@'+final,'@agent-blueprint-protocol/verifier'))],['SECURITY.md',security,Buffer.from(finalSecurity.toString().replace('| 1.0.x | yes |\n',''))]])assert.throws(()=>check([[path,before,after]],rc,final),/forbidden differences/);
-  for(const [path,before,after] of [['README.md',readme,finalReadme],['SECURITY.md',security,finalSecurity]])assert.throws(()=>check([[path,before,Buffer.concat([after,Buffer.from('extra text')])]],rc,final),/forbidden differences/);
+  check([['README.md',readme,finalReadme],[compatibilityPath,compatibility,finalCompatibility]],rc,final);
+  for(const [path,before,after] of [['README.md',readme,Buffer.from(finalReadme.toString().replaceAll(final,rc))],['README.md',readme,Buffer.from(finalReadme.toString().replaceAll('@agent-blueprint-protocol/verifier@'+final,'@agent-blueprint-protocol/verifier'))],[compatibilityPath,compatibility,Buffer.from(finalCompatibility.toString().replace('| 1.0.x | yes |\n',''))]])assert.throws(()=>check([[path,before,after]],rc,final),/forbidden differences/);
+  for(const [path,before,after] of [['README.md',readme,finalReadme],[compatibilityPath,compatibility,finalCompatibility]])assert.throws(()=>check([[path,before,Buffer.concat([after,Buffer.from('extra text')])]],rc,final),/forbidden differences/);
   assert.throws(()=>check([seeded()],rc,final),/forbidden differences/);
   for(const path of ['.github/dependabot.yml','.github/ISSUE_TEMPLATE/bug_report.yml','.github/ISSUE_TEMPLATE/new/form.yml'])assert.equal(promotionRule(path),'repository');
   for(const path of ['.github/workflows/ci.yml','.github/workflows/publish.yml','.github/actions/local/action.yml','.github/CODEOWNERS','.github/dependabot.yaml','.github/ISSUE_TEMPLATE','scripts/check_release_promotion.mjs','github/dependabot.yml'])assert.equal(promotionRule(path),'frozen');

@@ -8,7 +8,8 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   use ExUnit.Case, async: true
 
   @readme_path "README.md"
-  @security_path "SECURITY.md"
+  @compatibility_path "documentation/topics/releases/stability.md"
+  @typescript_path "documentation/tutorials/typescript.md"
   @last_bare_release %Version{major: 1, minor: 5, patch: 0}
 
   test "contributor release instructions describe dispatch, refusal, and maintainer-created tags" do
@@ -62,7 +63,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
 
     assert File.read!("AGENTS.md") =~ "landing head"
 
-    verification = File.read!("documentation/verifying-releases.md")
+    verification = File.read!("documentation/how-to/verifying-releases.md")
     assert verification =~ "qualified commit"
     assert verification =~ "release.json"
     assert verification =~ "GitHub release"
@@ -108,7 +109,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       |> Enum.join(".")
 
     checklist =
-      File.read!("documentation/migrating-to-1.0.md")
+      File.read!("documentation/how-to/migrating-to-1.0.md")
       |> String.split("## Migration checklist")
       |> List.last()
 
@@ -121,7 +122,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
            "migration checklist must link the upgrade instructions that introduced the current semantics"
   end
 
-  test "TypeScript import tables map aggregate reports separately from per-case results" do
+  test "TypeScript migration maps aggregate reports separately from per-case results" do
     facade = File.read!("verifier/facade.ts")
 
     exports =
@@ -140,37 +141,41 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       {"report", "build", "buildReport"}
     ]
 
-    for file <- ~w(documentation/typescript.md documentation/migrating-to-1.0.md) do
-      source = File.read!(file)
+    migration = "../how-to/migrating-to-1.0.md#1-import-typescript-functions-from-the-package-root"
+    assert File.read!(@typescript_path) =~ "(#{migration})"
+    file = "documentation/how-to/migrating-to-1.0.md"
+    source = File.read!(file)
 
-      for {mod, previous, replacement} <- mappings do
-        assert replacement in exports
+    for {mod, previous, replacement} <- mappings do
+      assert replacement in exports
 
-        assert source =~ "| `dist/verifier/#{mod}.js`: `#{previous}` | `#{replacement}`",
-               "#{file}: #{mod}.#{previous} must map to #{replacement} in its own row"
-      end
-
-      assert source =~ "| Artifact modules: `canonicalBytes` | `canonicalBytes` |"
-      assert "canonicalBytes" in exports
-
-      assert source =~ "| `dist/verifier/report.js`: `toBytes` | No package-root byte encoder.",
-             "#{file}: report.toBytes must name the missing aggregate byte API, not buildResultsDocument"
-
-      assert source =~
-               "npx @agent-blueprint-protocol/verifier@#{current_version()} --corpus <dir> > report.json",
-             "#{file}: report.toBytes migration must show the canonical aggregate-report CLI command"
+      assert source =~ "| `dist/verifier/#{mod}.js`: `#{previous}` | `#{replacement}`",
+             "#{file}: #{mod}.#{previous} must map to #{replacement} in its own row"
     end
+
+    assert source =~ "| Artifact modules: `canonicalBytes` | `canonicalBytes` |"
+    assert "canonicalBytes" in exports
+
+    assert source =~ "| `dist/verifier/report.js`: `toBytes` | No package-root byte encoder.",
+           "#{file}: report.toBytes must name the missing aggregate byte API, not buildResultsDocument"
+
+    assert source =~
+             "npx @agent-blueprint-protocol/verifier@#{current_version()} --corpus <dir> > report.json",
+           "#{file}: report.toBytes migration must show the canonical aggregate-report CLI command"
   end
 
   test "locally installed npm commands use pinned npx" do
-    readme = File.read!(@readme_path)
-
-    refute Regex.match?(~r/^agent-blueprint-protocol\s/m, readme),
-           "npm README must use pinned npx for its locally installed CLI"
+    for path <- [@readme_path, @typescript_path] do
+      refute Regex.match?(~r/^agent-blueprint-protocol\s/m, File.read!(path)),
+             "#{path} must use pinned npx for its locally installed CLI"
+    end
   end
 
   test "directly spawned walkthrough adapters use a portable executable" do
-    for file <- ~w(documentation/conformance.md docs/livebooks/conformance-and-attacks.livemd) do
+    for file <- [
+          "documentation/how-to/conformance.md",
+          "documentation/tutorials/livebooks/conformance-and-attacks.livemd"
+        ] do
       source = File.read!(file)
 
       adapters =
@@ -211,7 +216,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     documents =
       Enum.uniq(
         shipped_markdown() ++
-          Mix.Project.config()[:docs][:extras] ++
+          AgentBlueprintProtocol.ShippedDocuments.extra_paths() ++
           Path.wildcard("lib/**/*.ex")
       )
 
@@ -269,7 +274,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     paths ++ locators
   end
 
-  test "README and SECURITY.md name the current released version" do
+  test "installation and security support name the current released version" do
     version = current_version()
     line = version |> String.split(".") |> Enum.take(2) |> Enum.join(".")
 
@@ -282,7 +287,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
            "README install requirement is stale: #{inspect(pins)}. The " <>
              "current version is #{version}"
 
-    notebooks = Path.wildcard("docs/livebooks/*.livemd")
+    notebooks = Path.wildcard("documentation/tutorials/livebooks/*.livemd")
     assert notebooks != [], "the Livebook set is missing"
 
     for notebook <- notebooks do
@@ -292,19 +297,17 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
              "#{notebook} must pin the current package version, found #{inspect(pins)}"
     end
 
-    # README npm commands pin this exact release in both candidate and final trees.
-    # The npm view sentence lets readers inspect the registry tags.
-    npm_commands =
-      ~r/\b(?:npm install|npx)\s+(@agent-blueprint-protocol\/verifier(?:@[A-Za-z0-9.+-]+)?)/
-      |> Regex.scan(readme)
-      |> Enum.map(fn [_, command] -> command end)
-      |> Enum.uniq()
+    assert npm_pins(readme, "(?:npm install|npx)") == ["@" <> version],
+           "README must install the exact npm release #{version}"
 
-    assert npm_commands == ["@agent-blueprint-protocol/verifier@" <> version],
-           "README npm kit commands must pin the exact current version #{version}, found #{inspect(npm_commands)}"
+    typescript = File.read!(@typescript_path)
 
-    assert readme =~ "npm view @agent-blueprint-protocol/verifier",
-           "README must say how to see which kit npx runs"
+    assert typescript =~ "\nnpx @agent-blueprint-protocol/verifier@#{version}\n"
+    assert npm_pins(typescript, "(?:npm install|npx)") == ["@" <> version],
+           "the TypeScript tutorial must run the exact npm release #{version}"
+
+    assert readme =~ "npm view @agent-blueprint-protocol/verifier dist-tags",
+           "README must say how to inspect npm release tags"
 
     refute Regex.match?(~r/\b\d+ tests\b|\(\d+ properties\)|\b\d+% coverage\b/, readme),
            "README must not carry test statistics"
@@ -318,26 +321,26 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       "coverage threshold"
     )
 
-    security = File.read!(@security_path)
+    compatibility = File.read!(@compatibility_path)
 
     supported = if Version.parse!(version).pre == [], do: "#{line}.x", else: version
 
-    assert first_supported_row(security) == {supported, "yes"},
-           "SECURITY.md supported table's first row must be the #{line}.x " <>
-             "line marked yes (got #{inspect(first_supported_row(security))})"
+    assert first_supported_row(compatibility) == {supported, "yes"},
+           "compatibility supported table's first row must be the #{line}.x " <>
+             "line marked yes (got #{inspect(first_supported_row(compatibility))})"
   end
 
   test "no shipped document outside the release docs carries a stale concrete version claim" do
     version = current_version()
     # Release documents retain historical versions; other shipped markdown
     # may state only the current version or an explicitly permitted pin.
-    release_docs = ["README.md", "SECURITY.md", "CHANGELOG.md"]
+    release_docs = ["README.md", "CHANGELOG.md"]
 
     offenders =
       for file <- shipped_markdown(),
           file not in release_docs,
           content = File.read!(file),
-          claim <- version_claims(content),
+          claim <- version_claims(version_claim_text(file, content)),
           not allowed_document_version?(file, String.trim_leading(claim, "v"), version),
           uniq: true do
         {file, claim}
@@ -396,7 +399,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
            )
 
     assert current_release_ref?(
-             "documentation/conformance.md",
+             "documentation/how-to/conformance.md",
              "baselabs_agent_blueprint_protocol_verifier-v2.0.0",
              "2.0.0",
              "version"
@@ -420,12 +423,12 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     refute current_release_ref?("SUPPORT.md", "v2.0.0", "2.0.0", "frozen")
     refute current_release_ref?("SUPPORT.md", "0123abc", "2.0.0", "frozen")
     assert current_release_ref?("SUPPORT.md", "main", "2.0.0", "frozen")
-    assert current_release_ref?("documentation/migrating-to-1.0.md", "v0.8.4", "2.0.0", "version")
+    assert current_release_ref?("documentation/how-to/migrating-to-1.0.md", "v0.8.4", "2.0.0", "version")
 
-    assert allowed_document_version?("documentation/verifying-releases.md", "2.0.0", "2.0.0-rc.1")
-    refute allowed_document_version?("documentation/verifying-releases.md", "1.0.0", "2.0.0-rc.1")
+    assert allowed_document_version?("documentation/how-to/verifying-releases.md", "2.0.0", "2.0.0-rc.1")
+    refute allowed_document_version?("documentation/how-to/verifying-releases.md", "1.0.0", "2.0.0-rc.1")
 
-    document = File.read!("documentation/errors.md")
+    document = File.read!("documentation/topics/verification/errors.md")
 
     listed =
       document
@@ -478,6 +481,14 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   end
 
   defp shipped_markdown, do: AgentBlueprintProtocol.ShippedDocuments.paths()
+
+  # Security support includes historical release rows. The first row is
+  # independently pinned to the release under test.
+  defp version_claim_text(@compatibility_path, content) do
+    Regex.replace(~r/^\| \S+ \| (?:yes|no; upgrade to the current line) \|\n/m, content, "")
+  end
+
+  defp version_claim_text(_file, content), do: content
 
   # A version claim is a three-part number standing ALONE (not a
   # §-prefixed section reference, not part of a longer dotted
@@ -549,17 +560,20 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
 
   # The migration guide must show the exact previous package pin it
   # replaces. CONTRIBUTING may name the exact configured toolchain versions.
-  defp allowed_document_version?("documentation/migrating-to-1.0.md", claim, version),
+  defp allowed_document_version?("documentation/how-to/migrating-to-1.0.md", claim, version),
     do: claim in [version, "0.8.4"]
 
   # The release guide names 1.5.0 as the start of published contents checksums.
-  defp allowed_document_version?("documentation/verifying-releases.md", claim, version),
+  defp allowed_document_version?("documentation/how-to/verifying-releases.md", claim, version),
     do: claim in [version, "0.8.4", "1.5.0", hd(String.split(version, "-"))]
 
   # These guides reproduce the shipped echo Deployment Manifest, whose
   # build identities intentionally name the fixtures' original package versions.
   defp allowed_document_version?(file, claim, version)
-       when file in ["documentation/examples.md", "documentation/what-a-deployment-is.md"],
+       when file in [
+              "documentation/tutorials/examples.md",
+              "documentation/topics/protocol/what-a-deployment-is.md"
+            ],
        do: claim in [version, "0.1.0", "0.1.0-dev.abc"]
 
   defp allowed_document_version?("CONTRIBUTING.md", claim, version) do
@@ -568,8 +582,8 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
 
   defp allowed_document_version?(file, claim, version)
        when file in [
-              "documentation/stability.md",
-              "documentation/typescript.md",
+              @compatibility_path,
+              "documentation/tutorials/typescript.md",
               "docs/adr/0013-stability-policy.md",
               "spec/protocol.md"
             ] do
@@ -611,12 +625,22 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     |> Enum.map(fn [_, pin] -> pin end)
   end
 
+  defp npm_pins(source, command) do
+    ~r/\b#{command}\s+(@agent-blueprint-protocol\/verifier)(@[A-Za-z0-9.+-]+)?/
+    |> Regex.scan(source)
+    |> Enum.map(fn
+      [_, _, pin] -> pin
+      [_, _] -> ""
+    end)
+    |> Enum.uniq()
+  end
+
   # The supported table's first DATA row (a stale first row, a wrong line,
   # or the current line marked no, reds; older lines may follow).
-  defp first_supported_row(security) do
+  defp first_supported_row(compatibility) do
     case Regex.run(
            ~r/^\| Version \| Supported \|\n\| -+ \| -+ \|\n\| ([^|]+?) \| ([^|]+?) \|/m,
-           security
+           compatibility
          ) do
       [_, version, status] -> {String.trim(version), String.trim(status)}
       nil -> {nil, nil}

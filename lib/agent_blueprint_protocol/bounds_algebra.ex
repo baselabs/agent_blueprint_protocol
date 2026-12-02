@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.BoundsAlgebra do
   @moduledoc """
   This module intersects Blueprint, Deployment, and host bound sets.

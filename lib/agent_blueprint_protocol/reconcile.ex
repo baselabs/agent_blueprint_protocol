@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+# SPDX-License-Identifier: Apache-2.0
+
 defmodule AgentBlueprintProtocol.Reconcile do
   @moduledoc """
   This module runs the composed verification pass for a Blueprint and Deployment pair.

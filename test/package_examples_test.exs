@@ -9,7 +9,7 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
   alias AgentBlueprintProtocol.Scratch
 
   test "producer and glossary JSON excerpts execute in their packaged snippets" do
-    documents = ["documentation/producer.md", "documentation/glossary.md"]
+    documents = ["documentation/how-to/producer.md", "documentation/topics/protocol/glossary.md"]
 
     for file <- documents do
       source = File.read!(file)
@@ -109,12 +109,12 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
 
   test "interactive key examples disclose neither generated key and retain later block bindings" do
     documents = key_documents()
-    assert "documentation/compose-and-sign.md" in documents
+    assert "documentation/how-to/compose-and-sign.md" in documents
     assert Enum.any?(documents, &String.ends_with?(&1, ".livemd"))
 
     for file <- documents,
         cell <- interactive_cells(file),
-        file == "documentation/compose-and-sign.md" or String.contains?(cell.code, "private_key") do
+        file == "documentation/how-to/compose-and-sign.md" or String.contains?(cell.code, "private_key") do
       code = String.trim(cell.code)
 
       assert String.starts_with?(code, "(\n") and String.ends_with?(code, "\n)"),
@@ -133,7 +133,7 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
         assert session.disclosures == [],
                "#{file}: interactive session disclosed generated key material"
 
-        if file == "documentation/compose-and-sign.md" do
+        if file == "documentation/how-to/compose-and-sign.md" do
           assert session.summary, "#{file}: interactive blocks lost their bindings"
         end
       end
@@ -141,7 +141,7 @@ defmodule AgentBlueprintProtocol.PackageExamplesTest do
   end
 
   test "the interactive key gate rejects a printed private key and a printed key tuple" do
-    file = "documentation/compose-and-sign.md"
+    file = "documentation/how-to/compose-and-sign.md"
     generation = "  {public_key, private_key} = :crypto.generate_key(:eddsa, :ed25519)\n"
 
     controls = [

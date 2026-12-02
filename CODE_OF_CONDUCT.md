@@ -1,5 +1,11 @@
 # Code of Conduct
 
+<!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+     SPDX-License-Identifier: Apache-2.0 -->
+
+This policy describes expected conduct for project participants and how to
+report a concern.
+
 ## Our pledge
 
 Everyone participating in this project (issues, reviews, code,
