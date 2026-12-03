@@ -17,6 +17,11 @@ defmodule AgentBlueprintProtocol.Architecture.ScriptInvocationTest do
     ~S/have=$(ruby -e 'print RUBY_VERSION') || { printf 'toolchain: %s version probe failed\n' "$tool" >&2; refused=1; continue; } ;;/
   ]
 
+  # The covering parity helper is shared byte for byte across repositories and runs each
+  # declared gate command with `bash -c`. That one exact line is its only inline
+  # exception; any other inline argument in the helper still fails.
+  @covering_gate_runner ~S/result = subprocess.run(['bash', '-eo', 'pipefail', '-c', command.run], cwd=repo,/
+
   test "workflows and scripts pass filenames instead of inline program arguments" do
     offenders =
       for path <- paths(),
@@ -167,6 +172,10 @@ defmodule AgentBlueprintProtocol.Architecture.ScriptInvocationTest do
   end
 
   defp installed_probe?("scripts/toolchain.sh", line), do: String.trim(line) in @installed_probes
+
+  defp installed_probe?("scripts/covering_parity.py", line),
+    do: String.trim(line) == @covering_gate_runner
+
   defp installed_probe?(_path, _line), do: false
 
   defp paths do
