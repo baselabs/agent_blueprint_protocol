@@ -57,7 +57,7 @@ copied here.
 - Builds, covering tests and full qualification run only in CI on GitHub-hosted runners.
 - Start covering with `python3 scripts/covering_parity.py gate`. It runs the commands in
   [the covering declaration](.github/covering.toml) in workflow order. The gate runner needs
-  Python 3.11 or later with PyYAML and venv, git-filter-repo, the toolchain in `.tool-versions`
+  Python 3.11 or later with venv, git-filter-repo, the toolchain in `.tool-versions`
   and Hex 2.7.0. The declaration records which runner steps require CI.
 - After the gate, run the changed-path proof. For Elixir, build the kit with `mix kit.build`
   when the affected tests use it, then run the test files for the changed modules and their

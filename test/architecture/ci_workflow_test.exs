@@ -261,8 +261,9 @@ defmodule AgentBlueprintProtocol.Architecture.CIWorkflowTest do
 
     gate = Map.new(jobs(workflow("ci")))["gate"]
     assert gate =~ "run: python3 scripts/covering_parity.py check"
-    assert gate =~ "run: scripts/ci-gate.sh"
-    refute gate =~ "shell:"
+    assert gate =~ "shell: bash\n        run: python3 scripts/covering_parity.py check"
+    assert gate =~ "shell: bash\n        run: scripts/ci-gate.sh"
+    refute gate =~ "--dispatch"
 
     assert gate_script =~ "mix hex.audit"
     assert gate_script =~ "mix 'do' deps.audit + credo --strict"

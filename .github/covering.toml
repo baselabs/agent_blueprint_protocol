@@ -9,7 +9,7 @@ setup = ["actions/checkout", "actions/setup-go", "actions/setup-node", "erlef/se
 
 [[ci_only]]
 job = "gate"
-step = "Install the workflow parser, specification and license prerequisites"
+step = "Install the specification and license prerequisites"
 reason = "Installs system prerequisites on the disposable Ubuntu runner. Covering uses an already provisioned runner."
 
 [[ci_only]]
@@ -41,7 +41,3 @@ reason = "Installs Hex on the disposable runner. Covering uses the pinned client
 job = "gate"
 step = "Check public privacy over full history"
 reason = "Requires the publication key supplied by a repository secret in CI."
-
-[[ignore_env]]
-name = "MIX_OS_CONCURRENCY_LOCK"
-reason = "Sets the runner's serial Mix policy. The portable gate sets the same value explicitly."

@@ -128,7 +128,6 @@ defmodule AgentBlueprintProtocol.Architecture.PublishWorkflowTest do
              {"ci.yml", "compatibility", "0"},
              {"ci.yml", "coverage", "0"},
              {"ci.yml", "coverage-producer", "0"},
-             {"ci.yml", "gate", "0"},
              {"ci.yml", "hex-qualification", "0"},
              {"ci.yml", "platforms", "0"},
              {"ci.yml", "quality", "0"},

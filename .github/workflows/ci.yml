@@ -26,8 +26,6 @@ jobs:
     timeout-minutes: 12
     env:
       GATE_CLASS: edit-computable
-      # Serial Mix. Remove when the pinned Elixir contains d3f4cc8 and b703302.
-      MIX_OS_CONCURRENCY_LOCK: "0"
     outputs:
       elixir: ${{ steps.versions.outputs.elixir }}
       otp: ${{ steps.versions.outputs.otp }}
@@ -44,19 +42,13 @@ jobs:
           # History: Extract the standalone specification tree.
           fetch-depth: 0
 
-      - name: Install the workflow parser, specification and license prerequisites
+      - name: Install the specification and license prerequisites
         run: |
-          packages=(git-filter-repo python3-venv)
-          if ! python3 - 2>/dev/null <<'PY'
-          import yaml
-          PY
-          then
-            packages+=(python3-yaml)
-          fi
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends "${packages[@]}"
+          sudo apt-get install -y -q --no-install-recommends git-filter-repo python3-venv
 
       - name: Check covering parity
+        shell: bash
         run: python3 scripts/covering_parity.py check
 
       - name: Publish toolchain outputs for workflow setup
@@ -103,9 +95,13 @@ jobs:
         run: scripts/toolchain.sh --installed elixir="$TOOLCHAIN_ELIXIR" erlang="$TOOLCHAIN_ERLANG"
 
       - name: Install the pinned Hex client
+        env:
+          # Serial Mix. Remove when the pinned Elixir contains d3f4cc8 and b703302.
+          MIX_OS_CONCURRENCY_LOCK: "0"
         run: mix local.hex 2.7.0 --force
 
       - name: Run the portable covering gate
+        shell: bash
         run: scripts/ci-gate.sh
 
       - name: Check public privacy over full history
