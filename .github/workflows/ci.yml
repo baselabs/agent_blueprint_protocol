@@ -106,8 +106,6 @@ jobs:
         run: mix local.hex 2.7.0 --force
 
       - name: Run the portable covering gate
-        # The covering helper executes this declared run command and its predecessors.
-        shell: bash scripts/ci-gate.sh --dispatch {0}
         run: scripts/ci-gate.sh
 
       - name: Check public privacy over full history

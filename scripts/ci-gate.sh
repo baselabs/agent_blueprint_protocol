@@ -6,12 +6,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# The workflow's custom shell dispatches the ordered covering commands.
-# Covering executes this script directly.
-if [[ ${1:-} == --dispatch ]]; then
-    exec python3 scripts/covering_parity.py gate
-fi
-
 export MIX_ENV=test
 # Serial Mix. Remove when the pinned Elixir contains d3f4cc8 and b703302.
 export MIX_OS_CONCURRENCY_LOCK=0
