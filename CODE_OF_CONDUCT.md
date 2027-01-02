@@ -27,8 +27,10 @@ disruption.
 
 ## Enforcement
 
-Report conduct issues to the maintainer (the steward's IPR statement
-names the current maintainer). Reports are handled confidentially.
+Report conduct issues privately to the maintainers through the repository's
+[private report form](https://github.com/baselabs/agent_blueprint_protocol/security/advisories/new).
+Start the title with "Conduct". Do not open a public issue.
+Reports are handled confidentially.
 Confirmed violations lead to warnings, temporary bans, or permanent
 exclusion from the project's channels, at the maintainer's judgment,
 with the severity proportionate to the offense.
