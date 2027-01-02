@@ -279,9 +279,15 @@ function extensionsCheck(value: Value, support: Support): { ok: true; v: Extensi
 // The host-pinned view is LIFECYCLE-ONLY over compiled entries: state may be
 // supplied, but criticality and the schema digest pin are the registry's
 // alone. Uncompiled third-party entries pass through as host registrations.
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Malformed arguments resolve to no entry, which refuses critical use and quarantines optional use.
 export function resolveEntry(namespace: string, support: Support): ResolvedEntry | null {
+  if (typeof namespace !== "string" || !isRecord(support) || !isRecord(support.registry)) return null;
   const override = Object.hasOwn(support.registry, namespace) ? support.registry[namespace] : undefined;
-  if (override !== undefined) {
+  if (isRecord(override)) {
     const valid =
       (override.criticality === "critical" || override.criticality === "optional") &&
       ["reserved", "active", "deprecated", "retired"].includes(override.state);
@@ -339,6 +345,9 @@ function criticalJudgment(
 }
 
 export function criticalBodyCheck(entry: ResolvedEntry, body: Value, support: Support, namespace: string): VResult {
+  if (!isRecord(entry) || !isRecord(support) || !isRecord(support.schemas) || typeof namespace !== "string") {
+    return { ok: false, e: "invalid_type" };
+  }
   if (entry.schemaDigest === null) return { ok: false, e: "extension_schema_unavailable" };
   const schemaDocument = Object.hasOwn(support.schemas, namespace) ? support.schemas[namespace] : undefined;
   if (schemaDocument === undefined) return { ok: false, e: "extension_schema_unavailable" };
@@ -380,6 +389,7 @@ export function optionalJudgment(ns: string, support: Support): OptionalJudgment
 // ---- reserved-semantics denylist --------------------------------------------------------
 
 export function reservedSemanticsCheck(regions: [string, Value][]): VResult {
+  if (!Array.isArray(regions) || !isValue({ t: "obj", v: regions })) return { ok: false, e: "invalid_type" };
   for (const [, region] of regions) {
     if (region.t !== "obj") continue;
     for (const [, body] of region.v) {

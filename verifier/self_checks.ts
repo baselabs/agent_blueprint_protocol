@@ -712,21 +712,34 @@ function edEncode(point: EdPoint): Buffer {
 //
 // On a runtime whose backend already rejects every byte string the strict
 // rule rejects (node 24.19.0 does, for the corpus and the checks above),
-// deleting the call in check() changes no verdict, so it is pinned
-// structurally: within check(), the key rule, then the strict signature
-// rule, then the backend call, in that order.
+// deleting the call changes no verdict, so it is pinned structurally:
+// within each verification path, the key rule, then the strict signature
+// rule, then the backend call, in that order. Only verifies() may reach
+// the backend, and only those two paths may call it.
 
 {
   const here = existsSync(join(import.meta.dirname, "signature.ts")) ? "signature.ts" : "signature.js";
   const source = readFileSync(join(import.meta.dirname, here), "utf8");
-  const start = source.indexOf("function check(");
-  const body = start < 0 ? "" : source.slice(start, source.indexOf("\n}\n", start));
-  const keyRule = body.indexOf("usableEd25519Key(key.key)");
-  const strictRule = body.indexOf("if (!strictSignature(signature)) return");
-  const backend = body.indexOf("cryptoVerify(");
-  check("order: check() applies the key rule", keyRule >= 0, true);
-  check("order: check() applies the strict signature rule", strictRule >= 0, true);
-  check("order: key rule, then strict rule, then backend", keyRule < strictRule && strictRule < backend, true);
+  const bodyOf = (name: string): string => {
+    const start = source.indexOf(`function ${name}(`);
+    return start < 0 ? "" : source.slice(start, source.indexOf("\n}\n", start));
+  };
+  for (const [name, strictCall] of [
+    ["check", "if (!strictSignature(signature)) return"],
+    ["verifyForArtifact", "if (!strictSignature(parts.signature)) return"],
+  ] as const) {
+    const body = bodyOf(name);
+    const keyRule = body.indexOf("usableEd25519Key(key.key)");
+    const strictRule = body.indexOf(strictCall);
+    const backend = body.indexOf("verifies(");
+    check(`order: ${name}() applies the key rule`, keyRule >= 0, true);
+    check(`order: ${name}() applies the strict signature rule`, strictRule >= 0, true);
+    check(`order: ${name}() runs the key rule, then the strict rule, then the backend`,
+      keyRule < strictRule && strictRule < backend, true);
+  }
+  check("order: verifies() calls the backend", bodyOf("verifies").includes("cryptoVerify("), true);
+  check("order: the backend has one call", source.split("cryptoVerify(").length - 1, 1);
+  check("order: verifies() has two callers", source.split("verifies(").length - 1, 3);
 }
 
 // ---- the key-object cache is bounded --------------------------------------------

@@ -57,7 +57,11 @@ export function verify(entry: Value, keys: PublicKey[]): VerifyResult {
   return result.ok ? { ok: true, v: parts.v.attributes } : result;
 }
 
-export function fingerprint(key: PublicKey): string {
+export function fingerprint(key: PublicKey): string;
+export function fingerprint(key: unknown): string | Failure;
+export function fingerprint(input: unknown): string | Failure {
+  const key = input as PublicKey | null | undefined;
+  if (!(key?.key instanceof Uint8Array)) return { ok: false, e: 'invalid_type' };
   return digest.toTagged(digest.hash('signer_fingerprint',
     Buffer.concat([Buffer.from('Ed25519\0'), Buffer.from(key.key)])));
 }
@@ -83,7 +87,7 @@ export function verifyForArtifact(
   if (!strictSignature(parts.signature)) return {ok: false, e: 'signature_not_verified'};
 
   const input = Buffer.from(parts.headerB64 + "." + parts.payload, "utf8");
-  const matches = new Set(usable.filter(key => verifies(input, key, parts.signature)).map(fingerprint));
+  const matches = new Set(usable.filter(key => verifies(input, key, parts.signature)).map(key => fingerprint(key)));
   if (matches.size !== 1) return {ok: false, e: 'signature_not_verified'};
   return {ok: true, v: {attributes: parts.attributes, fingerprint: [...matches][0]!}};
 }

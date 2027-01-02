@@ -26,6 +26,7 @@ export interface Report {
 
 export function build(corpus: LoadedCorpus, results: unknown): Report | { ok: false; e: string } {
   const invalid = { ok: false, e: "invalid_type" } as const;
+  if (!Array.isArray(corpus?.cases) || corpus.cases.some(file => !Array.isArray(file?.cases))) return invalid;
   if (!Array.isArray(results) || results.length !== corpus.cases.length) return invalid;
 
   let total = 0;
