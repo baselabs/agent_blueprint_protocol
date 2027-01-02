@@ -14,6 +14,7 @@ defmodule AgentBlueprintProtocolTest do
   doctest AgentBlueprintProtocol.Json
   doctest AgentBlueprintProtocol.Negotiation
   doctest AgentBlueprintProtocol.Portability
+  doctest AgentBlueprintProtocol.Procedure
   doctest AgentBlueprintProtocol.Predicate
 
   test "negotiate/2 delegates through the facade" do
@@ -194,7 +195,7 @@ defmodule AgentBlueprintProtocolTest do
              AgentBlueprintProtocol.intersect(:junk)
   end
 
-  test "the public root delegates exactly the frozen facade surface" do
+  test "the public root delegates the declared facade surface" do
     # Each facade row landed with its owning surface: decode with the
     # artifact surfaces, negotiate and intersect with their rims, the
     # composed import, and the federation codecs.
@@ -212,6 +213,8 @@ defmodule AgentBlueprintProtocolTest do
              intersect: 1,
              negotiate: 2,
              reconcile: 3,
+             strict_import: 3,
+             verify_checked_compatibility: 2,
              verify_compatibility: 2
            ]
   end

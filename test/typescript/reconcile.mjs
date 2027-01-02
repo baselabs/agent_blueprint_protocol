@@ -64,6 +64,61 @@ test('reconcile credits only descriptors it actually compares', () => {
   assert.ok(skipped.value.not_verified.includes('binding_descriptors'));
 });
 
+test('revision 2 exposes the same core members as revision 1', async () => {
+  const { blueprintMembers, deploymentMembers } = await import('../../verifier/index.ts');
+  for (const members of [blueprintMembers, deploymentMembers]) {
+    assert.equal(members(1).ok, true);
+    assert.deepEqual(members(2), members(1));
+  }
+});
+
+test('checked decoders use the same bounds option as permissive decoders', async () => {
+  const { decodeCheckedBlueprint, decodeCheckedDeployment } = await import('../../verifier/index.ts');
+  const options = { bounds: { bytes: 100 } };
+  for (const [kind, decode, decodeChecked] of [
+    ['blueprint', decodeBlueprint, decodeCheckedBlueprint],
+    ['deployment', decodeDeployment, decodeCheckedDeployment],
+  ]) {
+    const bytes = readFileSync(`priv/examples/echo-${kind}.json`);
+    assert.equal(decode(bytes, options).error.code, 'ceiling:bytes');
+    assert.deepEqual(decodeChecked(bytes, options), decode(bytes, options));
+  }
+});
+
+test('partial binding neither establishes completeness nor effect recovery', async () => {
+  const { contentDigest } = await import('../../verifier/deployment.ts');
+  const { encode } = await import('../../verifier/canonical.ts');
+  const { tagged } = await import('../../verifier/plain.ts');
+  const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
+  const { input } = cases.find(row => row.id === 'reconcile-unsigned');
+  const blueprint = decodeBlueprint(input.blueprint);
+  const value = JSON.parse(input.deployment);
+  assert.ok(value.tool_bindings.some(binding => binding.logical_operation === 'record_summary'));
+  value.tool_bindings = value.tool_bindings.filter(binding => binding.logical_operation !== 'record_summary');
+  value.deployment_digest = contentDigest({ value: tagged(value) });
+  const deployment = decodeDeployment(encode(tagged(value)).v);
+  assert.equal(blueprint.ok, true);
+  assert.equal(deployment.ok, true);
+  const observed = Object.fromEntries(value.tool_bindings.map(binding => [
+    binding.logical_operation, binding.descriptor_digest,
+  ]));
+
+  const result = reconcile(blueprint.value, deployment.value, {
+    hostBounds: input.inputs.host_bounds,
+    support: { revisions: new Set([1]), coreFields: new Set(), registry: {}, schemas: {} },
+    keys: [],
+    protectedClamp: input.inputs.protected_clamp,
+    observations: { now: '2026-08-21T00:00:00Z', maxAttestationAgeMs: 86_400_000, observed },
+  });
+  assert.equal(result.ok, true);
+  const binding = result.value.checks.find(check => check.surface === 'bind');
+  assert.ok(binding.detail.checked.includes('binding_descriptors'));
+  assert.equal(binding.verified, false);
+  assert.deepEqual(binding.detail.not_verified, ['binding_completeness', 'effect_recovery']);
+  assert.ok(result.value.not_verified.includes('binding_completeness'));
+  assert.ok(result.value.not_verified.includes('effect_recovery'));
+});
+
 test('reconcile credits staleness only when the binding stage used a clock', () => {
   const { cases } = JSON.parse(readFileSync('priv/conformance/cases/reconcile.json', 'utf8'));
   const row = cases.find(row => row.id === 'reconcile-unsigned');

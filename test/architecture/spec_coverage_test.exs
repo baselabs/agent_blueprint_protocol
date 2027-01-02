@@ -37,7 +37,8 @@ defmodule AgentBlueprintProtocol.Architecture.SpecCoverageTest do
     "cannot authorize",
     "authorizes nothing",
     "no authority",
-    "not a decision"
+    "not a decision",
+    "authorization stays separate"
   ]
 
   test "every public function has a matching @spec" do

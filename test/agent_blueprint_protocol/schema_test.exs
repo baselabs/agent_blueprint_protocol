@@ -634,6 +634,36 @@ defmodule AgentBlueprintProtocol.SchemaTest do
   end
 
   describe "$ref (core §8.2.3.1, RFC 6901)" do
+    test "decodes URI fragment escapes before interpreting JSON Pointer tokens" do
+      for {fragment, path} <- [
+            {"#/$defs/a%20b", "a b"},
+            {"#/$defs/a b", "a b"},
+            {"#/$defs/a%7E1b", "a/b"},
+            {"#/$defs/caf%C3%A9", "café"},
+            {"#/$defs/100%25", "100%"},
+            {"#%2F$defs%2Ftarget", "target"}
+          ] do
+        root =
+          {:object,
+           [
+             {"$defs", {:object, [{path, {:boolean, true}}]}},
+             {"$ref", {:string, fragment}}
+           ]}
+
+        assert :ok = Schema.validate_instance(root, :null, @dialect), fragment
+      end
+    end
+
+    test "denies malformed percent escapes and invalid percent-encoded UTF-8" do
+      for fragment <- ["#/$defs/%", "#/$defs/%2", "#/$defs/%GG", "#/$defs/%FF", "#/$defs/%C0%AF"] do
+        root = {:object, [{"$ref", {:string, fragment}}]}
+
+        assert {:error, %AgentBlueprintProtocol.Error{code: :schema_keyword_not_allowed}} =
+                 Schema.parse(root, @dialect),
+               fragment
+      end
+    end
+
     test "document-local pointer into $defs applies the target" do
       schema =
         schema!(~s({

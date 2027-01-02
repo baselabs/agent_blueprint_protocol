@@ -8,6 +8,7 @@ Code.require_file("support/blueprint_fixture.exs", __DIR__)
 Code.require_file("support/deployment_fixture.exs", __DIR__)
 Code.require_file("support/ed25519_strict_fixture.exs", __DIR__)
 Code.require_file("support/federation_fixture.exs", __DIR__)
+Code.require_file("support/strict_import_fixture.exs", __DIR__)
 
 defmodule AgentBlueprintProtocol.TestProgress do
   @moduledoc false

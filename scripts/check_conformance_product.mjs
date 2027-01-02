@@ -23,6 +23,7 @@ function run(args, expected = 0, timeout = 120_000) {
   return result;
 }
 try {
+  run(['--test','--test-reporter=spec','test/typescript/conformance.test.mjs']);
   for(const [label,command] of [['escript',['escript','agent_blueprint_protocol_conformance','--serve','--corpus','priv/conformance']],['kit',[process.execPath,'dist/kit/cli.mjs','--serve','--corpus','priv/conformance']]]) {
     const output=join(scratch,label+'.json');
     run(['dist/kit/cli.mjs','conformance','run','--corpus','priv/conformance','--results',output,'--',...command]);

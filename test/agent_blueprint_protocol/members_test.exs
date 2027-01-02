@@ -68,7 +68,9 @@ defmodule AgentBlueprintProtocol.MembersTest do
   end
 
   defp assert_unsupported(module) do
-    for revision <- [-1, 0, 2, 100] do
+    revisions = if module == Federation, do: [-1, 0, 2, 100], else: [-1, 0, 100]
+
+    for revision <- revisions do
       assert module.members(revision) ==
                {:error,
                 %Error{code: :protocol_revision_unsupported, subject: ["protocol_revision"]}}

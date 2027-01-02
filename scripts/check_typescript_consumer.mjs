@@ -56,6 +56,11 @@ try {
     "// @ts-expect-error a checkpoint is not terminal\nconst checkpoint:TerminalState='working';\n"+
     "import {verifyPackageContents,type PackageDistribution} from '@agent-blueprint-protocol/verifier';\n"+
     "const distribution:PackageDistribution='npm';const contentsResult:Result<true>=verifyPackageContents('.',distribution,'checksum');\n"+
+    "import {procedureNamespace,decodeCheckedBlueprint,draftBlueprint,checkBlueprint,strictImport,verifyCheckedCompatibility,importScope,checkCall,validateSchemaInstance,evaluatePredicate,type CheckedBlueprint,type CheckedDeployment,type CheckedImport,type CompatibilityInputs,type CompatibilityFacts,type ImportInputs,type CallContext,type Call,type CallFacts,type ImportScope} from '@agent-blueprint-protocol/verifier';\n"+
+    "declare const strictBp:CheckedBlueprint;declare const strictDep:CheckedDeployment;declare const strictInputs:ImportInputs;declare const strictChecked:CheckedImport;declare const strictContext:CallContext;declare const strictCall:Call;\n"+
+    "const strictResult:Result<CheckedImport>=strictImport(strictBp,strictDep,strictInputs);const strictScope:Result<ImportScope>=importScope(strictChecked);const callResult:Result<CallFacts>=checkCall(strictChecked,strictContext,strictCall);\n"+
+    "declare const installed:CompatibilityInputs;const compatibility:Result<CompatibilityFacts>=verifyCheckedCompatibility(strictDep,installed);const ns:string=procedureNamespace();decodeCheckedBlueprint(new Uint8Array(),{bounds:{bytes:100}});const draft=draftBlueprint({});if(draft.ok)checkBlueprint(draft.value);validateSchemaInstance(true,{});evaluatePredicate({op:'present',path:['port']},[{name:'port',value:1}]);\n"+
+    "// @ts-expect-error a plain object cannot construct a checked import\nconst forged:CheckedImport={};\n"+
     "export function inspectNotice(value:Notice):boolean {switch(value){case KNOWN_NOTICES.extension_deprecated:return true;default:return false;}}\n";
   writeFileSync(join(scratch,'consumer.ts'),source+forward);
   writeFileSync(join(scratch,'tsconfig.json'),JSON.stringify({compilerOptions:{module:'nodenext',moduleResolution:'nodenext',target:'es2022',lib:['es2022'],types:[],strict:true,skipLibCheck:false,noEmit:true},files:['consumer.ts']}));

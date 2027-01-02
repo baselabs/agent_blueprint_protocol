@@ -46,7 +46,7 @@ defmodule AgentBlueprintProtocol.ReleaseIdentity do
   # changes a prior verdict changes semantics. `mix compatibility.replay` certifies the claim
   # (a disagreement under an "equivalent" claim reds the battery); the
   # integer itself is authored intent, never gate-derived.
-  @verification_semantics_version 5
+  @verification_semantics_version 6
 
   # The closed digest scheme, named so a consumer can bind the computation
   # identity without a registry lookup (unchanged across every release; an
@@ -61,7 +61,7 @@ defmodule AgentBlueprintProtocol.ReleaseIdentity do
   # "diverged_by_registry_census" (divergences explained by registry differences
   # between the census's release and this one), "not_equivalent" (authored
   # semantics-break claim; stops replay, never inverse-checked).
-  @protocol_revisions_supported [1]
+  @protocol_revisions_supported [1, 2]
   @prior_census_verdicts %{
     "sha-256:0B_9tnAAo05n3bWVvnIPDxFeqEr2XhJoDdaxNJv0_9A" => "not_equivalent",
     "sha-256:oYnkSmTkHGk4AmZ8Sul99_6KYJUIuj2SN2GZAiT1glw" => "not_equivalent",
@@ -71,7 +71,8 @@ defmodule AgentBlueprintProtocol.ReleaseIdentity do
     "sha-256:SvJLvMwXdYQZBjOrklsQSHQRX8PhxPHOv23C2rmFazQ" => "diverged_by_registry_census",
     "sha-256:305LYavPWYaZP_pYGcZBPploy27btWTyMhiKd7XiRb8" => "diverged_by_registry_census",
     "sha-256:uwbwaxugSBQKC_3Byy86_3N-Z6RBCBvW7rP79SGmSLE" => "equivalent",
-    "sha-256:4y6KXOJ0d5mnjGt1xLpjniB049qFK_z1i_Nz_3B6EwA" => "equivalent"
+    "sha-256:4y6KXOJ0d5mnjGt1xLpjniB049qFK_z1i_Nz_3B6EwA" => "equivalent",
+    "sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI" => "equivalent"
   }
 
   def metadata_path, do: @metadata_path

@@ -115,6 +115,18 @@ defmodule AgentBlueprintProtocol.Conformance.RunnerReportCliTest do
       assert agree?(cases, "b64-valid")
     end
 
+    test "plain text projections compare exactly" do
+      row = %{
+        "id" => "plain-text",
+        "surface" => "json.decode",
+        "input" => %{"text" => ~s("A")},
+        "expected" => %{"verdict" => "valid", "value" => "A"}
+      }
+
+      assert agree?([row], row["id"])
+      refute agree?([put_in(row, ["expected", "value"], "QQ")], row["id"])
+    end
+
     test "a wrong expected code disagrees (expectations are load-bearing)" do
       cases = [
         %{
@@ -1540,7 +1552,8 @@ defmodule AgentBlueprintProtocol.Conformance.RunnerReportCliTest do
 
   describe "the report: refuses vacuous green" do
     test "zero executed results never agree" do
-      report = Report.build(corpus_with([]), [])
+      corpus = %{corpus_with([]) | cases: []}
+      report = Report.build(corpus, [])
       refute report.agreement
       assert report.exit_status == 1
       assert report.total == 0
@@ -1551,10 +1564,32 @@ defmodule AgentBlueprintProtocol.Conformance.RunnerReportCliTest do
         {"cases/test.json", [%{case_id: "a", agree: true}, %{case_id: "b", agree: false}]}
       ]
 
-      report = Report.build(corpus_with([]), results)
+      report = Report.build(corpus_with([%{"id" => "a"}, %{"id" => "b"}]), results)
 
       refute report.agreement
       assert %{total: 2, agreed: 1, disagreed: 1} = report
+    end
+
+    test "rejects incomplete, repeated, foreign, and misplaced corpus rows" do
+      corpus = corpus_with([%{"id" => "a"}, %{"id" => "b"}])
+      path = "cases/test.json"
+      a = %{case_id: "a", agree: true}
+      b = %{case_id: "b", agree: true}
+      error = {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+      for rows <- [
+            [{path, [a]}],
+            [],
+            [{path, [a, a]}],
+            [{path, [a, %{b | case_id: "other"}]}],
+            [{"cases/other.json", [a, b]}],
+            [{path, [a]}, {path, [b]}]
+          ] do
+        assert Report.build(corpus, rows) == error
+        assert Report.to_bytes(corpus, rows) == error
+      end
+
+      assert %Report{agreement: true} = Report.build(corpus, [{path, [b, a]}])
     end
 
     test "deterministic JCS bytes, bound to the corpus identity" do
@@ -1609,6 +1644,26 @@ defmodule AgentBlueprintProtocol.Conformance.RunnerReportCliTest do
              end) =~ "agreement"
 
       assert_received {:exit, 0}
+    end
+
+    test "--results executes each case once and exits on the emitted verdicts", %{scratch: dir} do
+      cases = agreeable_minimal()
+      write_corpus(dir, Builder.build(cases))
+      call = {Runner, :dispatch, 4}
+      :erlang.trace_pattern(call, true, [:call_count])
+
+      try do
+        output =
+          ExUnit.CaptureIO.capture_io(fn ->
+            assert Cli.run(["--results", "--corpus", dir]) == 0
+          end)
+
+        assert %{"results" => rows} = :json.decode(output)
+        assert length(rows) == length(cases)
+        assert :erlang.trace_info(call, :call_count) == {:call_count, length(cases)}
+      after
+        :erlang.trace_pattern(call, false, [:call_count])
+      end
     end
 
     test "an over-ceiling corpus file denies value-free at read (exit 2, security lens fix)", %{

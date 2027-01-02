@@ -642,9 +642,32 @@ defmodule AgentBlueprintProtocol.ReconcileTest do
     end
   end
 
+  test "partial binding neither establishes completeness nor effect recovery" do
+    blueprint = golden_blueprint()
+
+    deployment =
+      golden_deployment(blueprint: blueprint, tool_bindings: [DeploymentFixture.tool_binding()])
+
+    observations = %{
+      default_observations()
+      | observed: %{"example.demo.read_shape" => DeploymentFixture.tagged("descriptor")}
+    }
+
+    assert {:ok, evidence} =
+             Reconcile.reconcile(blueprint, deployment, inputs(observations: observations))
+
+    binding = Enum.find(evidence.checks, &(&1.surface == :bind))
+    assert :binding_descriptors in binding.detail.checked
+    refute binding.verified
+    assert binding.detail.not_verified == [:binding_completeness, :effect_recovery]
+    assert :binding_completeness in evidence.not_verified
+    assert :effect_recovery in evidence.not_verified
+  end
+
   test "binding evidence covers every descriptor and the complete age check" do
     blueprint =
       golden_blueprint(
+        effects: [],
         capabilities: [
           BlueprintFixture.capability(),
           BlueprintFixture.capability(family: "example.demo.compute_shape")

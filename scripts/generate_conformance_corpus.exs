@@ -385,7 +385,7 @@ bi = fn hay, needle -> :binary.match(hay, needle) |> then(&elem(&1, 0)) end
 golden_deployment = DeploymentFixture.fixture_bytes([])
 golden_federation = FederationFixture.bytes(terminal: true)
 
-# ---- json.decode (7) ----
+# ---- json.decode ----
 json_cases = [
   %{
     "id" => "json-decode-valid",
@@ -396,6 +396,13 @@ json_cases = [
       "verdict" => "valid",
       "value" => %{"a" => 1, "b" => [2, 3.5, "x", true, false, nil]}
     }
+  },
+  %{
+    "id" => "json-decode-exact-string",
+    "surface" => "json.decode",
+    "class" => "valid",
+    "input" => %{"text" => ~s("A")},
+    "expected" => %{"verdict" => "valid", "value" => "A"}
   },
   %{
     "id" => "json-decode-boundary-near",
@@ -441,7 +448,7 @@ json_cases = [
   }
 ]
 
-# ---- canonicalization.encode (6) ----
+# ---- canonicalization.encode ----
 sort_doc = "{\"Ｚ\":1,\"\u{10000}\":2}"
 sort_flip_index = :binary.match(sort_doc, "1") |> then(&elem(&1, 0))
 sort_canonical = CorpusGen.json_text!(%{"Ｚ" => 1, "\u{10000}" => 2})
@@ -505,6 +512,28 @@ canonicalization_cases = [
   }
 ]
 
+escaped_canonical = "{\"é\":[\"𐀀\\u0001\",null]}"
+escaped_size = byte_size(escaped_canonical)
+
+escaped_byte_cases = [
+  %{
+    "id" => "canonicalization-encode-exact-escaped-bytes",
+    "surface" => "canonicalization.encode",
+    "class" => "exact_bound",
+    "input" => %{"text" => escaped_canonical, "bounds" => %{"bytes" => escaped_size}},
+    "expected" => %{"verdict" => "valid", "encoded" => escaped_canonical}
+  },
+  %{
+    "id" => "canonicalization-encode-over-escaped-bytes",
+    "surface" => "canonicalization.encode",
+    "class" => "maximum_plus_one",
+    "input" => %{"text" => escaped_canonical, "bounds" => %{"bytes" => escaped_size - 1}},
+    "expected" => %{"verdict" => "invalid", "code" => "ceiling:bytes"}
+  }
+]
+
+canonicalization_cases = canonicalization_cases ++ escaped_byte_cases
+
 # ---- base64url.decode (3) ----
 base64url_cases = [
   %{
@@ -530,8 +559,56 @@ base64url_cases = [
   }
 ]
 
-# ---- digest.tagged (4) ----
+# ---- digest.tagged ----
+binding_schema_pair = ~s({"argument_schema":{"type":"object"},"result_schema":{"type":"object"}})
+binding_schema_digest = CorpusGen.tagged_digest(:binding_schema, binding_schema_pair)
+call_argument_digest = CorpusGen.tagged_digest(:call_argument, "{}")
+
 digest_cases = [
+  %{
+    "id" => "digest-call-argument",
+    "surface" => "digest.tagged",
+    "class" => "valid",
+    "input" => %{
+      "text" => "{}",
+      "domain" => "call_argument",
+      "declared" => call_argument_digest
+    },
+    "expected" => %{"verdict" => "valid", "verified" => true}
+  },
+  %{
+    "id" => "digest-call-argument-cross-domain",
+    "surface" => "digest.tagged",
+    "class" => "digest_mismatch",
+    "input" => %{
+      "text" => "{}",
+      "domain" => "call_input",
+      "declared" => call_argument_digest
+    },
+    "expected" => %{"verdict" => "invalid", "code" => "digest_mismatch"}
+  },
+  %{
+    "id" => "digest-binding-schema-pair",
+    "surface" => "digest.tagged",
+    "class" => "valid",
+    "input" => %{
+      "text" => binding_schema_pair,
+      "domain" => "binding_schema",
+      "declared" => binding_schema_digest
+    },
+    "expected" => %{"verdict" => "valid", "verified" => true}
+  },
+  %{
+    "id" => "digest-binding-schema-cross-domain",
+    "surface" => "digest.tagged",
+    "class" => "digest_mismatch",
+    "input" => %{
+      "text" => binding_schema_pair,
+      "domain" => "extension_schema",
+      "declared" => binding_schema_digest
+    },
+    "expected" => %{"verdict" => "invalid", "code" => "digest_mismatch"}
+  },
   %{
     "id" => "digest-tagged-valid",
     "surface" => "digest.tagged",
@@ -897,7 +974,7 @@ signature_cases =
      [second_key_case] ++ small_order_cases ++ non_canonical_cases ++ scalar_cases ++ key_cases)
   |> Enum.map(strict_expectation)
 
-# ---- schema.validate_instance (5) ----
+# ---- schema.validate_instance ----
 object_schema = %{"type" => "object", "additionalProperties" => false, "properties" => %{}}
 
 big_schema = %{
@@ -950,6 +1027,45 @@ schema_cases = [
     "expected" => %{"verdict" => "invalid", "code" => "invalid_cardinality"}
   }
 ]
+
+valid_schema_refs =
+  for {id, ref, name} <- [
+        {"encoded-space", "#/$defs/a%20b", "a b"},
+        {"raw-space", "#/$defs/a b", "a b"},
+        {"escaped-pointer-token", "#/$defs/a%7E1b", "a/b"},
+        {"encoded-separators", "#%2F$defs%2Fa", "a"},
+        {"encoded-utf8", "#/$defs/caf%C3%A9", "café"},
+        {"encoded-percent", "#/$defs/100%25", "100%"}
+      ] do
+    %{
+      "id" => "schema-ref-" <> id,
+      "surface" => "schema.validate_instance",
+      "class" => "valid",
+      "input" => %{
+        "schema" => %{"$defs" => %{name => %{"type" => "null"}}, "$ref" => ref},
+        "instance" => nil
+      },
+      "expected" => %{"verdict" => "valid", "valid" => true}
+    }
+  end
+
+invalid_schema_refs =
+  for {id, suffix, class} <- [
+        {"short-escape", "%2", "invalid_constraint"},
+        {"non-hex-escape", "%GG", "invalid_constraint"},
+        {"invalid-utf8", "%FF", "invalid_encoding"},
+        {"overlong-utf8", "%C0%AF", "invalid_encoding"}
+      ] do
+    %{
+      "id" => "schema-ref-" <> id,
+      "surface" => "schema.validate_instance",
+      "class" => class,
+      "input" => %{"schema" => %{"$ref" => "#/$defs/" <> suffix}, "instance" => nil},
+      "expected" => %{"verdict" => "invalid", "code" => "schema_keyword_not_allowed"}
+    }
+  end
+
+schema_cases = schema_cases ++ valid_schema_refs ++ invalid_schema_refs
 
 # ---- blueprint.decode (10) ----
 # The signed variant: the evidence-member signatures array carries an
@@ -3068,13 +3184,24 @@ defmodule ImportCases do
           &Map.has_key?(Map.get(observations, "observed", %{}), &1["logical_operation"])
         )
 
-    gates = [{"binding_staleness", staleness}, {"binding_descriptors", descriptors}]
+    names = MapSet.new(bindings, & &1["logical_operation"])
+
+    declarations =
+      Enum.map(bp["capability_requirements"], &{&1["operation_family"], &1["operation_kind"]}) ++
+        Enum.map(bp["effect_intents"], &{&1["logical_operation"], &1["operation_kind"]})
+
+    gates = [
+      {"binding_completeness", Enum.all?(declarations, fn {name, _} -> name in names end)},
+      {"effect_recovery",
+       Enum.all?(declarations, fn {name, kind} -> kind != "mutation" or name in names end)},
+      {"binding_staleness", staleness},
+      {"binding_descriptors", descriptors}
+    ]
+
     skipped = for {name, false} <- gates, do: name
 
     bind_detail = %{
-      "checked" =>
-        ["release_binding", "binding_completeness", "effect_recovery"] ++
-          for({name, true} <- gates, do: name),
+      "checked" => ["release_binding" | for({name, true} <- gates, do: name)],
       "not_verified" => skipped
     }
 
@@ -3218,6 +3345,14 @@ defmodule ImportCases do
     [read_binding | _] = dep["tool_bindings"]
     read_operation = read_binding["logical_operation"]
     all_descriptors = full_host["observations"]["observed"]
+
+    read_only_dep =
+      put_in(dep, ["tool_bindings"], [read_binding])
+      |> redigest(:deployment_content, "deployment_digest")
+
+    read_only_host =
+      put_in(full_host, ["observations", "observed"], Map.take(all_descriptors, [read_operation]))
+
     replacement = Digest.to_tagged(Digest.of("replacement descriptor"))
 
     replacement_host =
@@ -3304,6 +3439,14 @@ defmodule ImportCases do
 
     cases = [
       row.("unsigned", "valid", bp, dep, host, expectation(bp, dep, host)),
+      row.(
+        "partial-binding",
+        "valid",
+        bp,
+        read_only_dep,
+        read_only_host,
+        expectation(bp, read_only_dep, read_only_host)
+      ),
       row.(
         "partial-observations",
         "valid",

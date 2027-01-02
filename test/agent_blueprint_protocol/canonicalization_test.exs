@@ -148,6 +148,26 @@ defmodule AgentBlueprintProtocol.CanonicalizationTest do
   end
 
   describe "encode/2 bounds" do
+    test "stops emitting at the byte ceiling before later values are encoded" do
+      string = {:string, String.duplicate(<<1>>, 100_000)}
+      tail = {:integer, 9_007_199_254_740_992}
+      input = {:array, List.duplicate(string, 9) ++ [tail]}
+
+      assert {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :bytes}}} =
+               Canonicalization.encode(input)
+    end
+
+    test "charges UTF-8, escapes, member names, and punctuation to the same byte ceiling" do
+      value = {:object, [{"é", {:array, [{:string, "𐀀" <> <<1>>}, :null]}}]}
+      encoded = "{\"é\":[\"𐀀\\u0001\",null]}"
+      limit = byte_size(encoded)
+
+      assert {:ok, ^encoded} = Canonicalization.encode(value, %{bytes: limit})
+
+      assert {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :bytes}}} =
+               Canonicalization.encode(value, %{bytes: limit - 1})
+    end
+
     test "output exactly at the bytes ceiling passes; one more denies" do
       # ~s({"a":1}) is 7 bytes
       assert Canonicalization.encode({:object, [{"a", {:integer, 1}}]}, %{bytes: 7}) ==
