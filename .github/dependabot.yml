@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 version: 2
-# Pull requests signal available updates. The landing tool qualifies every
-# update on kci/<sha> before main moves; these requests are never merged directly.
+# Pull requests signal available updates. A push to kci/<sha> qualifies every
+# update before main moves. These requests are never merged directly.
 updates:
   - package-ecosystem: mix
     directory: /
