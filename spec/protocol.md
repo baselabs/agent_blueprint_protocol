@@ -1166,7 +1166,7 @@ comparisons executed and the omissions acknowledged. A caller-authored or
 serialized evidence value alone establishes no checked-import provenance.
 
 Encode the policy and the normalized host inputs separately. Each encoding
-uses the JSON profile limits in §3, including 5,000,000 bytes and 200,000
+uses the JSON profile limits (§3), including 5,000,000 bytes and 200,000
 nodes. The total is at most 32,000,000 bytes across the two artifact
 snapshots, the policy and host input encodings, the supplied Procedure
 child bytes, and the canonical Procedure documents.

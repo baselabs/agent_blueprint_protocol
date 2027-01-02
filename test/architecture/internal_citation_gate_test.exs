@@ -47,12 +47,21 @@ defmodule AgentBlueprintProtocol.Architecture.InternalCitationGateTest do
     ~r/\bspec D\d/i,
     ~r/\bD\d{1,2}\b/,
     ~r/\bQ\d{1,2}\b/,
-    ~r/\bphase\b/i,
+    ~r/\bphase\s+(\d|[IVX]+\b)/i,
     ~r/\b(this|that|the|owning|later|another|a) slice('s)?\b/i,
     # internal review-process vocabulary and finding identifiers
     ~r/\bP\d-\d\b/,
     ~r/\b(security-lens|cross-vendor|review (round|fix|fold|pass)|codex|fable|opus)\b/i
   ]
+
+  test "phase input is allowed while numbered internal citations are rejected" do
+    refute Enum.any?(@citation_patterns, &Regex.match?(&1, "phase: :returned"))
+
+    for suffix <- ["2", "IV"] do
+      citation = "pha" <> "se " <> suffix
+      assert Enum.any?(@citation_patterns, &Regex.match?(&1, citation))
+    end
+  end
 
   test "no code file carries an internal tracker citation" do
     offenders =
