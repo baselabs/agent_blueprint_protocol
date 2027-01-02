@@ -7,7 +7,10 @@ This guide is for Elixir and TypeScript consumers. You will learn the shared err
 
 Every fallible Elixir operation returns the same `%AgentBlueprintProtocol.Error{}` struct on failure. It has `code`, `subject`, and `detail` fields.
 
-`code` is one of the closed error codes or `{:ceiling, key}` for a decoder limit. `subject` is a path of schema-defined names and array indexes. It never includes input values or unknown member names. `detail` is `nil` on denials.
+`code` is a closed error code or `{:ceiling, key}` for a profile limit.
+`subject` locates the check with member names, array indexes or operation
+and namespace identifiers. Denials keep raw artifact contents out of the
+path. `detail` is `nil` on denials.
 
 ## Match the error code
 
@@ -16,7 +19,7 @@ In a Mix project that depends on the package, run:
 ```elixir
 alias AgentBlueprintProtocol.Error
 
-case AgentBlueprintProtocol.decode_blueprint(~s({"unknown":true})) do
+case AgentBlueprintProtocol.Blueprint.decode_checked(~s({"unknown":true})) do
   {:ok, blueprint} ->
     {:ok, blueprint}
 
@@ -133,6 +136,25 @@ export function errorAction(code: ErrorCode): string {
   }
 }
 ```
+
+## Locate a strict-check denial
+
+A strict import reports its first failure. Match both the code and subject
+when the application needs to recover from a specific case. For example,
+the [worked host import](../tutorials/livebooks/host-import.livemd) checks
+these failures:
+
+| Code | Example subject | What to inspect |
+|---|---|---|
+| `binding_incomplete` | `["observations", "example.demo.read_shape", "descriptor_observation"]` | Required descriptor observation from the installed adapter. |
+| `signature_not_verified` | `["deployment", "signatures", 0]` | Deployment signature and the host's pinned verification key. |
+| `binding_attestation_stale` | `["observations", "example.demo.read_shape", "observed_at"]` | The independently measured observation time and configured age. |
+| `invalid_constraint` | `["acknowledgments"]` | The exact permitted checks and reasons actually omitted. |
+| `digest_mismatch` | `["call", "expected_commitment"]` | The separately saved pre-send commitment and returned call's original arguments and identity. |
+
+In TypeScript, the corresponding result has `ok: false` and `error` with
+`code` and `subject`. Use the [error reference](../topics/reference/errors.md)
+for the full list.
 
 ## Common responses
 

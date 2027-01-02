@@ -9,368 +9,422 @@ livebook:{"persist_outputs":true}
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This notebook is for host developers importing a Blueprint and Deployment Manifest.
-
-This notebook decodes the shipped artifacts, compares declared build identities with host observations, intersects bounds, calls `reconcile/3`, and reads each part of the resulting evidence.
-
-## Before you run
-
-Use a tested [Elixir and OTP combination](../../topics/releases/stability.md)
-and an internet connection for the first Hex install. Open the notebook in a
-compatible runtime and evaluate the cells in order. The pinned package
-supplies the example and corpus files.
-
-The first cell installs the published package. Resources are read from the installed application with `Application.app_dir/2`.
+Import a producer's Blueprint and Deployment as a host, then check a read
+before sending it and on return. Use a [supported runtime](../../topics/releases/stability.md)
+and evaluate the cells in order. The notebook uses published examples as
+producer inputs and keeps all exercise data in memory.
 
 ```elixir
 Mix.install([{:agent_blueprint_protocol, "== 1.6.0-rc.1"}])
 ```
 
-Locate and decode both shipped artifacts and the plain JSON views used to build host observations.
+## Prepare the producer handoff
+
+This cell plays both producer roles so the exercise runs on its own. It
+creates a revision 2 pair with two throwaway signing keys. Each signed
+artifact travels as canonical bytes. In an integration, the host receives
+those bytes and gets the expected publisher, release pin and verification
+keys separately from its trusted configuration.
 
 ```elixir
-true = File.regular?(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
+(
+  alias AgentBlueprintProtocol.{Base64Url, Blueprint, Canonicalization}
+  alias AgentBlueprintProtocol.{Deployment, Digest, Error, Json, Negotiation, Reconcile, Signature}
+  alias AgentBlueprintProtocol.BoundsAlgebra.BoundSet
+  alias AgentBlueprintProtocol.Reconcile.{Call, CallContext, InstalledBuilds, Lifecycle}
+  alias AgentBlueprintProtocol.Reconcile.{ModelCall, Observation, Policy, RecoveryObservation}
+  alias AgentBlueprintProtocol.Reconcile.{ReleaseRule, RunStep, RunUse, SignerRequirement, Skip}
+  alias AgentBlueprintProtocol.Reconcile.{StrictInputs, TimeLimits}
 
-blueprint_bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
-deployment_bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-deployment.json"))
-deployment_json = JSON.decode!(deployment_bytes)
+  read_example = fn name ->
+    examples = Application.app_dir(:agent_blueprint_protocol, "priv/examples")
+    examples |> Path.join(name <> ".json") |> File.read!() |> JSON.decode!()
+  end
 
-{:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(blueprint_bytes)
-{:ok, deployment} = AgentBlueprintProtocol.decode_deployment(deployment_bytes)
+  tagged = fn value ->
+    {:ok, result} = value |> JSON.encode!() |> Json.decode()
+    result
+  end
 
-%{blueprint_decoded: true, deployment_decoded: true}
-```
+  encode = fn value ->
+    {:ok, bytes} = value |> tagged.() |> Canonicalization.encode()
+    bytes
+  end
 
-<!-- livebook:{"output":true} -->
+  created_at = "2026-08-20T00:00:00Z"
+  clock = 1_787_184_001_000
+  object_schema = %{"type" => "object"}
+  schema_pair = %{"argument_schema" => object_schema, "result_schema" => object_schema}
+  schema_digest = Digest.hash(:binding_schema, encode.(schema_pair))
+  interface_digest = Digest.hash(:extension_schema, "{}")
 
-```
-%{blueprint_decoded: true, deployment_decoded: true}
-```
-
-## Compare observed identities
-
-Compatibility compares each manifest identity with an exact observed identity. The empty list and a matching list illustrate the two results. These are fixture observations constructed from the example so this notebook is self-contained. They demonstrate the comparison API, not independent discovery of the host environment. In an integration, obtain build identities and descriptor digests from your host's own inventory, and obtain host bounds from its configured limits.
-
-```elixir
-alias AgentBlueprintProtocol.Compatibility.Observed
-{:ok, blueprint_members} = AgentBlueprintProtocol.Blueprint.members(1)
-{:ok, deployment_members} = AgentBlueprintProtocol.Deployment.members(1)
-core_fields = MapSet.new(blueprint_members ++ deployment_members)
-support = %AgentBlueprintProtocol.Negotiation.Support{
-  revisions: MapSet.new([1]),
-  core_fields: core_fields
-}
-{:ok, negotiation} = AgentBlueprintProtocol.negotiate(blueprint, support)
-
-notices =
-  Enum.map(negotiation.notices, fn
-    :extension_deprecated -> :deprecated
-    :extension_unknown_optional_retained -> :unknown_optional
-    other -> {:unknown_notice, other}
-  end)
-
-identities =
-  Enum.map(deployment_json["build_identities"], fn item ->
-    %{kind: item["kind"], name: item["name"], version: item["version"], digest: item["digest"]}
-  end)
-
-none = AgentBlueprintProtocol.verify_compatibility(deployment, %Observed{identities: []})
-full = AgentBlueprintProtocol.verify_compatibility(deployment, %Observed{identities: identities})
-
-%{
-  negotiated_revision: negotiation.protocol_revision,
-  notices: notices,
-  none:
-    case none do
-      {:error, error} -> error.code
-      {:ok, _} -> :matched
-    end,
-  full: match?({:ok, %AgentBlueprintProtocol.Evidence{}}, full)
-}
-```
-
-<!-- livebook:{"output":true} -->
-
-```
-%{none: :compatibility_entry_missing, full: true, notices: [], negotiated_revision: 1}
-```
-
-## Intersect bounds
-
-These fixture bounds start from the Manifest for the lesson. A real host starts from its configured limits. A host can narrow an operational value. A protected narrowing returns a denial under the deny posture and a clamp record under the acknowledge posture.
-
-```elixir
-alias AgentBlueprintProtocol.BoundsAlgebra
-alias AgentBlueprintProtocol.BoundsAlgebra.{BoundSet, Sources}
-
-{:ok, blueprint_bounds} = BoundsAlgebra.from_blueprint(blueprint)
-{:ok, deployment_bounds} = BoundsAlgebra.from_deployment(deployment)
-{:ok, host_values} = BoundSet.to_map(deployment_bounds)
-host_values = %{host_values | max_attempts: 2, disclosure_ceiling: :none}
-{:ok, host_bounds} = BoundSet.new(host_values)
-
-sources = %Sources{
-  blueprint: blueprint_bounds,
-  deployment: deployment_bounds,
-  host: host_bounds,
-  protected_clamp: :deny
-}
-
-denied = BoundsAlgebra.intersect(sources)
-{:ok, acknowledged} = BoundsAlgebra.intersect(%{sources | protected_clamp: :acknowledge})
-{:ok, effective} = BoundSet.to_map(acknowledged.effective)
-
-%{
-  denial:
-    case denied do
-      {:error, error} -> error.code
-      {:ok, _} -> :allowed
-    end,
-  effective_attempts: effective.max_attempts,
-  clamp_fields: Enum.map(acknowledged.clamps, & &1.field)
-}
-```
-
-<!-- livebook:{"output":true} -->
-
-```
-%{
-  denial: :protected_bound_clamp_denied,
-  effective_attempts: 2,
-  clamp_fields: [:disclosure_ceiling, :max_attempts]
-}
-```
-
-## Observations
-
-Descriptor observations can be absent, partial, or complete. This self-contained fixture copies declarations from the example; production observations come from independent host inventory. Keep the narrowed `host_bounds` from the preceding section.
-
-```elixir
-alias AgentBlueprintProtocol.{Reconcile, Deployment, Evidence, Digest}
-
-observed_all =
-  Map.new(deployment_json["tool_bindings"], &{&1["logical_operation"], &1["descriptor_digest"]})
-
-operation = observed_all |> Map.keys() |> Enum.sort() |> hd()
-observed_partial = Map.take(observed_all, [operation])
-
-inputs = %Reconcile.Inputs{
-  host_bounds: host_bounds,
-  support: support,
-  keys: [],
-  protected_clamp: :acknowledge,
-  observations: %Deployment.Observations{observed: observed_all}
-}
-
-coverage =
-  Enum.map([{:none, %{}}, {:partial, observed_partial}, {:full, observed_all}], fn {label,
-                                                                                    observed} ->
-    {:ok, evidence} =
-      AgentBlueprintProtocol.reconcile(blueprint, deployment, %{
-        inputs
-        | observations: %Deployment.Observations{observed: observed}
-      })
-
-    check = Enum.find(evidence.checks, &(&1.surface == :bind and &1.subject == ["deployment"]))
-    %Evidence.Binding{checked: checked, not_verified: skipped} = check.detail
-    {label, %{checked: checked, not_verified: skipped, verified: check.verified}}
-  end)
-
-coverage
-```
-
-<!-- livebook:{"output":true} -->
-
-```
-[
-  none: %{
-    checked: [:release_binding, :binding_completeness, :effect_recovery],
-    verified: false,
-    not_verified: [:binding_staleness, :binding_descriptors]
-  },
-  partial: %{
-    checked: [:release_binding, :binding_completeness, :effect_recovery],
-    verified: false,
-    not_verified: [:binding_staleness, :binding_descriptors]
-  },
-  full: %{
-    checked: [:release_binding, :binding_completeness, :effect_recovery,
-     :binding_descriptors],
-    verified: false,
-    not_verified: [:binding_staleness]
+  recovery_build = %{
+    "kind" => "adapter",
+    "name" => "recovery-client",
+    "version" => "1.0.0",
+    "digest" => Digest.to_tagged(Digest.hash(:extension_schema, "fixture adapter build"))
   }
-]
-```
 
-Absent and partial descriptors leave `:binding_descriptors` unverified. Full descriptor coverage checks that kind, but leaves `:binding_staleness` unverified until both clock and age inputs are supplied. A successful return does not mean every optional check ran.
+  sign = fn module, side, content, digest_field, key_id, private_key ->
+    {:ok, artifact} = content |> tagged.() |> module.from_value()
+    digest = module.content_digest(artifact)
 
-## Mismatched and stale observations
+    entry = %{
+      "protected" => %{"alg" => "Ed25519", "b64" => false, "crit" => ["b64"], "kid" => key_id},
+      "signed_attributes" => %{
+        "algorithm" => "Ed25519",
+        "content_digest" => Digest.to_tagged(digest),
+        "created_at" => created_at,
+        "key_id" => key_id,
+        "purpose" => Atom.to_string(side)
+      },
+      "signature" => Base64Url.encode(<<0::512>>)
+    }
 
-A well-formed different digest denies. The fixed clock checks the example's binding timestamps at the inclusive one-second age limit, then advances beyond it. Elixir takes a `DateTime`; npm takes a timestamp string such as `"2026-08-20T00:00:01Z"` and uses `maxAttestationAgeMs`.
+    {:ok, signing_input} = entry |> tagged.() |> Signature.signing_input()
+    signature = :crypto.sign(:eddsa, :none, signing_input, [private_key, :ed25519])
 
-```elixir
-other_digest = Digest.to_tagged(Digest.hash(:blueprint_content, "different descriptor fixture"))
-mismatch = Map.put(observed_all, operation, other_digest)
+    bytes =
+      content
+      |> Map.put(digest_field, Digest.to_tagged(digest))
+      |> Map.put("signatures", [%{entry | "signature" => Base64Url.encode(signature)}])
+      |> encode.()
 
-{:error, mismatch_error} =
-  Deployment.verify_binding(deployment, blueprint, %Deployment.Observations{observed: mismatch})
+    {bytes, digest}
+  end
 
-fresh = %Deployment.Observations{
-  observed: observed_all,
-  now: ~U[2026-08-20 00:00:01Z],
-  max_attestation_age_ms: 1_000
-}
+  blueprint_source = Map.put(read_example.("echo-blueprint"), "protocol_revision", 2)
 
-{:ok, evidence} =
-  AgentBlueprintProtocol.reconcile(blueprint, deployment, %{inputs | observations: fresh})
+  {blueprint_key, blueprint_private_key} = :crypto.generate_key(:eddsa, :ed25519)
 
-check = Enum.find(evidence.checks, &(&1.surface == :bind and &1.subject == ["deployment"]))
+  {blueprint_bytes, release_pin} =
+    sign.(Blueprint, :blueprint, blueprint_source, "content_digest", "publisher-key", blueprint_private_key)
 
-{:error, stale_error} =
-  AgentBlueprintProtocol.reconcile(blueprint, deployment, %{
-    inputs
-    | observations: %{fresh | now: ~U[2026-08-20 00:00:02Z]}
-  })
+  deployment_source =
+    read_example.("echo-deployment")
+    |> Map.put("protocol_revision", 2)
+    |> put_in(["blueprint_release", "content_digest"], Digest.to_tagged(release_pin))
+    |> update_in(["build_identities"], &[recovery_build | &1])
+    |> update_in(["tool_bindings"], fn bindings ->
+      Enum.map(bindings, &Map.put(&1, "schema_digest", Digest.to_tagged(schema_digest)))
+    end)
 
-%{
-  mismatch: mismatch_error.code,
-  fresh: check.detail,
-  fresh_verified: check.verified,
-  stale: stale_error.code
-}
+  {deployment_key, deployment_private_key} = :crypto.generate_key(:eddsa, :ed25519)
+
+  {deployment_bytes, deployment_pin} =
+    sign.(Deployment, :deployment, deployment_source, "deployment_digest", "deployment-key", deployment_private_key)
+
+  %{pair_prepared: true}
+)
 ```
 
 <!-- livebook:{"output":true} -->
 
 ```
-%{
-  mismatch: :binding_descriptor_mismatch,
-  stale: :binding_attestation_stale,
-  fresh: %AgentBlueprintProtocol.Evidence.Binding{
-    checked: [:release_binding, :binding_completeness, :effect_recovery,
-     :binding_staleness, :binding_descriptors],
-    not_verified: []
-  },
-  fresh_verified: true
-}
+%{pair_prepared: true}
 ```
 
-## Read evidence without losing names
+## Set the host policy and observe the installation
 
-The original names remain visible even for unfamiliar surfaces. Both artifact subjects are unsigned in this fixture. The producer notebook checks signed subjects.
+The signer pins are scoped independently by purpose and signer. Strict
+import matches each signature's purpose and content digest to its artifact.
+The exact release rule pins publisher, Blueprint ID, number and digest. The
+host declares which operations and eligibility semantics it supports and
+supplies all thirteen bounds.
+
+The exercise's clock, lifecycle records, installed inventory and adapter
+readings represent what the host obtains from its own sources. The descriptor
+digest identifies the same descriptor bytes on both sides. The host reads
+those bytes and the schemas from the installed adapter. The observation time
+comes from the host and is separate from the Manifest's signed attestation
+time.
 
 ```elixir
-{:ok, effective} = BoundsAlgebra.BoundSet.to_map(evidence.effective_bounds)
+require_signer = fn purpose, scope, key_id, raw ->
+  key = %Signature.ScopedKey{
+    purpose: purpose, signer_scope: scope, algorithm: :ed25519, key_id: key_id, key: raw
+  }
 
-not_verified =
-  Enum.map(evidence.not_verified, fn
-    name
-    when name in [
-           :tenancy,
-           :live_policy,
-           :authority,
-           :effect_ownership,
-           :execution,
-           :billing,
-           :evaluation_truth
-         ] ->
-      {:host_owned, name}
+  {:ok, fingerprint} = Signature.fingerprint(key)
+  %SignerRequirement{signer_scope: scope, keys: [key], required: [fingerprint], additional: []}
+end
 
-    name
-    when name in [
-           :signatures,
-           :signature_created_at,
-           :lifecycle_state,
-           :signature_time_validity,
-           :binding_descriptors,
-           :binding_staleness,
-           :bind
-         ] ->
-      {:known_unverified, name}
+publisher = require_signer.(:blueprint, "example.demo", "publisher-key", blueprint_key)
+deployer = require_signer.(:deployment, "example.deployment", "deployment-key", deployment_key)
 
-    other ->
-      {:unknown_surface, other}
-  end)
+{:ok, blueprint_members} = Blueprint.members(2)
+{:ok, deployment_members} = Deployment.members(2)
+support = %Negotiation.StrictSupport{
+  revisions: [2], core_fields: blueprint_members, required_core_fields: [], required_extensions: []
+}
 
-signatures =
-  Enum.map(["blueprint", "deployment"], fn artifact ->
-    check = Enum.find(evidence.checks, &(&1.surface == :signatures and &1.subject == [artifact]))
-
-    case check do
-      %{verified: true, detail: %Evidence.Signatures{key_ids: ids}} ->
-        {artifact, {:verified_by, ids}}
-
-      %{verified: false, detail: :no_signatures_present} ->
-        {artifact, :not_verified}
-
-      other ->
-        {artifact, {:unknown_check, other}}
+eligibility =
+  Map.new([beneficiary: "beneficiary_band", owner: "owner_band", runtime_principal: "runtime_band"],
+    fn {field, kind} ->
+      predicate = %{"op" => "eq", "path" => ["body", "kind"], "value" => kind}
+      {field, [%Negotiation.SemanticRule{
+        kind: kind, schema: tagged.(object_schema), predicate: tagged.(predicate)
+      }]}
     end
-  end)
+  )
 
-%{
-  signatures: signatures,
-  effective_attempts: effective.max_attempts,
-  effective_disclosure: effective.disclosure_ceiling,
-  clamps: Enum.map(evidence.clamps, &{&1.field, &1.requested, &1.effective}),
-  not_verified: not_verified
+classification = %{ordinal: :internal, markers: MapSet.new()}
+
+{:ok, host_bounds} = BoundSet.new(%{
+  max_attempts: 3, max_concurrency: 2, max_cost: %{amount: 1_000, currency: "USD"},
+  max_depth: 8, max_descendants: 64, max_elapsed_ms: 60_000, max_fan_out: 4,
+  max_tokens: 100_000, classification_ceiling: classification, disclosure_ceiling: :summary,
+  effect_impact_ceiling: :ordinary, authority_trait: :none, approval_trait: :none
+})
+
+read_operation = "example.demo.read_shape"
+mutation_operation = "record_summary"
+
+policy = %Policy{
+  name: "example-host",
+  blueprint_signers: publisher,
+  deployment_signers: deployer,
+  release: %ReleaseRule{
+    kind: :exact, publisher: "example.demo", blueprint_id: "example.demo/echo",
+    release_number: 1, content_digest: release_pin
+  },
+  blueprint_support: support,
+  deployment_support: %{support | core_fields: deployment_members, eligibility: eligibility},
+  required_operations: [read_operation, mutation_operation],
+  skippable: [],
+  host_bounds: host_bounds,
+  protected_clamp: :acknowledge,
+  maximum_impact: :ordinary,
+  time_limits: %TimeLimits{lifecycle: 1_000, signature: 10_000, attestation: 10_000, observation: 1_000},
+  recovery_profiles: %{mutation_operation => interface_digest}
 }
+
+active = [{:blueprint, publisher, release_pin}, {:deployment, deployer, deployment_pin}]
+
+read_lifecycle = fn now ->
+  %Lifecycle{
+    observed_at: now,
+    valid_until: now + 1_000,
+    artifacts:
+      for {side, signer, digest} <- active do
+        %Lifecycle.Artifact{side: side, signer_scope: signer.signer_scope, digest: digest, state: :active}
+      end,
+    keys:
+      for {side, signer, _digest} <- active do
+        %Lifecycle.Key{
+          purpose: side, signer_scope: signer.signer_scope, fingerprint: hd(signer.required),
+          state: :active, not_before: clock - 2_000, not_after: clock + 10_000
+        }
+      end
+  }
+end
+
+{:ok, descriptor} = Digest.from_tagged("sha-256:VpMcbixeDnkz4W6WwFyJVm3BG_n8s1jEZANpZLvZEKI")
+
+observations =
+  for {operation, adapter} <- [
+        {read_operation, "example.adapters.tools"},
+        {mutation_operation, "example.adapters.effects.tools"}
+      ] do
+    %Observation{
+      deployment_digest: deployment_pin, operation: operation, adapter: adapter, observed_at: clock,
+      descriptor_digest: descriptor, argument_schema: tagged.(object_schema),
+      result_schema: tagged.(object_schema)
+    }
+  end
+
+installed_recovery = %{
+  kind: "adapter", name: "recovery-client", version: "1.0.0",
+  digest: Digest.to_tagged(Digest.hash(:extension_schema, "fixture adapter build"))
+}
+
+builds = %InstalledBuilds{
+  deployment_digest: deployment_pin, observed_at: clock,
+  builds: [
+    installed_recovery,
+    %{kind: "package", name: "agent_blueprint_protocol", version: "0.1.0",
+      digest: "sha-256:5JPgXuHZCEXmNHvHfvBfM6jAp9JiMTvqf6y3n4YchnY"}
+  ]
+}
+
+recovery = %RecoveryObservation{
+  deployment_digest: deployment_pin, operation: mutation_operation,
+  adapter: "example.adapters.effects.tools", effect_owner_adapter: "example.adapters.effects",
+  observed_at: clock, build: installed_recovery, interface_digest: interface_digest,
+  status_lookup: :observed
+}
+
+inputs = %StrictInputs{
+  policy: policy, clock: clock, lifecycle: read_lifecycle.(clock),
+  binding_observations: observations, installed_builds: builds, recovery: [recovery]
+}
+
+%{configured: true}
 ```
 
 <!-- livebook:{"output":true} -->
 
 ```
-%{
-  signatures: [{"blueprint", :not_verified}, {"deployment", :not_verified}],
-  not_verified: [
-    host_owned: :tenancy,
-    host_owned: :live_policy,
-    host_owned: :authority,
-    host_owned: :effect_ownership,
-    host_owned: :execution,
-    host_owned: :billing,
-    host_owned: :evaluation_truth,
-    known_unverified: :signature_created_at,
-    known_unverified: :lifecycle_state,
-    known_unverified: :signature_time_validity,
-    known_unverified: :signatures
-  ],
-  clamps: [{:disclosure_ceiling, :full, :none}, {:max_attempts, 3, 2}],
-  effective_attempts: 2,
-  effective_disclosure: :none
-}
+%{configured: true}
 ```
 
-| Unverified name in this run | Meaning |
-|---|---|
-| `signatures` | At least one artifact subject is unsigned; here both are. |
-| `signature_created_at` | A signature timestamp is signed data, not an independent clock check. |
-| `lifecycle_state` | Reconciliation does not establish host lifecycle state. |
-| `signature_time_validity` | The host judges the validity periods of the signing key and signature. |
-| Host-owned names | Tenancy, policy, authority, effects, execution, billing, and evaluation truth need host decisions. |
+## Import and retain the scope
 
-The complete descriptor map and fixed clock establish both optional binding kinds in this run. The narrowed attempts `2` and disclosure `:none` remain effective, with both clamps recorded.
-
-## Decoder limits and error shape
-
-A lower byte limit returns the same typed Error struct used by other fallible calls.
+Keep the scope in host-owned state when the host performs the import. Use
+that scope when reading evidence or checking a later call. Authorization stays separate.
 
 ```elixir
-{:error, %AgentBlueprintProtocol.Error{} = limit_error} =
-  AgentBlueprintProtocol.decode_blueprint(blueprint_bytes, %{bytes: 16})
+{:ok, blueprint} = Blueprint.decode_checked(blueprint_bytes)
+{:ok, deployment} = Deployment.decode_checked(deployment_bytes)
+{:ok, checked} = Reconcile.strict_import(blueprint, deployment, inputs)
+{:ok, retained_scope} = Reconcile.scope(checked)
+{:ok, evidence} = Reconcile.evidence(checked, retained_scope)
+operation = Enum.find(evidence.binding.operations, &(&1.operation == read_operation))
 
-%{code: limit_error.code, subject: limit_error.subject, detail: limit_error.detail}
+%{linkage: operation.schema_linkage, signers: Enum.map(evidence.signatures, & &1.signer_scope)}
 ```
 
 <!-- livebook:{"output":true} -->
 
 ```
-%{code: {:ceiling, :bytes}, detail: nil, subject: []}
+%{linkage: :verified, signers: ["example.demo", "example.deployment"]}
+```
+
+## Refuse bad inputs and acknowledge a permitted omission
+
+An absent required observation, a different pinned signer and an expired
+observation each refuse import. For an optional build observation the host
+lists the exact check in policy, then acknowledges that check and its reason
+on this import. An unused acknowledgment also refuses import.
+
+```elixir
+[read_observation, mutation_observation] = observations
+{:error, %Error{code: :binding_incomplete, subject: ["observations", ^read_operation, "descriptor_observation"]}} =
+  Reconcile.strict_import(blueprint, deployment, %{inputs | binding_observations: [mutation_observation]})
+
+{other_key, _} = :crypto.generate_key(:eddsa, :ed25519)
+wrong_signer = require_signer.(:deployment, "example.deployment", "deployment-key", other_key)
+wrong_inputs = put_in(inputs.policy.deployment_signers, wrong_signer)
+{:error, %Error{code: :signature_not_verified, subject: ["deployment", "signatures", 0]}} =
+  Reconcile.strict_import(blueprint, deployment, wrong_inputs)
+
+stale = %{read_observation | observed_at: clock - policy.time_limits.observation - 1}
+{:error, %Error{code: :binding_attestation_stale, subject: ["observations", ^read_operation, "observed_at"]}} =
+  Reconcile.strict_import(blueprint, deployment, %{inputs | binding_observations: [stale, mutation_observation]})
+
+skip_key = {:installed_builds, :deployment}
+allow_build_skip = %{policy | skippable: [skip_key]}
+omitted = %{inputs | policy: allow_build_skip, installed_builds: nil}
+ack = %Skip{check: skip_key, reason: :missing_observation}
+
+{:error, %Error{code: :invalid_constraint, subject: ["acknowledgments"]}} =
+  Reconcile.strict_import(blueprint, deployment, omitted)
+
+{:ok, with_skip} =
+  Reconcile.strict_import(blueprint, deployment, %{omitted | acknowledgments: [ack]})
+
+{:ok, skip_scope} = Reconcile.scope(with_skip)
+{:ok, %{acknowledgments: [^ack]}} = Reconcile.evidence(with_skip, skip_scope)
+
+{:error, %Error{code: :invalid_constraint, subject: ["acknowledgments"]}} =
+  Reconcile.strict_import(blueprint, deployment, %{omitted | installed_builds: builds, acknowledgments: [ack]})
+
+%{missing: :binding_incomplete, wrong_signer: :signature_not_verified, stale: :binding_attestation_stale}
+```
+
+<!-- livebook:{"output":true} -->
+
+```
+%{missing: :binding_incomplete, wrong_signer: :signature_not_verified, stale: :binding_attestation_stale}
+```
+
+## Check the call before sending and on return
+
+The pre-send check compares the selected operation, adapter, digests and
+argument schema. Apply the returned bounds, including the impact,
+classification and disclosure obligations, and make the host's separate
+authorization decision before dispatch. The exercise dispatches the
+checked read to a local operation that looks up the named shape.
+
+On return, get a current clock and lifecycle snapshot. Supply the saved
+pre-send commitment, the original request bytes and the returned bytes.
+The check compares the request commitment and validates the result schema.
+Revision 1 leaves adapter schema linkage undefined. This pair uses
+revision 2.
+
+```elixir
+context = %CallContext{scope: retained_scope, clock: clock, lifecycle: read_lifecycle.(clock)}
+
+request = %Call{
+  phase: :before_send, id: "example.call",
+  blueprint_digest: release_pin, deployment_digest: deployment_pin,
+  operation: read_operation, kind: "read", adapter: "example.adapters.tools",
+  descriptor_digest: descriptor, schema_digest: schema_digest,
+  impact: :ordinary, maximum_impact: :ordinary, classification: classification,
+  classification_ceiling: classification, disclosure_ceiling: :summary,
+  argument_bytes: ~s({"shape":"square"})
+}
+
+{:ok, sent} = Reconcile.call_check(checked, context, request)
+saved_commitment = sent.commitment
+
+# Dispatch to the local read after the pre-send check.
+%{"shape" => shape} = JSON.decode!(request.argument_bytes)
+sides = Map.fetch!(%{"square" => 4, "triangle" => 3}, shape)
+response = JSON.encode!(%{"shape" => shape, "sides" => sides})
+
+returned = %{request |
+  phase: :returned, result_bytes: response, result_classification: classification,
+  expected_commitment: saved_commitment
+}
+
+returned_at = clock + 1
+return_context = %{context | clock: returned_at, lifecycle: read_lifecycle.(returned_at)}
+{:ok, %{phase: :returned, result_digest: %Digest{}}} =
+  Reconcile.call_check(checked, return_context, returned)
+
+changed = %{returned | argument_bytes: ~s({"shape":"circle"})}
+{:error, %Error{code: :digest_mismatch, subject: ["call", "expected_commitment"]}} =
+  Reconcile.call_check(checked, return_context, changed)
+
+%{before_send: sent.phase, returned: :returned, changed: :digest_mismatch}
+```
+
+<!-- livebook:{"output":true} -->
+
+```
+%{before_send: :before_send, returned: :returned, changed: :digest_mismatch}
+```
+
+## Check run and model limits
+
+The host supplies and stores usage, including the projected run values it
+accepts. The structural check projects one step from observed counters.
+The revision 2 model check compares a declared role, token maximum and cost
+maximum for one call. Those limits do not meter consumption, reserve a
+budget or update counters.
+
+```elixir
+use = %RunUse{attempts: 2, concurrency: 1, children: 0, descendants: 0, depth: 0, elapsed_ms: 1}
+step = %RunStep{kind: :attempt, elapsed_ms: 2}
+
+{:ok, run} = Reconcile.check_run_limits(checked, return_context, use, step)
+{:error, %Error{code: :invalid_constraint, subject: ["run", "attempts"]}} =
+  Reconcile.check_run_limits(checked, return_context, %{use | attempts: 3}, step)
+
+model = %ModelCall{model_role: "reasoner", max_tokens: 50_000, max_cost: %{amount: 500, currency: "USD"}}
+{:ok, model_facts} = Reconcile.check_model_call(checked, return_context, model)
+
+%{next_attempts: run.projected.attempts, model_role: model_facts.declared.model_role}
+```
+
+<!-- livebook:{"output":true} -->
+
+```
+%{next_attempts: 3, model_role: "reasoner"}
 ```
 
 ## Next
 
-- [Producing artifacts](producing-artifacts.livemd)
+- [Host integration](../../how-to/host-integration.md)
 - [Extensions and federation](extensions-and-federation.livemd)
-- [Conformance and attacks](conformance-and-attacks.livemd)
-- [Walkthrough](abp-walkthrough.livemd)

@@ -423,7 +423,8 @@ export interface ImportEvidence {
 
 declare const importType: unique symbol;
 /**
- * The verifier-issued handle for an import. Retain its scope independently.
+ * A verifier-issued handle that holds private snapshot and verification state.
+ * Retain the scope from the host's own import and supply it to read evidence or check a call.
  * @since 1.7.0
  */
 export interface CheckedImport {readonly [importType]: true}

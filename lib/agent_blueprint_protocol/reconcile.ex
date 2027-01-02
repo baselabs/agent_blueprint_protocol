@@ -10,36 +10,14 @@ defmodule AgentBlueprintProtocol.Reconcile do
   Read and retain the scope with `scope/1`. Use it to obtain `evidence/2` or check
   a call before sending and after it returns. Authorization stays separate.
 
-  ## Permissive reconciliation
+  The [host integration guide](../../documentation/how-to/host-integration.md)
+  shows how to construct the complete set of host bounds and observations.
+  The [upgrading guide](../../documentation/how-to/upgrading.md) describes
+  the older reconciliation call.
 
-  The existing `reconcile/3` accepts decoded artifacts and returns `Evidence`.
-  It leaves lifecycle and signature time judgments to the host.
-
-  ## Example
-
-  ```elixir
-  {:ok, blueprint} =
-    AgentBlueprintProtocol.Blueprint.decode(
-      File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
-    )
-  {:ok, deployment} =
-    AgentBlueprintProtocol.Deployment.decode(
-      File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-deployment.json"))
-    )
-  {:ok, host_bounds} = AgentBlueprintProtocol.BoundsAlgebra.from_deployment(deployment)
-  support = %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1]), core_fields: MapSet.new([])}
-  inputs = %AgentBlueprintProtocol.Reconcile.Inputs{
-    host_bounds: host_bounds,
-    support: support,
-    keys: [],
-    protected_clamp: :acknowledge,
-    observations: %AgentBlueprintProtocol.Deployment.Observations{}
-  }
-  match?(
-    {:ok, %AgentBlueprintProtocol.Evidence{}},
-    AgentBlueprintProtocol.reconcile(blueprint, deployment, inputs)
-  )
-  ```
+  Elixir replays the checked recipe when reading facts or evaluating a call.
+  Retain the scope of the import you perform and supply it from that
+  trusted host state. A caller can construct an evidence struct independently.
   """
   @moduledoc since: "1.0.0"
 

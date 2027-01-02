@@ -66,7 +66,7 @@ export type CeilingKey=keyof Bounds;
 /** Decode options. */
 export interface DecodeOptions {readonly bounds?:Bounds}
 /**
- * A read-only artifact view; canonical bytes and digest identify its value.
+ * A read-only artifact view. Use checked snapshots when importing received Blueprints and Deployments.
  * @deprecated For Blueprints and Deployments, the next major version replaces this shared type and its `value`
  * and `canonicalBytes` access with checked handles and defensive snapshot reads.
  */
@@ -143,9 +143,9 @@ export interface Sources {readonly blueprint:BoundSet;readonly deployment:BoundS
  */
 export interface Observations {readonly now:string|null;readonly maxAttestationAgeMs:number|null;readonly observed:Readonly<Record<string,string>>}
 /**
- * Host inputs for one procedure import. Documents retain the nonce used for their commitment.
+ * Earlier host inputs for a Procedure import. The supplied inventory carries its own attempt; the boundary and phase are supplied outside it.
  * @deprecated Before the next major version, supply a typed inventory and the host's independently
- * expected Deployment, attempt, boundary, and import point.
+ * expected attempt, boundary, and phase using ProcedureInventoryInputs.
  */
 export interface ProcedureInputs {
   readonly inventory: {

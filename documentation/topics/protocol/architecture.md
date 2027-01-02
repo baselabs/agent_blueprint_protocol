@@ -5,19 +5,20 @@
 
 This guide is for implementers and host teams. You will learn how the three artifacts, two implementations, and shared conformance corpus fit together.
 
-The protocol defines three artifact types: a Blueprint, a Deployment Manifest, and a Federation TaskEnvelope. Reconciliation consumes the first two. Federation decoding uses its own carrier and state codecs.
+A host imports a Blueprint and Deployment Manifest together. Federation
+TaskEnvelopes use a separate path for task and receipt verification.
 
 ## Pipeline
 
-Reconciliation runs the eight stages in the order shown: canonical, digest, negotiation, structure, portability, signatures, bind, then bounds. A failure returns a typed error. A successful pass returns Evidence.
+The host obtains the canonical artifacts and prepares its own trust pins,
+policy, clock, lifecycle and observed inventory. The verifier checks the
+two byte snapshots, signatures, lifecycle, release, supported semantics,
+binding observations and bounds. See [host integration](../../how-to/host-integration.md)
+for the inputs and their sources.
 
-Before reconciliation, the host supplies the supported revision and fields,
-held schemas, trusted keys, configured bounds, clock, and any observations
-it needs to compare. For a critical procedure, it also supplies a build
-inventory and the other attempt inputs. See [host integration](../../how-to/host-integration.md).
-
-The host applies local policy to the resulting evidence. Authorization
-stays separate.
+The host retains the scope of its successful strict import, then uses the
+scope to read comparison facts and check calls. It applies those facts
+alongside its live policy. Authorization stays separate.
 
 ## Implementations and corpus
 

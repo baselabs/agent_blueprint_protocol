@@ -17,7 +17,9 @@ The verifier treats artifact bytes and caller-supplied data as untrusted input. 
 | Unknown core members or unsupported revisions | Reject values outside the declared artifact vocabulary. |
 | Unsupported critical extensions | Apply registry negotiation and return a typed denial. |
 | Invalid extension schemas | Check schema shape and the registered schema identity. |
-| Invalid signatures | Verify the entry against caller-supplied Ed25519 public keys. |
+| Invalid or misplaced signatures | Compare each artifact's purpose and digest under the host's independently scoped Ed25519 pins. |
+| Stale or mismatched installation evidence | Check deployment-bound build and adapter observations against the configured ages and signed identities. |
+| Changed request on return | Compare the saved pre-send commitment before validating the result. |
 | Private or environment-specific values | Apply structural portability checks. |
 | Federation commitment verification | Return a typed conflict for an inconsistent terminal commitment. |
 
@@ -25,7 +27,10 @@ The conformance corpus includes cases for these checks. See the security and pri
 
 ## What verification never decides
 
-A successful result does not establish tenancy, live policy, authority, effect ownership, execution, billing, or evaluation truth. It does not run an agent or grant permission. The consuming host makes its own decisions.
+Authorization stays separate. The host establishes tenancy, live policy,
+authority, effect ownership, execution, billing and evaluation truth. See
+[host integration](../../how-to/host-integration.md) for the independent
+inputs a strict import compares.
 
 The library uses only keys supplied by the caller. It verifies bytes against those keys, but it does not discover keys or establish who controls them.
 

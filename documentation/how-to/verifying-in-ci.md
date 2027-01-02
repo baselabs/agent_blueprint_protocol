@@ -64,7 +64,7 @@ bytes, structure, portability, and digest. Check signatures and compare the
 pair in a separate step. A terminal TaskEnvelope takes the receipt path and
 requires the receiver's trusted key file. Supply `--keys` with a JSON object
 whose `keys` array contains records with `key_id` and `key` (raw Ed25519 public
-bytes in unpadded base64url). This differs from the pair script's host config.
+bytes in unpadded base64url). Use the pair check for Blueprint and Deployment signatures.
 
 A minimal GitHub Actions workflow, for a project that commits the two canonical files, is:
 
@@ -87,107 +87,60 @@ If your project generates artifacts, run its producer build before these checks.
 
 ### Check a pair with host inputs
 
-Install `@agent-blueprint-protocol/verifier@1.6.0-rc.1`. Save this complete script as `verify-pair.mjs`. The third argument is a host-owned JSON configuration file. Public keys and observations must come from the host's trusted inventory; copying the artifact's declarations would only demonstrate equality. Do not put private keys in this file.
+Run the same strict import as your host against the producer's canonical
+files. Install the package with the [TypeScript tutorial](../tutorials/typescript.md).
+Save this entry point as `verify-pair.mjs`. Its third argument is the
+path to a trusted ES module whose default export is an async function
+returning the host's `ImportInputs`. Use the complete worked example
+to construct the inputs from your own trust store and environment.
+
+```sh
+node verify-pair.mjs blueprint.json deployment.json host-inputs.mjs
+```
 
 ```js
 import { readFileSync } from "node:fs";
-import { decodeBlueprint, decodeDeployment, reconcile } from "@agent-blueprint-protocol/verifier";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  decodeCheckedBlueprint, decodeCheckedDeployment, importEvidence, importScope, strictImport,
+} from "@agent-blueprint-protocol/verifier";
 
-const [blueprintPath, deploymentPath, configPath] = process.argv.slice(2);
-if (!blueprintPath || !deploymentPath || !configPath) {
-  throw new Error("Usage: node verify-pair.mjs <blueprint.json> <deployment.json> <host-inputs.json>");
+const [blueprintPath, deploymentPath, inputsPath] = process.argv.slice(2);
+if (!blueprintPath || !deploymentPath || !inputsPath) {
+  throw new Error("Usage: node verify-pair.mjs <blueprint> <deployment> <host-inputs.mjs>");
 }
-const config = JSON.parse(readFileSync(configPath, "utf8"));
-const blueprint = decodeBlueprint(readFileSync(blueprintPath));
-const deployment = decodeDeployment(readFileSync(deploymentPath));
-if (!blueprint.ok) throw new Error(blueprint.error.code);
-if (!deployment.ok) throw new Error(deployment.error.code);
-const result = reconcile(blueprint.value, deployment.value, {
-  hostBounds: config.hostBounds,
-  support: {
-    revisions: new Set(config.revisions), coreFields: new Set(config.coreFields),
-    registry: config.registry, schemas: config.schemas,
-  },
-  keys: config.keys.map(key => ({
-    keyId: key.keyId, algorithm: "ed25519", key: Buffer.from(key.keyBase64url, "base64url"),
-  })),
-  protectedClamp: config.protectedClamp,
-  observations: config.observations,
-  procedure: config.procedure,
-});
-if (!result.ok) throw new Error(result.error.code);
-const evidence = result.value;
-const verifiedSignatures = [];
-for (const artifact of ["blueprint", "deployment"]) {
-  const signature = evidence.checks.find(c => c.surface === "signatures" &&
-    c.subject.length === 1 && c.subject[0] === artifact);
-  if (signature?.verified === true) verifiedSignatures.push(artifact);
-  if (config.requireSignatures && signature?.verified !== true) {
-    throw new Error("Required artifact signature remains unverified");
-  }
-}
-const binding = evidence.checks.find(c => c.surface === "bind" &&
-  c.subject.length === 1 && c.subject[0] === "deployment");
-const detail = binding?.detail;
-for (const kind of config.requiredBindingChecks) {
-  if (detail === null || typeof detail !== "object" || Array.isArray(detail) ||
-      !Array.isArray(detail.checked) || !detail.checked.includes(kind)) {
-    throw new Error("Required binding check remains unverified");
-  }
-}
-console.log(JSON.stringify({
-  verified_signatures: verifiedSignatures,
-  effective_bounds: evidence.effective_bounds, clamps: evidence.clamps,
-  not_verified: evidence.not_verified,
-}));
+const { default: readHostInputs } = await import(pathToFileURL(resolve(inputsPath)).href);
+const inputs = await readHostInputs();
+const blueprint = decodeCheckedBlueprint(readFileSync(blueprintPath));
+const deployment = decodeCheckedDeployment(readFileSync(deploymentPath));
+if (!blueprint.ok) throw new Error(JSON.stringify(blueprint.error));
+if (!deployment.ok) throw new Error(JSON.stringify(deployment.error));
+
+const checked = strictImport(blueprint.value, deployment.value, inputs);
+if (!checked.ok) throw new Error(JSON.stringify(checked.error));
+const scope = importScope(checked.value);
+if (!scope.ok) throw new Error(JSON.stringify(scope.error));
+const evidence = importEvidence(checked.value, scope.value);
+if (!evidence.ok) throw new Error(JSON.stringify(evidence.error));
+console.log(JSON.stringify({ scope: scope.value, acknowledgments: evidence.value.acknowledgments }));
 ```
 
-This example `host-inputs.json` is runnable with the unsigned samples shipped by the [npm package](../tutorials/typescript.md). It deliberately requires no signatures or optional binding observations:
+In Elixir, use `Blueprint.decode_checked/2`, `Deployment.decode_checked/2`
+and `Reconcile.strict_import/3` with the same policy and observations.
 
-```json
-{
-  "revisions": [1], "coreFields": [], "registry": {}, "schemas": {}, "keys": [],
-  "hostBounds": {
-    "max_attempts": 2, "max_concurrency": 2,
-    "max_cost": {"amount": 1000, "currency": "USD"},
-    "max_depth": 8, "max_descendants": 64, "max_elapsed_ms": 60000,
-    "max_fan_out": 4, "max_tokens": 100000,
-    "classification_ceiling": {"ordinal": "internal", "markers": []},
-    "disclosure_ceiling": "none", "effect_impact_ceiling": "ordinary",
-    "authority_trait": "none", "approval_trait": "none"
-  },
-  "protectedClamp": "acknowledge",
-  "observations": {"now": null, "maxAttestationAgeMs": null, "observed": {}},
-  "requireSignatures": false,
-  "requiredBindingChecks": []
-}
-```
+Pin each signer under the expected artifact purpose and scope. Provision
+keys and the release rule through a trusted channel. Collect timestamped
+lifecycle, installed builds, and descriptor and schema observations from
+the environment under check. Where Procedure is critical, include the
+held schema in Deployment support and the independent expected attempt,
+boundary and phase in the inventory inputs.
 
-```sh
-node verify-pair.mjs node_modules/@agent-blueprint-protocol/verifier/dist/examples/echo-blueprint.json node_modules/@agent-blueprint-protocol/verifier/dist/examples/echo-deployment.json host-inputs.json
-```
-
-For the signed example, copy the exported artifacts into your build inputs.
-Keep the host inputs separately. Before editing the example host inputs, run
-the same script with the signed pair and `keys: []`. It exits nonzero with
-`signature_key_unsupported` even if `requireSignatures` is `false`.
-
-```sh
-node verify-pair.mjs blueprint.json deployment.json host-inputs.json
-```
-
-The host operator obtains `public-key.json` through an authenticated channel
-and confirms it belongs to the intended signer. Add that record to `keys` and
-set `requireSignatures` to `true`, then rerun the command. A successful signed
-pair lists both `"blueprint"` and `"deployment"` in `verified_signatures`.
-The record contains the key ID and unpadded base64url public bytes.
-
-If CI requires descriptor and binding-age checks, supply independent values
-in `observations` and list `binding_descriptors` and `binding_staleness` in
-`requiredBindingChecks`. For a Manifest with the critical procedure extension,
-include its held schema in `schemas` and the host's attempt-scoped
-`ProcedureInputs` in `procedure`. See [host integration](host-integration.md)
-for the input sources.
+If a required observation is absent, the command exits nonzero. To permit
+an omission, configure exactly that check in policy and supply its
+matching acknowledgment. See [host integration](host-integration.md) for
+the inventory and [reading evidence](reading-evidence.md) for the scope
+and output.
 
 ## Check a verifier implementation
 

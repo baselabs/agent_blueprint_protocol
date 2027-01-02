@@ -155,8 +155,9 @@ defmodule AgentBlueprintProtocol.Evidence do
   @doc """
   Constructs an Evidence value from caller-supplied fields.
 
-  The struct alone establishes no verification provenance. Read evidence
-  returned by a verification call for the inputs you checked. See
+  The following examples construct a data value. To establish strict import
+  provenance, obtain evidence with `AgentBlueprintProtocol.Reconcile.evidence/2`
+  and the independently retained scope. See
   [reading evidence](../../documentation/how-to/reading-evidence.md).
 
   ## Example

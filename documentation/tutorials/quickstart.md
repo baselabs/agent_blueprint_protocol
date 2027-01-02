@@ -41,8 +41,8 @@ A [Blueprint](../topics/protocol/glossary.md) is a JSON artifact that describes 
 ```elixir
 example_path = Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json")
 bytes = File.read!(example_path)
-{:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(bytes)
-AgentBlueprintProtocol.canonical_bytes(blueprint) == {:ok, bytes} # => true
+{:ok, blueprint} = AgentBlueprintProtocol.Blueprint.decode_checked(bytes)
+AgentBlueprintProtocol.Blueprint.canonical_bytes(blueprint) == {:ok, bytes} # => true
 ```
 
 The last expression returns:
@@ -58,7 +58,7 @@ Decoding checks canonical encoding, structure, portability, and the declared dig
 Fallible calls return `%AgentBlueprintProtocol.Error{}` values. This input has an unknown top-level member:
 
 ```elixir
-{:error, %AgentBlueprintProtocol.Error{} = error} = AgentBlueprintProtocol.decode_blueprint(~s({"unknown":true}))
+{:error, %AgentBlueprintProtocol.Error{} = error} = AgentBlueprintProtocol.Blueprint.decode_checked(~s({"unknown":true}))
 
 error.code # => :unknown_member
 ```

@@ -5,15 +5,17 @@ defmodule AgentBlueprintProtocol do
   @moduledoc """
   The facade decodes and verifies protocol artifacts through the Elixir reference implementation.
 
-  Use it when an application needs artifact codecs and combined verification calls.
-
-  This module does not authorize operations.
+  Decode the received bytes with `Blueprint.decode_checked/2` and
+  `Deployment.decode_checked/2`, then use `strict_import/3` with the host's
+  own policy and observations. See the
+  [host integration guide](../documentation/how-to/host-integration.md).
+  Authorization stays separate.
 
   ## Example
 
   ```elixir
   bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
-  match?({:ok, %AgentBlueprintProtocol.Blueprint{}}, AgentBlueprintProtocol.decode_blueprint(bytes))
+  match?({:ok, %AgentBlueprintProtocol.Blueprint.Checked{}}, AgentBlueprintProtocol.Blueprint.decode_checked(bytes))
   ```
   """
   @moduledoc since: "1.0.0"
@@ -148,7 +150,9 @@ defmodule AgentBlueprintProtocol do
   @spec reconcile(Blueprint.t(), Deployment.t(), Reconcile.Inputs.t()) ::
           {:ok, AgentBlueprintProtocol.Evidence.t()} | failure()
   @doc """
-  Runs the composed verification pass for a Blueprint and Deployment pair.
+  Runs the older composed verification pass for a Blueprint and Deployment
+  pair. See the [migration table](../documentation/how-to/upgrading.md) for
+  its scope and the checked replacement.
 
   ## Example
       iex> with {:ok, blueprint} <- AgentBlueprintProtocol.Blueprint.decode(File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))), {:ok, deployment} <- AgentBlueprintProtocol.Deployment.decode(File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-deployment.json"))), {:ok, host_bounds} <- AgentBlueprintProtocol.BoundsAlgebra.from_deployment(deployment), inputs = %AgentBlueprintProtocol.Reconcile.Inputs{host_bounds: host_bounds, support: %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1]), core_fields: MapSet.new([])}, keys: [], protected_clamp: :acknowledge, observations: %AgentBlueprintProtocol.Deployment.Observations{}}, do: match?({:ok, %AgentBlueprintProtocol.Evidence{}}, AgentBlueprintProtocol.reconcile(blueprint, deployment, inputs))

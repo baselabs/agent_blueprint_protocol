@@ -111,10 +111,8 @@ defmodule AgentBlueprintProtocol.Blueprint do
   @doc """
     Returns the sorted Blueprint Core member names for a supported protocol revision.
 
-    Hosts that support every core field of a revision declare the union of
-    `AgentBlueprintProtocol.Blueprint.members/1` and
-    `AgentBlueprintProtocol.Deployment.members/1` in
-    `AgentBlueprintProtocol.Negotiation.Support.core_fields`.
+    Use the supported names for this artifact side in
+    `AgentBlueprintProtocol.Negotiation.StrictSupport.core_fields`.
 
     Revisions 1 and 2 share the same members. Other integers return `:protocol_revision_unsupported`
     with subject `["protocol_revision"]`; non-integers return `:invalid_type`.

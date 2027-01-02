@@ -12,22 +12,16 @@
 Agent Blueprint Protocol gives developers a portable format for describing an
 agent and checking a deployment against that description. A Blueprint declares
 capabilities and bounds. A Deployment Manifest binds the Blueprint to an
-environment, and a Federation TaskEnvelope carries task facts between supported
-transports. Verification reports protocol facts. Authorization stays with the
-host.
+environment. A Federation TaskEnvelope carries task facts between supported
+transports.
 
-- Check a Blueprint's release identity and a Manifest's binding to it before import.
-- Reconcile declared and host limits. Effect impact retains the strictest
-  obligation. A Blueprint that declares `secret` and a host that declares
-  `ordinary` yield `secret` without a clamp.
-- Check independently observed tool descriptor digests against Manifest bindings.
-  The producer and host agree on the bytes they hash. Freshness checks compare the
-  binding's `attested_at` against the host clock and maximum age.
-- Verify signatures with independently trusted keys. The host decides which
-  publisher a key represents and requires positive evidence for each check it
-  needs. Compare installed builds separately for ordinary imports. A critical
-  procedure declaration requires its own attempt-scoped inputs.
+- Strictly import a Blueprint and Deployment against independent signer and release pins.
+- Compare installed builds, adapter descriptors and schemas using timestamped host observations.
+- Check the selected operation before sending and validate the result against the saved request on return.
 - Exchange task records over A2A or MCP and verify signed terminal receipts.
+
+Authorization stays separate. See the [host integration guide](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/host-integration.html)
+for the checks, required inputs and worked paths.
 
 ## Install
 
@@ -50,8 +44,8 @@ Start `iex -S mix` in your Mix project.
 ```elixir
 example_path = Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json")
 bytes = File.read!(example_path)
-{:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(bytes)
-AgentBlueprintProtocol.canonical_bytes(blueprint) == {:ok, bytes} # => true
+{:ok, blueprint} = AgentBlueprintProtocol.Blueprint.decode_checked(bytes)
+AgentBlueprintProtocol.Blueprint.canonical_bytes(blueprint) == {:ok, bytes} # => true
 ```
 
 The example verifies the declared digest during decoding and re-encodes the
@@ -61,6 +55,7 @@ is a separate step.
 ## Documentation
 
 - [Tutorials](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/quickstart.html) and the [TypeScript tutorial](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/typescript.html)
+- [Run the Elixir walkthrough in Livebook](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/documentation/tutorials/livebooks/abp-walkthrough.livemd)
 - [Topics](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/architecture.html)
 - [How-to guides](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/host-integration.html)
 - [API reference](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/api-reference.html) and [protocol specification](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/protocol.html)

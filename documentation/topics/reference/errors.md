@@ -7,7 +7,10 @@ This reference is for consumers handling verifier failures. It lists all 74 erro
 
 Elixir returns one `%AgentBlueprintProtocol.Error{code, subject, detail}` struct for every failure. TypeScript returns an error with the same code and subject information. A ceiling error is represented in Elixir as `{:ceiling, key}` and as `ceiling:<key>` in JSON results and TypeScript.
 
-Subjects contain schema-defined member names and array indexes where available. They do not contain input values or unknown member names. Denials carry no free-text detail.
+Subjects locate the failed check using schema-defined paths, array indexes,
+or scoped operation and namespace identifiers. They omit raw input
+payloads. For strict import and call examples, see
+[handling errors](../../how-to/handling-errors.md).
 
 | Code | Check that emits it | What to do |
 |---|---|---|
@@ -15,14 +18,14 @@ Subjects contain schema-defined member names and array indexes where available. 
 | audience_mismatch | Federation commitment verification | Correct the commitment inputs. |
 | base64url_invalid | Base64url decoder | Use only unpadded base64url characters. |
 | base64url_padded | Base64url decoder | Remove padding from the encoded value. |
-| binding_attestation_stale | Deployment binding check | Review the binding data and supplied observations. |
+| binding_attestation_stale | Deployment binding or call check | Check the signed attestation time, host observation time, clock and required ages. |
 | binding_descriptor_mismatch | Deployment binding check | Align the descriptor with the declared binding. |
-| binding_incomplete | Deployment binding check | Supply the binding inputs required by the operation. |
+| binding_incomplete | Deployment, Procedure or call check | Review operation coverage, required observations or expected Procedure context at the subject. |
 | bound_source_missing | Bounds intersection | Supply the named bound source. |
 | bound_unit_mismatch | Bounds intersection | Use compatible units for the bound values. |
 | bound_unknown | Bounds algebra validation | Use a bound name in the supported vocabulary. |
 | bound_value_invalid | Bounds validation | Correct the bound's type or allowed value. |
-| ceiling:bytes | Bounded JSON decoder | Reduce input below the 5,000,000-byte maximum. |
+| ceiling:bytes | Bounded decoder or canonical encoder | Fit input or output within the applicable byte ceiling. |
 | ceiling:depth | Bounded JSON decoder | Reduce nesting below the depth maximum of 64. |
 | ceiling:items | Bounded JSON decoder | Reduce array items below the per-array maximum of 10,000. |
 | ceiling:key | Bounded JSON decoder | Shorten keys below the 1,000-byte maximum. |
@@ -65,10 +68,10 @@ Subjects contain schema-defined member names and array indexes where available. 
 | invalid_number | JSON decoder | Correct the number syntax. |
 | invalid_syntax | JSON decoder | Correct the JSON syntax. |
 | invalid_type | Artifact or API validation | Use the required JSON or argument type. |
-| lifecycle_state_invalid | Deployment validation | Use a declared lifecycle state. |
+| lifecycle_state_invalid | Deployment validation, strict import or call check | Review the artifact state, lifecycle snapshot and host clock. |
 | missing_ceiling | Bounds validation | Supply the required operational bound. |
 | missing_required_field | Artifact validation | Add the required member. |
-| no_authoritative_recovery | Effect binding check | Review the effect owner's recovery value. |
+| no_authoritative_recovery | Effect binding or call check | Review the observed recovery interface, status lookup, build and effect-owner adapter. |
 | non_canonical_bytes | Canonical byte check | Encode the artifact in canonical JSON form. |
 | nonportable_content | Portability validation | Remove the value identified by the check. |
 | number_not_double_expressible | JSON decoder | Use a number representable by the JSON profile. |
