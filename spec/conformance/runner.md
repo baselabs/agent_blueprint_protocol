@@ -89,7 +89,16 @@ nullable decoder override object; wrong shapes reach the bounds denial.
 
 `domain` selects `blueprint_content`, `deployment_content`,
 `federation_envelope`, `signature`, `extension_schema`, `extension_registry`,
-`conformance_report`, or `corpus_index`.
+`conformance_report`, `corpus_index`, `artifact_snapshot`,
+`signer_fingerprint`, `import_policy`, `import_input`, `binding_schema`,
+`procedure_inventory`, `call_argument`, `call_input`, or `call_result`.
+The binding-schema and call-argument cases verify their own domain and
+refuse the same digest under a different domain.
+
+The `reconcile` projection credits completeness only when every declared
+operation has a binding. It credits recovery coverage only when every
+declared mutation has a binding. A partial manifest can still reconcile
+with explicit omissions in both the bind check and `not_verified`.
 
 Support members: `revisions` (integer array, default `[1]`), `core_fields` (string array,
 default empty), `registry` (namespace-to-entry object), `schemas` (namespace-to-schema
@@ -143,8 +152,8 @@ Negotiation and extension resolution project a nonempty subject for
 `extension_payload_forbidden` and `protocol_revision_unsupported` when one is present. An expected valid
 result has `verdict: valid` and one or more projected fields. Legacy cases
 may pin a subset of the projection. Numbers compare by mathematical value.
-
-Legacy byte fields accept their exact UTF-8 string or base64url spelling.
+Plain-text projections compare exactly. Legacy byte fields accept their
+exact UTF-8 string or base64url spelling.
 A results document always uses base64url for byte-bearing projections.
 
 Every signature case with a decodable 64-byte signature also projects
@@ -157,13 +166,15 @@ including `ceiling:<key>`.
 The aggregate report remains one JCS object, without a trailing newline:
 `format`, `corpus_digest`, `total`, `agreed`, `disagreed`, `agreement`, and
 `exit_status`. Its format is `agent-blueprint-protocol-conformance-report`.
-Agreement requires a nonzero total and zero disagreements.
+An aggregate report requires exactly one result for every case in its
+corpus file. Agreement requires a nonzero total and zero disagreements.
 
 A results document is JCS with no trailing newline, format
 `agent-blueprint-protocol-conformance-results`, `corpus_digest`,
 `registry_digest`, and `results` sorted by case id. Each row has `id`,
 `surface`, and `result` (the implementation's complete projection including
-`verdict`). It has no implementation identity. The certified document is
+`verdict`). It has no implementation identity. The CLI uses the same execution to
+produce the results and determine agreement. The certified document is
 `spec/conformance/certified-results.json`.
 
 For reconcile, any other `now` value denies `invalid_type` with subject

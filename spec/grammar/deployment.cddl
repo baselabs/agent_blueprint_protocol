@@ -37,7 +37,7 @@ tool-binding-element = {
   logical_operation: identity-string
   adapter_identity: identity-string
   descriptor_digest: tagged-digest
-  schema_digest: tagged-digest
+  schema_digest: tagged-digest ; revision 2: JCS argument_schema/result_schema under binding-schema
   attested_at: tstr          ; RFC 3339 Z-form
 }
 

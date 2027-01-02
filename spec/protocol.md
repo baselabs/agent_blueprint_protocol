@@ -229,12 +229,10 @@ cases on `extension.resolve`.
 `created_at`, binding `attested_at`, and lifecycle timestamp members use a
 calendar-valid RFC 3339 profile: exactly `YYYY-MM-DDTHH:MM:SSZ`, four-digit
 year, uppercase `T` and `Z`, whole seconds, no offset, fraction, leap second,
-or zone annotation. Verifiers check the timestamp format and never judge
-its time.
-
-Signature `created_at` is authenticated and never compared to a clock by
-signature verification or reconcile. The signature algorithm cases and
-`reconcile-partial-observations` exercise these distinctions.
+or zone annotation. Decoding checks timestamp format. Standalone signature
+verification and permissive reconciliation authenticate signature
+`created_at`. Strict import also compares it to the host clock, maximum
+signature age and signing key validity (§13).
 
 ### Decoder limits
 
@@ -309,13 +307,14 @@ under the profile maxima before encoder bounds are applied.
 ## 5. Digest
 
 ```
-digest_bytes = SHA-256( UTF8(domain_separator) || zero_octet || UTF8(JCS(digest_input)) )
+digest_bytes = SHA-256( UTF8(domain_separator) || zero_octet || preimage_bytes )
 ```
 
-`digest_input` is the artifact object minus `content_digest` (or
-`deployment_digest`), `signatures`, and `attestations`: everything
-else is covered, including extensions and unknown-but-optional
-extension payloads retained verbatim.
+For artifact content digests, `preimage_bytes` is the UTF-8 JCS encoding
+of the artifact object with `content_digest` (or `deployment_digest`),
+`signatures`, and `attestations` removed. It covers extensions and
+unknown-but-optional extension payloads retained verbatim. For checked
+calls, §10 defines the preimage bytes for arguments, commitments, and results.
 
 | Purpose | Separator |
 |---|---|
@@ -327,6 +326,15 @@ extension payloads retained verbatim.
 | Extension registry | `agent-blueprint-protocol/extension-registry` |
 | Conformance report | `agent-blueprint-protocol/conformance-report` |
 | Corpus index | `agent-blueprint-protocol/corpus-index` |
+| Full checked artifact | `agent-blueprint-protocol/artifact-snapshot` |
+| Signer fingerprint | `agent-blueprint-protocol/signer-fingerprint` |
+| Strict import policy | `agent-blueprint-protocol/import-policy` |
+| Strict import inputs | `agent-blueprint-protocol/import-input` |
+| Binding schema pair | `agent-blueprint-protocol/binding-schema` |
+| Procedure inventory | `agent-blueprint-protocol/procedure-inventory` |
+| Checked call argument bytes | `agent-blueprint-protocol/call-argument` |
+| Checked call input commitment | `agent-blueprint-protocol/call-input` |
+| Checked call result | `agent-blueprint-protocol/call-result` |
 
 Separators carry no version token: `protocol_revision` is itself a
 covered member. The wire form MUST be the self-identifying tagged string
@@ -428,15 +436,15 @@ never judge its time.
 
 ## 7. Evolution and negotiation
 
-`protocol_revision` is a digest-covered body member. This release is
-revision 1. A consumer's support MUST declare an explicit revision SET
-(never a range); a revision outside the set MUST deny
-`protocol_revision_unsupported`, above-max and below-min alike, both
-fail-closed. Host support cannot enable an unimplemented revision. Required
-fields use the implemented vocabulary for the artifact's declared revision.
-
-Binding requires the revision-1 Blueprint and revision-1 Deployment pair.
-Other pairs require a pairing rule in a future protocol revision.
+`protocol_revision` is a digest-covered body member. Strict import supports
+revisions 1 and 2 for Blueprint and Deployment artifacts. A host declares an
+explicit set of supported revisions for each artifact side. An unsupported or
+unimplemented revision MUST deny `protocol_revision_unsupported`.
+Required fields use the implemented vocabulary for the declared revision.
+Binding requires equal Blueprint and Deployment revisions. Revision 2 is
+opt-in and keeps the revision 1 member vocabulary. It adds the binding schema
+preimage (§10) and per-call meaning of `model_policy` (§13). Other behavior
+continues to use its existing revision.
 
 `required_core_fields` is the producer's declaration of which covered
 core members a consumer must honor. Three checks, all fail-closed:
@@ -731,12 +739,16 @@ The bounded JSON Schema 2020-12 dialect permits exactly `$ref`, `$defs`,
 `type`, `enum`, `const`, `minimum`, `maximum`, `minLength`, `maxLength`,
 `minItems`, `maxItems`, `required`, `properties`, `items`,
 `additionalProperties`, and `oneOf`. Boolean schemas are permitted.
+References are document-local JSON Pointers. Producers MUST use the RFC 6901
+URI fragment spelling. Verifiers percent-decode the fragment as UTF-8 before
+splitting on `/` and expanding `~1` and `~0` within each token. Verifiers also
+accept the legacy unencoded spelling for spaces. Malformed percent escapes
+and invalid UTF-8 deny with `schema_keyword_not_allowed`. Unresolved references
+and cycles deny.
 
-References are document-local JSON Pointers; unresolved references and
-cycles deny. The complexity meter is bounded at 512 and counts visited
-nodes, keywords, branches, and four times maximum path depth. String lengths
-count code points. Keyword evaluation order is the order above with `$defs`
-excluded from evaluation. Corpus references: the valid, unknown-keyword,
+The complexity meter is bounded at 512 and counts visited nodes, keywords,
+branches, and four times maximum path depth. String lengths count code points.
+Keyword evaluation order is the order above with `$defs` excluded from evaluation. Corpus references include the valid, unknown-keyword,
 complexity, reference, type and cardinality cases on `schema.validate_instance`.
 
 ## 10. Compatibility and binding
@@ -752,6 +764,39 @@ Binding verification is a pinned deny-ordered check including
 attestation freshness (`binding_attestation_stale`) and
 descriptor-digest equality (`binding_descriptor_mismatch`: the tool
 rug-pull case). Corpus reference is `reconcile-descriptor-replaced`.
+
+### Revision 2 binding schema
+
+In a revision 2 Deployment, `schema_digest` MUST identify the JCS encoding
+of the closed object `{"argument_schema": document, "result_schema": document}`
+under the `binding-schema` separator and zero octet (§5). Both schemas MUST
+parse under the bounded dialect. Where the Blueprint has a capability with
+the same operation name, its signed schemas MUST equal both observed schemas.
+
+Under revision 1, the adapter schema linkage is undefined. Call checks use
+the signed Blueprint capability schemas and report `adapter schema linkage
+undefined under revision 1`. An effect-only call requires revision 2.
+A revision 1 call for that operation MUST deny `binding_incomplete` at
+`["call", "operation", "adapter_schema_linkage_undefined_revision_1"]`.
+
+### Call commitments
+
+Hash the exact argument bytes under `agent-blueprint-protocol/call-argument`
+to obtain the tagged `argument_digest`. Hash the JCS encoding of the closed
+commitment object under `agent-blueprint-protocol/call-input`. Its members
+are `blueprint_snapshot_digest`, `deployment_snapshot_digest`, `policy_digest`,
+and `call`.
+
+The `call` member contains exactly `id`, `blueprint_digest`,
+`deployment_digest`, `operation`, `kind`, `adapter`, `descriptor_digest`,
+`schema_digest`, `impact`, `maximum_impact`, `classification`,
+`classification_ceiling`, `disclosure_ceiling`, `argument_digest`,
+`effect_owner_adapter`, `recovery_interface_digest`, `attempt`, and
+`execution_boundary`. Each classification contains `ordinal` and `markers`.
+Sort the markers by name. Use null for absent recovery or Procedure
+identities. The host supplies the saved commitment when checking the
+corresponding returned call. Hash the exact checked result bytes under
+`agent-blueprint-protocol/call-result` (§5).
 
 ## 11. Federation profile
 
@@ -1013,9 +1058,11 @@ passes carries a typed signatures detail naming distinct verifying key_ids.
 No free-text detail strings are emitted. Retained or quarantined optional
 extension payloads are not reported as verified payloads.
 
-The binding detail lists checks performed and observations skipped. A bind
-check is false unless every binding has a matching descriptor observation
-and the verifier checks freshness using both `now` and a maximum
+The binding detail lists completed and skipped checks. Completeness
+requires a binding for every declared operation. Effect recovery requires
+coverage of every declared mutation. A bind check is false when either
+coverage is incomplete, any binding lacks a matching descriptor observation,
+or freshness is unchecked. Freshness requires both `now` and a maximum
 attestation age. A future-date check alone does not establish staleness
 verification. An invalid supplied clock MUST deny with `invalid_type`.
 
@@ -1041,6 +1088,101 @@ optional, valid RFC 3339 Z-form whole seconds, inclusive, and compare the
 signed `created_at`. The check runs after receipt-conflict detection;
 malformed pins deny `invalid_type`, and a receipt outside a supplied pin
 denies `invalid_constraint`.
+
+### Strict import
+
+Authorization stays separate.
+
+Check exact received bytes or encode a draft under the supplied parser
+limits. A checked artifact retains the bytes, parser profile and byte source.
+The artifact-snapshot digest hashes the exact canonical bytes, including
+signatures and attestations. Encoded drafts establish encodability and leave
+received-byte equality as an acknowledged omission if the host permits it.
+
+The host supplies a stable import policy and distinct inputs for the current
+clock, lifecycle, observations, Procedure context and acknowledgments. Host
+time and maximum ages use integer milliseconds. Signed artifact timestamps
+use the protocol's whole-second profile. Each
+artifact has an independent signer scope and a nonempty set of required
+fingerprints. The Blueprint's pinned signer scope equals its producer identity.
+The Deployment signer scope comes from a separate host pin. A fingerprint
+hashes the label `Ed25519`, a zero octet and the exact 32 raw public-key bytes
+under the signer-fingerprint separator (§5). Every carried signature must
+verify over the recomputed digest for the artifact and expected purpose.
+All required distinct fingerprints must be present.
+
+A release rule requires a minimum release number or an exact pin. Both rules
+identify the publisher and Blueprint id. The exact pin also requires the
+content digest. A current lifecycle snapshot identifies the active artifacts
+and keys. Check its maximum age and validity, the Deployment activation
+time, and each signing key's validity at signed creation and at the supplied
+clock. Reject future signatures and signatures older than the policy's
+maximum signature age. Maximum age and validity comparisons include their
+endpoints.
+
+Strict negotiation requires support and presence for the consumed core fields
+and for the host- and producer-required fields. Check each supported
+eligibility kind and critical extension against its pinned schema and semantic
+rule. The host selects the rule before inspecting the artifact. Returning
+the rule identity is the verifier's mitigation for an uninformative host
+predicate. Extension facts carry
+side, namespace, lifecycle, schema comparison, disposition and notices.
+A Procedure inventory identifies its manifest and binds the attempt, execution
+boundary and phase. Compare all three context fields to the host expectation.
+The procedure-inventory digest identifies the exact inventory as an output.
+
+Binding returns the exact linked Blueprint release and the operations and
+identities compared. Every host-required operation must have a binding.
+Timestamped observations identify the Deployment digest, operation and adapter.
+Check the signed attestation age and observation age independently. Compare
+installed builds solely with the Deployment's own exact build identities.
+Each bound mutation needs a fresh observed recovery interface and its
+Deployment-pinned build of kind `adapter`. Check the build identity and the
+`effect_owner.adapter_identity` independently and report both comparisons.
+The authoritative declaration alone supplies no recovery observation.
+
+An omitted required check denies. A host may permit a specific omission.
+The supplied acknowledgments must equal the actual omissions by check,
+subject and reason. Policy and input identities hash closed canonical
+records separately. The input identity covers the policy identity, both
+artifact snapshot identities and profiles, supplied observations and
+acknowledgments. Verifiers accept a checked import with the independently
+held scope the host retained from its own import. Results describe the
+comparisons executed and the omissions acknowledged.
+
+Encode the policy and the normalized host inputs separately. Each encoding
+uses the JSON profile limits in §3, including 5,000,000 bytes and 200,000
+nodes. The total is at most 32,000,000 bytes across the two artifact
+snapshots, the policy and host input encodings, the supplied Procedure
+child bytes, and the canonical Procedure documents.
+
+Within strict import, validate policy and host input shape, checked artifacts
+and signatures, lifecycle and release, negotiation and Procedure, binding
+and observations, then bounds and maximum impact. Compare actual omissions
+to acknowledgments after checking present observations. Compare the
+Blueprint before the Deployment where both are subjects of the same stage.
+
+### Call checks
+
+For one call from the checked operation set, supply the artifact, adapter,
+descriptor and schema identities, current clock and lifecycle snapshot.
+Refuse clock or snapshot regression, stale observations and changed
+identities. Check argument and result bytes against the applicable schemas.
+Intersect the per-call impact maximum with the imported rule and return the
+applicable classification, disclosure, approval, authority and recovery
+obligations for the operation. For a returned call, match the commitment the
+host stored before sending. The commitment binds the call identity, artifact
+snapshots, policy, `argument_digest` and the applicable Procedure context
+(§10).
+
+The structural check compares host-supplied current usage and a proposed
+step to the imported attempts, concurrency, fan-out, descendants, depth and
+elapsed time limits. Direct children cannot exceed descendants.
+
+In revision 2, `model_policy` limits apply to one call. The verifier keeps no
+count or sum across calls. The per-call check compares the selected model
+role and declared token and cost maxima in their declared units. An
+incomparable currency denies.
 
 ## 14. Portability
 
