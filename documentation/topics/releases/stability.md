@@ -49,9 +49,8 @@ before final publication.
 | Elixir library and contributor tooling | Elixir 1.20 / OTP 29 / Node 24 | Linux, macOS, Windows |
 | TypeScript library, CLI, and harness | Node 24 and 26 | Linux, macOS, Windows |
 
-The 1.x runtime and compiler floors stay fixed. See the
-[contributor guide](../../../CONTRIBUTING.md#prerequisites) for checkout tooling
-and the [upgrading guide](../../how-to/upgrading.md) for release comparisons.
+The 1.x runtime and compiler floors stay fixed. See
+[Upgrading](../../how-to/upgrading.md) for release comparisons.
 
 ## Security support
 
@@ -77,16 +76,16 @@ a vulnerability. Upgrade unsupported releases to a supported line.
 
 ## Evolution within 1.x
 
-Minor releases add opt-in capabilities while preserving existing bytes,
-defaults, required inputs, and documented return contracts. New protocol
-revisions have their own member and algorithm sets; every earlier revision
-remains accepted for the whole major. New signature algorithms enter only
-through a new revision. New registry namespaces, federation profiles,
-conformance surfaces and cases, CLI modes and flags, notices, evidence
-check kinds and detail variants, and supported runtimes can arrive in 1.x.
-A new corpus is a new census: an earlier claim remains valid for its exact
-corpus digest. Corpus file-count and total-byte caps are runner tooling
-limits, separate from artifact limits, and may rise in a minor release.
+Minor releases add opt-in capabilities while preserving existing bytes, defaults, required
+inputs, and documented return contracts. New protocol revisions have their own member and
+algorithm sets; every earlier revision remains accepted for the whole major. New signature
+algorithms enter only through a new revision. New registry namespaces, federation
+profiles, conformance surfaces and cases, CLI modes and flags, notices, evidence check
+kinds and detail variants, and supported runtimes can arrive in 1.x.
+
+A new corpus is a new census: an earlier claim remains valid for its exact corpus digest.
+Corpus file-count and total-byte caps are runner tooling limits, separate from artifact
+limits, and may rise in a minor release.
 
 An incompatible federation envelope uses a new registered critical namespace
 beside the existing profiles. Existing profiles never retire during 1.x.
@@ -95,6 +94,7 @@ and adapters keep execution version 1 throughout 1.x.
 
 `ErrorCode` and the meaning of every code are closed for all of 1.x.
 New mechanisms reuse an existing code whose meaning fits or wait for 2.0.
+
 Inputs certified under a released census keep their verdicts at the same
 verification-semantics version. A security correction or registry change
 that moves a verdict increments that version, declares it in the release
@@ -116,7 +116,7 @@ an unknown entry as proof. Match Elixir structs only on the fields used:
 case result do
   {:ok, %AgentBlueprintProtocol.Evidence{checks: checks}} ->
     Enum.find(checks, fn
-      %{surface: :signatures, verified: true} -> true
+      %{surface: :signatures, subject: ["deployment"], verified: true} -> true
       _ -> false
     end)
   {:error, %AgentBlueprintProtocol.Error{code: code}} -> {:error, code}

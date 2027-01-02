@@ -9,16 +9,21 @@ livebook:{"persist_outputs":true}
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
+This notebook is for producer developers authoring and signing artifacts.
+
 This notebook starts with the shipped Blueprint and Deployment Manifest, changes their values, recomputes their digests, signs both with a throwaway key, reconciles the pair, and saves canonical files for CI.
 
 ## Before you run
 
-Use a tested [Elixir and OTP combination](../../topics/releases/stability.md#runtime-and-compiler-requirements). You also need an internet connection for the first Hex install. Open this notebook with its Run in Livebook badge, choose a compatible runtime, then evaluate cells from top to bottom. No repository checkout is needed; examples and corpus files are read from the installed Hex package. The `~> 1.6.0-rc.1` requirement permits later 1.6 patch releases. To replay this release's recorded outputs, change the install requirement to `== 1.6.0-rc.1`.
+Use a tested [Elixir and OTP combination](../../topics/releases/stability.md)
+and an internet connection for the first Hex install. Open the notebook in a
+compatible runtime and evaluate the cells in order. The pinned package
+supplies the example and corpus files.
 
 The first cell installs the published package. Resources are read from the installed application with `Application.app_dir/2`.
 
 ```elixir
-Mix.install([{:agent_blueprint_protocol, "~> 1.6.0-rc.1"}])
+Mix.install([{:agent_blueprint_protocol, "== 1.6.0-rc.1"}])
 ```
 
 Locate the shipped examples from the installed package or the current source checkout.
@@ -147,7 +152,7 @@ deployment_value =
 
 %{
   digest: deployment_digest,
-  binds_changed_release: Deployment.binds?(deployment, blueprint),
+  binds_changed_digest: Deployment.binds?(deployment, blueprint),
   canonical_byte_size: byte_size(deployment_bytes)
 }
 ```
@@ -158,7 +163,7 @@ deployment_value =
 %{
   digest: "sha-256:F9n_bnRsD_pTbtsFk6uwRgx3pgQpDfGcXNVRhvwyBcs",
   canonical_byte_size: 2539,
-  binds_changed_release: true
+  binds_changed_digest: true
 }
 ```
 
@@ -350,16 +355,31 @@ The fully signed pair still leaves descriptor observations, binding freshness, a
 
 ## Save and reload the deliverables
 
-This creates a named user output directory, `abp-artifacts`, in the runtime's current directory. Choose a new directory name for a new run; the cell refuses to overwrite existing artifacts. With a remote Livebook runtime, download these two files from that runtime to use them in your project. The signing key stays in memory and is not written.
+The export creates a fresh directory in the Elixir runtime's working directory.
+It keeps the Blueprint, Manifest, and public verification record after exit.
+For a remote runtime, download all three files to the machine running CI.
+Give the public record to the host operator through an authenticated channel.
+The host validates the record before adding it to its trust configuration.
 
 ```elixir
-output_dir = Path.expand("abp-artifacts")
-:ok = File.mkdir(output_dir)
-System.at_exit(fn _status -> File.rm_rf!(output_dir) end)
+suffix = Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
+output_dir = Path.expand("abp-artifacts-#{suffix}")
+File.mkdir!(output_dir)
 blueprint_output = Path.join(output_dir, "blueprint.json")
 deployment_output = Path.join(output_dir, "deployment.json")
-:ok = File.write(blueprint_output, signed_bytes)
-:ok = File.write(deployment_output, signed_deployment_bytes)
+public_key_output = Path.join(output_dir, "public-key.json")
+File.write!(blueprint_output, signed_bytes, [:exclusive])
+File.write!(deployment_output, signed_deployment_bytes, [:exclusive])
+
+File.write!(
+  public_key_output,
+  :json.encode(%{
+    "keyId" => public_key_record.key_id,
+    "keyBase64url" => Base.url_encode64(public_key_record.key, padding: false)
+  }),
+  [:exclusive]
+)
+
 {:ok, reloaded_blueprint} = AgentBlueprintProtocol.decode_blueprint(File.read!(blueprint_output))
 
 {:ok, reloaded_deployment} =
@@ -371,26 +391,19 @@ deployment_output = Path.join(output_dir, "deployment.json")
 {:ok, _reloaded_evidence} =
   AgentBlueprintProtocol.reconcile(reloaded_blueprint, reloaded_deployment, inputs)
 
-%{files: ["abp-artifacts/blueprint.json", "abp-artifacts/deployment.json"], reloaded_pair: true}
+%{output_dir: output_dir, reloaded_pair: true}
 ```
 
-<!-- livebook:{"output":true} -->
-
-```
-%{
-  files: ["abp-artifacts/blueprint.json", "abp-artifacts/deployment.json"],
-  reloaded_pair: true
-}
-```
-
-With Node.js 24 or newer, run these commands from the directory containing `abp-artifacts`:
+With Node.js 24 or newer, change to the directory printed as `output_dir`
+and check the two artifact files.
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact abp-artifacts/blueprint.json
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact abp-artifacts/deployment.json
+npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact blueprint.json
+npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact deployment.json
 ```
 
-Both print a valid artifact report and exit `0`. This CLI mode performs decoding checks. It does not use keys or reconcile the pair. The [CI guide](../../how-to/verifying-in-ci.md) adds those checks when required. Download or copy the files into your project before closing the runtime. The walkthrough owns `abp-artifacts` and removes it on runtime exit; run the CLI while the runtime remains open.
+Both commands print a valid artifact report and exit `0`. Use the
+[CI guide](../../how-to/verifying-in-ci.md) to verify the signatures and the pair with host inputs.
 
 ## Three producer errors
 

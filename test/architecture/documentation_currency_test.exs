@@ -15,64 +15,49 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   @typescript_path "documentation/tutorials/typescript.md"
   @last_bare_release %Version{major: 1, minor: 5, patch: 0}
 
-  test "contributor release instructions describe dispatch, refusal, and maintainer-created tags" do
+  test "release instructions reserve publication for the release operator" do
     for path <- ["AGENTS.md", "CONTRIBUTING.md"] do
       source = File.read!(path)
-      assert source =~ "dispatch", path
-      assert source =~ "publish", path
+      assert source =~ "release operator", path
+      assert source =~ "release_commit", path
+      assert source =~ "qualified", path
+      assert source =~ "default branch", path
+      assert source =~ "Contributors and", path
+      assert source =~ "agents never publish, tag, deploy, or dispatch workflows.", path
       refute source =~ "The tag starts the publish workflow", path
       refute source =~ "rerun the workflow on the same tag", path
       refute source =~ "deploys `site/` on tags", path
       refute source =~ "workflow_run", path
-      refute source =~ "DevOps owner", path
+      refute source =~ "DevOps", path
+      refute source =~ "infrastructure owner", path
     end
 
     contributing = File.read!("CONTRIBUTING.md")
-
     assert contributing =~
              "A second dispatch with the same `release_commit` finishes a held release"
 
-    assert contributing =~ "new tag"
     assert contributing =~ "baselabs_agent_blueprint_protocol-v<version>"
     assert contributing =~ "baselabs_agent_blueprint_protocol_verifier-v<version>"
     assert contributing =~ ~r/Existing bare\s+tags remain valid/
     assert contributing =~ "No workflow creates a release or tag"
     assert contributing =~ "environment `publish`"
-    assert contributing =~ ~r/environment admits only the\s+default branch/
-    refute contributing =~ "maintainer review"
     assert contributing =~ "kci/**"
-    assert contributing =~ "qualified"
     assert contributing =~ "scripts/toolchain.sh"
-
-    assert contributing =~ "shared Hex action qualifies the package and ExDoc archives"
-    assert contributing =~ "`HEX_ORG_KEY_PUBLISH_API_READ` is an environment secret"
-    assert contributing =~ "same OTP application"
-
+    assert contributing =~ ~r/hex action qualifies the package and ExDoc archives/i
     assert contributing =~ "`github-pages` environment"
     assert contributing =~ "Pages accepts only `workflow_dispatch`"
     assert contributing =~ "No tag push or workflow event starts Pages"
   end
 
-  test "contributor release instructions identify a qualified commit independently of dispatch head" do
-    for path <- ["AGENTS.md", "CONTRIBUTING.md"] do
-      source = File.read!(path)
-      assert source =~ "release_commit", path
-      assert source =~ "qualified", path
-      assert source =~ ~r/same `release_commit` (to finish|finishes) a held release/, path
-      refute source =~ "without inputs", path
-      refute source =~ "no inputs", path
-      refute source =~ "does not re-check `qualified`", path
-    end
-
-    assert File.read!("AGENTS.md") =~ "landing head"
-
+  test "consumer provenance checks cover the downloaded release without dispatch instructions" do
     verification = File.read!("documentation/how-to/verifying-releases.md")
-    assert verification =~ "qualified commit"
     assert verification =~ "release.json"
     assert verification =~ "GitHub release"
-    assert verification =~ "release_commit"
     assert verification =~ "sha256sum --check SHA256SUMS"
-    refute verification =~ "landing head"
+    assert verification =~ ~S("agent-blueprint-protocol-verifier-$VERSION.tgz")
+    assert verification =~ ~S(git -C "$SOURCE_CHECKOUT" fetch)
+    refute verification =~ "npm pack"
+    refute verification =~ "mix hex.package fetch"
     refute verification =~ "workflow_dispatch"
   end
 
@@ -89,40 +74,15 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
              Enum.join(offenders, "\n")
   end
 
-  test "the migration checklist distinguishes historical and current verification semantics" do
-    metadata = Jason.decode!(File.read!("priv/release-metadata.json"))
-    history = Jason.decode!(File.read!("priv/release-history.json"))
-    historic = Enum.find(history["rows"], &(&1["package_version"] == "1.0.0"))
-    current = metadata["verification_semantics_version"]
+  test "upgrading starts from the released package and distinguishes replay identity" do
+    current = current_version()
+    upgrade = File.read!("documentation/how-to/upgrading.md")
 
-    # Include the current candidate so a new semantics version has a starting
-    # point before its first final release. Skip other prereleases here.
-    since =
-      history["rows"]
-      |> Enum.filter(fn row ->
-        version = row["package_version"]
-        version == current_version() or Version.parse!(version).pre == []
-      end)
-      |> Enum.reverse()
-      |> Enum.take_while(&(&1["verification_semantics_version"] == current))
-      |> List.last()
-      |> Map.fetch!("package_version")
-      |> String.split(".")
-      |> Enum.take(2)
-      |> Enum.join(".")
-
-    checklist =
-      File.read!("documentation/how-to/migrating-to-1.0.md")
-      |> String.split("## Migration checklist")
-      |> List.last()
-
-    assert checklist =~
-             "verification semantics is `#{historic["verification_semantics_version"]}` at 1.0 and `#{current}` from #{since}",
-           "migration checklist must distinguish 1.0 semantics from current release semantics #{current}"
-
-    assert checklist =~
-             "[#{since} changes](upgrading.md#changes-in-#{String.replace(since, ".", "-")})",
-           "migration checklist must link the upgrade instructions that introduced the current semantics"
+    assert upgrade =~ "last public release", "identify the starting point for migration"
+    assert upgrade =~ "Reverify stored artifacts"
+    assert upgrade =~ "verification_semantics_version"
+    assert upgrade =~ "Provenance metadata"
+    assert upgrade =~ "{:agent_blueprint_protocol, \"== #{current}\"}"
   end
 
   test "TypeScript migration maps aggregate reports separately from per-case results" do
@@ -144,11 +104,10 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       {"report", "build", "buildReport"}
     ]
 
-    migration =
-      "../how-to/migrating-to-1.0.md#1-import-typescript-functions-from-the-package-root"
+    migration = "../how-to/upgrading.md"
 
     assert File.read!(@typescript_path) =~ "(#{migration})"
-    file = "documentation/how-to/migrating-to-1.0.md"
+    file = "documentation/how-to/upgrading.md"
     source = File.read!(file)
 
     for {mod, previous, replacement} <- mappings do
@@ -298,7 +257,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     for notebook <- notebooks do
       pins = requirement_pins(File.read!(notebook))
 
-      assert pins == ["~> " <> version],
+      assert pins == ["== " <> version],
              "#{notebook} must pin the current package version, found #{inspect(pins)}"
     end
 
@@ -312,8 +271,9 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     assert npm_pins(typescript, "(?:npm install|npx)") == ["@" <> version],
            "the TypeScript tutorial must run the exact npm release #{version}"
 
-    assert readme =~ "npm view @agent-blueprint-protocol/verifier dist-tags",
-           "README must say how to inspect npm release tags"
+    refute readme =~ "npm view @agent-blueprint-protocol/verifier dist-tags"
+    assert File.read!("documentation/how-to/upgrading.md") =~
+             "npm view @agent-blueprint-protocol/verifier dist-tags"
 
     refute Regex.match?(~r/\b\d+ tests\b|\(\d+ properties\)|\b\d+% coverage\b/, readme),
            "README must not carry test statistics"
@@ -430,8 +390,8 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     refute current_release_ref?("SUPPORT.md", "0123abc", "2.0.0", "frozen")
     assert current_release_ref?("SUPPORT.md", "main", "2.0.0", "frozen")
 
-    assert current_release_ref?(
-             "documentation/how-to/migrating-to-1.0.md",
+    refute current_release_ref?(
+             "documentation/how-to/upgrading.md",
              "v0.8.4",
              "2.0.0",
              "version"
@@ -440,16 +400,16 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     assert allowed_document_version?(
              "documentation/how-to/verifying-releases.md",
              "2.0.0",
-             "2.0.0-rc.1"
+             "2.0.0"
            )
 
     refute allowed_document_version?(
              "documentation/how-to/verifying-releases.md",
              "1.0.0",
-             "2.0.0-rc.1"
+             "2.0.0"
            )
 
-    document = File.read!("documentation/topics/verification/errors.md")
+    document = File.read!("documentation/topics/reference/errors.md")
 
     listed =
       document
@@ -579,15 +539,6 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
       (ref =~ ~r/^\d+\.\d+\.\d+/ and allowed_document_version?(file, ref, version))
   end
 
-  # The migration guide must show the exact previous package pin it
-  # replaces. CONTRIBUTING may name the exact configured toolchain versions.
-  defp allowed_document_version?("documentation/how-to/migrating-to-1.0.md", claim, version),
-    do: claim in [version, "0.8.4"]
-
-  # The release guide names 1.5.0 as the start of published contents checksums.
-  defp allowed_document_version?("documentation/how-to/verifying-releases.md", claim, version),
-    do: claim in [version, "0.8.4", "1.5.0", hd(String.split(version, "-"))]
-
   # These guides reproduce the shipped echo Deployment Manifest, whose
   # build identities intentionally name the fixtures' original package versions.
   defp allowed_document_version?(file, claim, version)
@@ -641,7 +592,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   # Every hex requirement string in README is an install pin; they must all
   # name the current version.
   defp requirement_pins(readme) do
-    ~r/"(~> [^"]+)"/
+    ~r/"((?:~>|==) [^"]+)"/
     |> Regex.scan(readme)
     |> Enum.map(fn [_, pin] -> pin end)
   end

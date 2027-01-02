@@ -47,7 +47,6 @@ pre { font-family: var(--mono); font-size: .82rem; }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
 .dim { color: var(--muted); }
 
-/* the [BAP] wordmark */
 .wordmark { font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
 .wordmark i { font-style: normal; color: var(--holder-line); font-weight: 500; }
 .hero-mark { font-size: 1.15rem; margin-right: 10px; vertical-align: -.1em; }
@@ -129,7 +128,6 @@ main section { margin-top: 96px; }
 .casecard h3 { font-size: .98rem; margin: 0 0 4px; }
 .casecard .ctx { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
 .casecard .pain { color: var(--muted); font-size: .85rem; border-left: 3px solid var(--line-2); padding-left: 12px; margin: 0; }
-.casecard .grantline { font-family: var(--mono); font-size: .74rem; background: var(--bg-soft); border: 1px dashed var(--line-2); border-radius: 8px; padding: 6px 10px; margin: 12px 0; color: var(--holder); }
 .casecard .answer { font-size: .85rem; color: var(--ink); background: var(--verifier-soft); border-radius: 10px; padding: 10px 12px; margin: auto 0 0; }
 .casecard .answer .ic { color: var(--verifier); margin-right: 4px; }
 .cases-grid { align-items: stretch; }
@@ -162,8 +160,6 @@ main section { margin-top: 96px; }
 .artifact-card:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, .08); }
 .artifact-card .t { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: .9rem; }
 .artifact-card .meta { font-family: var(--mono); font-size: .72rem; color: var(--muted); margin-top: 4px; word-break: break-all; }
-.artifact-card.grant { border-color: var(--issuer-line); color: var(--issuer); }
-.artifact-card.proof { border-color: var(--holder-line); color: var(--holder); }
 .artifact-card.tampered { border-color: var(--fail); color: var(--fail); }
 .artifact-card.tampered::after { content: "⚠ tampered"; position: absolute; top: -9px; right: 8px; background: var(--fail); color: #fff; font-size: .64rem; font-weight: 700; border-radius: 999px; padding: 1px 8px; letter-spacing: .06em; }
 .artifact-card.selected { outline: 2.5px solid var(--ink); outline-offset: 2px; }

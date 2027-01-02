@@ -57,6 +57,7 @@ guidance. Library and verifier behavior, protocol revision 1, and verification
 semantics 4 are unchanged from 1.5.0. The corpus digest
 `sha-256:4y6KXOJ0d5mnjGt1xLpjniB049qFK_z1i_Nz_3B6EwA` and registry digest
 `sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI` are unchanged.
+
 The specification digest is `sha-256:acEwzN2Vrc8gjNVCD2v-_3WXTG6zKeD3CvCFz3TOwp0`.
 
 ## [1.5.0] - 2026-11-26
@@ -149,8 +150,8 @@ specification digest is `sha-256:abHJVFEUdUJqDEXhMAPRqd7UzYulY3kgvxRbOlSHKVY`.
 ## [1.1.1] - 2026-11-23
 
 Promotes 1.1.1-rc.1 without changes. Published decision records now cover
-protocol and product design under numbered file names. The public roadmap is
-available in `docs/ROADMAP.md`.
+protocol and product design under numbered file names. This release also
+published a roadmap.
 
 Library and verifier behavior, protocol revision 1, and verification semantics 4
 are unchanged from 1.1.0. The corpus contains 626 cases, digest
@@ -164,7 +165,7 @@ is `sha-256:kr7Wtl2ZNdTpSBKqBk3xmE57saO9q_Y8T-kmn_S7PKc`.
 
 - Published decision records now cover protocol and product design only, under
   numbered file names; update links to their new paths.
-  The public roadmap is available in `docs/ROADMAP.md`.
+  This release also published a roadmap.
 
 ## [1.1.0] - 2026-11-17
 
@@ -223,6 +224,7 @@ Protocol revision 1, verification semantics 4, and the specification, corpus, an
 The validity periods of the signing key and the signature are host-owned in
 both verifiers. `signature_time_validity` now always appears in
 `Evidence.not_verified`, after `signature_created_at` and `lifecycle_state`.
+
 Reconcile never judges creation time, lifecycle state or validity periods; the
 host does. Specification section 13 states this. The Elixir
 `Evidence.host_owned` type names every host-owned fact, and the TypeScript
@@ -268,16 +270,17 @@ own consumer gates, and the driver names any gate a package lacks.
 
 ### Compatibility
 
-Protocol revision 1 is unchanged. The verification-semantics version moves from
-3 to 4: reconcile outputs certified under earlier censuses now carry
-`signature_time_validity` in `not_verified`. The release claims the 1.1.0-rc.2
-census (`sha-256:0B_9tnAAo05n3bWVvnIPDxFeqEr2XhJoDdaxNJv0_9A`) and the
-`sha-256:oYnkSmTkHGk4AmZ8Sul99_6KYJUIuj2SN2GZAiT1glw` census `not_equivalent`;
-the earlier censuses remain `diverged_by_registry_census`. The corpus contains
-626 cases, digest `sha-256:uwbwaxugSBQKC_3Byy86_3N-Z6RBCBvW7rP79SGmSLE`; the
-registry digest is unchanged at
-`sha-256:hreDA2_XbV5J9geMJDDYG5BB42AGkh9jmQ9bqHe8kRk`; the specification digest
-is `sha-256:kr7Wtl2ZNdTpSBKqBk3xmE57saO9q_Y8T-kmn_S7PKc`.
+Protocol revision 1 is unchanged. The verification-semantics version moves from 3 to 4:
+reconcile outputs certified under earlier censuses now carry `signature_time_validity` in
+`not_verified`. The release claims the 1.1.0-rc.2 census
+(`sha-256:0B_9tnAAo05n3bWVvnIPDxFeqEr2XhJoDdaxNJv0_9A`) and the
+`sha-256:oYnkSmTkHGk4AmZ8Sul99_6KYJUIuj2SN2GZAiT1glw` census `not_equivalent`; the earlier
+censuses remain `diverged_by_registry_census`.
+
+The corpus contains 626 cases, digest
+`sha-256:uwbwaxugSBQKC_3Byy86_3N-Z6RBCBvW7rP79SGmSLE`; the registry digest is unchanged at
+`sha-256:hreDA2_XbV5J9geMJDDYG5BB42AGkh9jmQ9bqHe8kRk`; the specification digest is
+`sha-256:kr7Wtl2ZNdTpSBKqBk3xmE57saO9q_Y8T-kmn_S7PKc`.
 
 ### Security
 
@@ -324,6 +327,7 @@ Verification behavior is unchanged. Specification edits correct producer digest 
 Promotes 1.0.1-rc.1 without changes. The specification's licensing note is
 simplified to the Apache-2.0 license, the Developer Certificate of Origin
 sign-off and copyright. The npm README ships the installed-package walkthrough.
+
 Library and verifier behavior, the protocol revision, the verification-semantics
 version (3), the corpus and the registry are unchanged from 1.0.0. The corpus
 contains 626 cases, digest `sha-256:0B_9tnAAo05n3bWVvnIPDxFeqEr2XhJoDdaxNJv0_9A`; the registry digest is
@@ -340,13 +344,14 @@ the specification digest is `sha-256:9hm2GIG5FVX4-gGMFeJpVJfK3GMTi1TeePRopSF0r7w
 
 ## [1.0.0] - 2026-11-11
 
-The 1.0 release of the Agent Blueprint Protocol. It promotes 1.0.0-rc.3
-without changes: library and verifier behavior, the protocol revision,
-the verification-semantics version (3), the corpus, the registry and the
-specification are those of 1.0.0-rc.3. The corpus contains 626 cases,
-digest `sha-256:0B_9tnAAo05n3bWVvnIPDxFeqEr2XhJoDdaxNJv0_9A`; the registry
-digest is `sha-256:hreDA2_XbV5J9geMJDDYG5BB42AGkh9jmQ9bqHe8kRk`; the
-specification digest is `sha-256:jh2uy3FU7ApQmFtPHHK3YY041sDgWrICmS8Hz-LaAGE`.
+The 1.0 release of the Agent Blueprint Protocol. It promotes 1.0.0-rc.3 without changes:
+library and verifier behavior, the protocol revision, the verification-semantics version
+(3), the corpus, the registry and the specification are those of 1.0.0-rc.3.
+
+The corpus contains 626 cases, digest
+`sha-256:0B_9tnAAo05n3bWVvnIPDxFeqEr2XhJoDdaxNJv0_9A`; the registry digest is
+`sha-256:hreDA2_XbV5J9geMJDDYG5BB42AGkh9jmQ9bqHe8kRk`; the specification digest is
+`sha-256:jh2uy3FU7ApQmFtPHHK3YY041sDgWrICmS8Hz-LaAGE`.
 
 ## [1.0.0-rc.3] - 2026-11-11
 
@@ -363,26 +368,20 @@ and site. The npm package description states the verifier checks. The unused
 TypeScript `Context` type is no longer exported; no exported function accepted it.
 
 The shipped registry contains only the protocol's federation registrations:
-`io.github.baselabs/federation` (active) and `com.example/federation`
-(deprecated), both critical and schema-pinned. Hosts that negotiated the five
-earlier product example namespaces supply their own entries through the host
-support registry and provide the schema documents they hold. Compiled entries
-retain their criticality and schema pins under host overrides. The product
-schema and product-specific projection fixture are removed.
+`io.github.baselabs/federation` (active) and `com.example/federation` (deprecated), both
+critical and schema-pinned. Hosts that negotiated the five earlier product example
+namespaces supply their own entries through the host support registry and provide the
+schema documents they hold. Compiled entries retain their criticality and schema pins
+under host overrides.
 
-The registry digest changes and verification-semantics version is now 3;
-protocol revision remains 1. All six prior censuses, covering 0.3.0 through
-0.8.4 and 1.0.0-rc.1, are declared `diverged_by_registry_census`. In each,
-`negotiation-estate-contract-valid` now denies `extension_unknown_critical`;
-the digest-mismatch, schema-absent, and tier-bound cases deny the same code;
-the criticality-conflict case becomes valid with the optional body quarantined;
-and `extension-resolve-estate-deprecated-retained` changes from a deprecated
-notice to unknown-optional quarantine. For 1.0.0-rc.1, the two
-`*-deprecated-optional-notice` cases also report unknown-optional quarantine,
-and `reconcile-deprecated-optional` changes its extension evidence from
-retained to quarantined and removes it from the retained list. All other
-prior-census projections remain equivalent. Compatibility replay checks these
-changes against the registry difference, including composed imports.
+The product schema and product-specific projection fixture are removed.
+
+The registry digest changes and verification-semantics version is now 3; protocol revision remains 1. All six prior censuses, covering 0.3.0 through 0.8.4 and 1.0.0-rc.1, are
+declared `diverged_by_registry_census`. In each, `negotiation-estate-contract-valid` now denies `extension_unknown_critical`; the digest-mismatch, schema-absent, and
+tier-bound cases deny the same code; the criticality-conflict case becomes valid with the optional body quarantined; and `extension-resolve-estate-deprecated-retained` changes
+from a deprecated notice to unknown-optional quarantine. For 1.0.0-rc.1, the two `*-deprecated-optional-notice` cases also report unknown-optional quarantine, and
+`reconcile-deprecated-optional` changes its extension evidence from retained to quarantined and removes it from the retained list. All other prior-census projections remain
+equivalent. Compatibility replay checks these changes against the registry difference, including composed imports.
 
 Generic host registrations replace the earlier examples in the current corpus.
 The corpus contains 626 cases, including 22 new host lifecycle and schema-pin
@@ -1233,7 +1232,7 @@ second-language verifier.
   256-node ceiling, and error-dominant `evaluate/2`), and
   `AgentBlueprintProtocol.Portability` (the never-portable structural
   guard: the 34-name member denylist over the open regions and the
-  value-shape denylist (PEM armour, compact JWS, network-authority URIs,
+  value-shape denylist (PEM armor, compact JWS, network-authority URIs,
   ≥32-byte clean base64url with the identifier-style exemption) over every
   other string including signature `key_id`). The facade gains
   `decode_blueprint/2`.

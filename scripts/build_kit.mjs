@@ -60,4 +60,5 @@ writeFileSync(binPath, kitCli, { mode: 0o755 });
 
 console.log("kit: staged dist/corpus, dist/release-metadata.json (embedded, byte-identical), and dist/kit/cli.mjs");
 
+rmSync(join(root,"dist/spec"),{recursive:true,force:true});
 cpSync(join(root,"spec"),join(root,"dist/spec"),{recursive:true});

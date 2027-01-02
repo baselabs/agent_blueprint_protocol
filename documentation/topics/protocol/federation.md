@@ -37,7 +37,12 @@ The table lists every member in protocol revision 1. Optional members may be abs
 | `compatibility_reference` | One or more named compatibility identities. |
 | `authority_proof_references` | Digest references carried by the envelope. |
 
-The decoder enforces the closed member set and the artifact rules in [protocol section 11](../../../spec/protocol.md#11-federation-profile).
+A parent execution reference requires an initiating subject. Supply checkpoint
+status and commitment together. Supply terminal state and receipt together.
+A terminal state excludes checkpoint status. Violating any of these field
+dependencies denies with `invalid_constraint`.
+
+The decoder enforces the closed member set and the artifact rules in [protocol section 11](../../../spec/protocol.md).
 
 ## Carriage
 
@@ -102,16 +107,8 @@ alias AgentBlueprintProtocol.Federation
 
 The logical and A2A spelling is `canceled`; MCP uses `cancelled`. Some native states have no lossless conversion and deny. The [extensions and federation notebook](../../tutorials/livebooks/extensions-and-federation.livemd) prints carrier excerpts, round trips, and a valid commitment fixture.
 
-| Operation | Elixir | npm package root |
-|---|---|---|
-| Envelope decode / canonical bytes | `Federation.decode/2`, `canonical_bytes/1` | `decodeFederationEnvelope`, `canonicalBytes` |
-| Mapping rows | `federation_mapping/0` | `federationMapping()` returning a `Result` |
-| Mapping identity | `Federation.mapping_identity/0` | `federationMappingIdentity()` returning a `Result` |
-| Carrier codecs | `to_a2a_carrier/1`, `from_a2a_carrier/1`, MCP equivalents | `toA2aCarrier`, `fromA2aCarrier`, `toMcpCarrier`, `fromMcpCarrier` |
-| Commitment | `Federation.terminal_commitment/1` | `terminalCommitment` |
-| Commitment verification and receiver context | `Federation.verify_commitment/2`, `Federation.Context` | `verifyCommitment`, `FederationContext` |
-
-The [TypeScript root reference](../../tutorials/typescript.md#package-root-reference) describes the supported package imports.
+The [carrier mapping](federation-mapping.md) lists the public Elixir and
+TypeScript functions for envelopes, carriers, and commitments.
 
 ## Terminal commitments
 
@@ -148,4 +145,4 @@ a different digest, an omitted pin, and a pin with no matching entry.
 
 - [Inspect the mapping table](federation-mapping.md)
 - [Run the conformance corpus](../../how-to/verifying-in-ci.md)
-- [Read the federation profile](../../../spec/protocol.md#11-federation-profile)
+- [Read the federation profile](../../../spec/protocol.md)

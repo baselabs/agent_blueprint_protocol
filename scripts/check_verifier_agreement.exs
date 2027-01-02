@@ -276,7 +276,7 @@ defmodule AgentBlueprintProtocol.VerifierAgreementGate do
     offenders =
       for path <- paths,
           String.starts_with?(path, "dist/"),
-          String.starts_with?(path, "dist/verifier/self_checks") or
+          String.starts_with?(path, ["dist/verifier/self_checks", "dist/verifier/run_corpus."]) or
             File.read!(Path.join(@root, path)) =~ ~r/testdata|self_checks/,
           do: path
 

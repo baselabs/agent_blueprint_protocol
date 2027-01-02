@@ -21,7 +21,7 @@ The verifier treats artifact bytes and caller-supplied data as untrusted input. 
 | Private or environment-specific values | Apply structural portability checks. |
 | Federation commitment verification | Return a typed conflict for an inconsistent terminal commitment. |
 
-The conformance corpus includes cases for these checks. See the security and privacy considerations in [protocol sections 17 and 18](../../../spec/protocol.md#17-security-considerations-normative).
+The conformance corpus includes cases for these checks. See the security and privacy considerations in [protocol sections 17 and 18](../../../spec/protocol.md).
 
 ## What verification never decides
 
@@ -37,8 +37,14 @@ Producers should write `alg` as `Ed25519`. The verifier checks the signature aga
 
 The package does not decide whether a key is trusted for a real-world identity. That relationship comes from outside the protocol.
 
+## Runtime records
+
+Hosts collect and retain runtime events in their own logging and evidence
+systems. Protocol evidence describes verification checks. Compliance
+assessment remains the responsibility of the system operator.
+
 ## Next steps
 
 - [Compose and sign artifacts](../../how-to/compose-and-sign.md)
 - [Read the evidence guide](../../how-to/reading-evidence.md)
-- [Read the complete protocol](../../../spec/protocol.md#6-signature-envelope)
+- [Read the complete protocol](../../../spec/protocol.md)

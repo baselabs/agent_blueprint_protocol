@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide is for applications that consume Blueprint/Deployment pairs. It assembles every host input, runs reconciliation, and distinguishes checks that ran from checks left unverified. Run the Elixir examples in `iex -S mix` in a project with the [package installed](../tutorials/quickstart.md). The [host import Livebook](../tutorials/livebooks/host-import.livemd) runs the full sequence, including absent, partial, complete, mismatched, and stale observations.
+This guide is for applications that consume Blueprint/Deployment pairs. It runs reconciliation and shows how to read the checks that ran. Run the Elixir examples in `iex -S mix` in a project with the [package installed](../tutorials/quickstart.md). The [host import Livebook](../tutorials/livebooks/host-import.livemd) runs the full sequence, including absent, partial, complete, mismatched, and stale observations.
 
 ## Where inputs come from
 
@@ -12,7 +12,8 @@ This guide is for applications that consume Blueprint/Deployment pairs. It assem
 | Artifact bytes | The producer's exact canonical release files | `binary()` / `Uint8Array` or UTF-8 string |
 | Decoder ceilings | Host input-size and complexity configuration | `Bounds` or map / `{bounds: Bounds}` |
 | Revision and required core-field support | Revisions and digest-covered core fields the host actually implements | `Negotiation.Support` with `MapSet`s / `Support` with `Set`s |
-| Registrations and held schemas | Host-managed namespace registrations and matching schema documents | `support.registry`, `support.schemas`; see [extensions](../topics/protocol/extensions.md#register-a-namespace-with-the-host) |
+| Registrations and held schemas | Host-managed namespace registrations and matching schema documents | `support.registry`, `support.schemas`; see [extensions](../topics/protocol/extensions.md) |
+| Critical procedure declaration | Held procedure schema, accepted profiles and independent attempt inputs | `Reconcile.Inputs.procedure` / `Inputs.procedure`; see [procedure identity](../topics/protocol/procedure-identity.md) |
 | Public keys | The host's trusted public-key inventory, obtained independently of the artifact | `Signature.PublicKey` with raw 32-byte `key` / `PublicKey` with `Uint8Array` |
 | All thirteen host bounds | The host's configured operational limits and protected posture | `BoundsAlgebra.BoundSet` / `BoundSet` |
 | Protected clamp posture | Host choice to deny or acknowledge protected narrowing | `:deny` or `:acknowledge` / `"deny"` or `"acknowledge"` |
@@ -114,7 +115,9 @@ The shipped samples are unsigned, so empty keys succeed with separate unverified
 
 ## Compare observations and freshness
 
-Build compatibility is a separate call: `verify_compatibility(deployment, %Compatibility.Observed{identities: inventory})` or `verifyCompatibility(deployment, {identities: inventory})`. Its success is Evidence. Reconciliation does not run this build-inventory comparison for you.
+Build compatibility is a separate call: `verify_compatibility(deployment, %Compatibility.Observed{identities: inventory})` or `verifyCompatibility(deployment, {identities: inventory})`. Its success is Evidence. Ordinary reconciliation leaves this comparison to the host. With the
+critical procedure extension, reconciliation requires procedure inputs
+and checks the build inventory during procedure verification.
 
 For descriptor observations, missing entries skip those comparisons; present entries are checked and a mismatch denies. Only complete coverage adds `:binding_descriptors` to `Evidence.Binding.checked`. No observations, partial observations, and full descriptors without a clock can all return `{:ok, evidence}`. Their binding check remains `verified: false` while any optional kind is skipped. Inspect its `checked`, `not_verified`, and outer `verified` fields.
 

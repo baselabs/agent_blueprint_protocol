@@ -11,7 +11,7 @@ Subjects contain schema-defined member names and array indexes where available. 
 
 | Code | Check that emits it | What to do |
 |---|---|---|
-| attestation_malformed | Artifact member validation | Correct or remove the malformed optional member. |
+| attestation_malformed | Artifact member validation | Omit the member or make it an empty array. |
 | audience_mismatch | Federation commitment verification | Correct the commitment inputs. |
 | base64url_invalid | Base64url decoder | Use only unpadded base64url characters. |
 | base64url_padded | Base64url decoder | Remove padding from the encoded value. |
@@ -99,4 +99,4 @@ The table lists every value of `AgentBlueprintProtocol.Error.codes/0` and `Error
 ## Next steps
 
 - [Handle errors in application code](../../how-to/handling-errors.md)
-- [Read the error vocabulary](../../../spec/protocol.md#12-error-vocabulary)
+- [Read the error vocabulary](../../../spec/protocol.md)

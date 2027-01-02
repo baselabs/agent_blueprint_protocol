@@ -11,7 +11,13 @@ The protocol defines three artifact types: a Blueprint, a Deployment Manifest, a
 
 Reconciliation runs the eight stages in the order shown: canonical, digest, negotiation, structure, portability, signatures, bind, then bounds. A failure returns a typed error. A successful pass returns Evidence.
 
-The host's responsibilities begin after it receives the result. The host applies its own local policy and decides what to do with the evidence. Protocol success is not permission to act.
+Before reconciliation, the host supplies the supported revision and fields,
+held schemas, trusted keys, configured bounds, clock, and any observations
+it needs to compare. For a critical procedure, it also supplies a build
+inventory and the other attempt inputs. See [host integration](../../how-to/host-integration.md).
+
+The host applies local policy to the resulting evidence. Authorization
+stays separate.
 
 ## Implementations and corpus
 

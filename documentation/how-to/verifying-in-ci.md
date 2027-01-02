@@ -12,7 +12,7 @@ Get `release-manifest.json` from the GitHub release for the installed version
 and authenticate it as part of your release verification. Keep that copy
 with your build inputs. The contents check then runs offline. Run it from a
 trusted verifier installation when inspecting a package you suspect has
-changed. [Release asset verification](verifying-releases.md#verify-sha256sums-and-registry-bytes)
+changed. [Release asset verification](verifying-releases.md)
 
 For a Hex dependency, use the installed package directory that contains its
 `mix.exs` and `priv/` files. Save this as `verify-package.exs` and run it with
@@ -31,7 +31,7 @@ The embedded release metadata, release history, and Hex installation
 records are excluded. A covered file change, addition or removal returns
 `:digest_mismatch` with subject `["package_checksums", "hex"]`. The subject
 names the checksum field and registry, so CI can report the failing check
-without printing a local path. [npm example](../tutorials/typescript.md#check-an-installed-package)
+without printing a local path. [npm example](../tutorials/typescript.md)
 
 The example below uses a one-file tree and its fixed checksum. The
 packaged examples gate runs it through the installed Elixir verifier.
@@ -50,16 +50,21 @@ end
 
 ## Check artifacts produced by your project
 
-Use Node.js 24 or newer. These commands read the named files and print canonical JSON reports on stdout (without a trailing newline):
+Use Node.js 24 or newer. Run these commands from the export directory. They read the named files and print canonical JSON reports on stdout (without a trailing newline):
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact abp-artifacts/blueprint.json
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact abp-artifacts/deployment.json
+npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact blueprint.json
+npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact deployment.json
 ```
 
-Use the filenames saved by the [producer walkthrough](compose-and-sign.md#4-save-reload-and-check-in-ci), or substitute your build outputs. A valid report has `format: "agent-blueprint-protocol-artifact-report"`, `verdict: "valid"`, and `kind: "blueprint"` or `"deployment"`. Invalid reports have `verdict: "invalid"` and each decoder's denial code. Exit `0` means a valid artifact, `1` invalid, `2` unreadable input/usage error, and `3` internal error. Treat every nonzero status as failure.
+Use the filenames saved by the [producer walkthrough](compose-and-sign.md), or substitute your build outputs. A valid report has `format: "agent-blueprint-protocol-artifact-report"`, `verdict: "valid"`, and `kind: "blueprint"` or `"deployment"`. Invalid reports have `verdict: "invalid"` and each decoder's denial code. Treat every nonzero status as failure.
 
-Artifact mode performs canonical-byte, structure, portability, and (for Blueprint/Manifest) digest checks. It does not supply trusted keys, verify signatures cryptographically, compare a pair, discover descriptors, or intersect host bounds.
+For the Blueprint and Manifest shown here, artifact mode checks canonical
+bytes, structure, portability, and digest. Check signatures and compare the
+pair in a separate step. A terminal TaskEnvelope takes the receipt path and
+requires the receiver's trusted key file. Supply `--keys` with a JSON object
+whose `keys` array contains records with `key_id` and `key` (raw Ed25519 public
+bytes in unpadded base64url). This differs from the pair script's host config.
 
 A minimal GitHub Actions workflow, for a project that commits the two canonical files, is:
 
@@ -74,8 +79,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npx --yes @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact abp-artifacts/blueprint.json
-      - run: npx --yes @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact abp-artifacts/deployment.json
+      - run: npx --yes @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact blueprint.json
+      - run: npx --yes @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact deployment.json
 ```
 
 If your project generates artifacts, run its producer build before these checks. An artifact check needs the actual output files.
@@ -108,12 +113,15 @@ const result = reconcile(blueprint.value, deployment.value, {
   })),
   protectedClamp: config.protectedClamp,
   observations: config.observations,
+  procedure: config.procedure,
 });
 if (!result.ok) throw new Error(result.error.code);
 const evidence = result.value;
+const verifiedSignatures = [];
 for (const artifact of ["blueprint", "deployment"]) {
   const signature = evidence.checks.find(c => c.surface === "signatures" &&
     c.subject.length === 1 && c.subject[0] === artifact);
+  if (signature?.verified === true) verifiedSignatures.push(artifact);
   if (config.requireSignatures && signature?.verified !== true) {
     throw new Error("Required artifact signature remains unverified");
   }
@@ -128,12 +136,13 @@ for (const kind of config.requiredBindingChecks) {
   }
 }
 console.log(JSON.stringify({
+  verified_signatures: verifiedSignatures,
   effective_bounds: evidence.effective_bounds, clamps: evidence.clamps,
   not_verified: evidence.not_verified,
 }));
 ```
 
-This example `host-inputs.json` is runnable with the unsigned samples shipped by the [npm package](../tutorials/typescript.md#install-and-decode). It deliberately requires no signatures or optional binding observations:
+This example `host-inputs.json` is runnable with the unsigned samples shipped by the [npm package](../tutorials/typescript.md). It deliberately requires no signatures or optional binding observations:
 
 ```json
 {
@@ -158,7 +167,27 @@ This example `host-inputs.json` is runnable with the unsigned samples shipped by
 node verify-pair.mjs node_modules/@agent-blueprint-protocol/verifier/dist/examples/echo-blueprint.json node_modules/@agent-blueprint-protocol/verifier/dist/examples/echo-deployment.json host-inputs.json
 ```
 
-For signed producer output, populate `keys` with trusted `{keyId, keyBase64url}` public-key records and set `requireSignatures` to `true`. Supply independent descriptor digests, a clock, and maximum age as described in [host integration](host-integration.md); require `binding_descriptors` and `binding_staleness` through `requiredBindingChecks` when your CI policy needs both. Run `node verify-pair.mjs abp-artifacts/blueprint.json abp-artifacts/deployment.json host-inputs.json` as an additional CI step. The script exits nonzero on decode/reconciliation denial or a required check left unverified. Its summary is ordinary JSON, not a canonical conformance results document, and still leaves host-owned decisions with your application.
+For the signed example, copy the exported artifacts into your build inputs.
+Keep the host inputs separately. Before editing the example host inputs, run
+the same script with the signed pair and `keys: []`. It exits nonzero with
+`signature_key_unsupported` even if `requireSignatures` is `false`.
+
+```sh
+node verify-pair.mjs blueprint.json deployment.json host-inputs.json
+```
+
+The host operator obtains `public-key.json` through an authenticated channel
+and confirms it belongs to the intended signer. Add that record to `keys` and
+set `requireSignatures` to `true`, then rerun the command. A successful signed
+pair lists both `"blueprint"` and `"deployment"` in `verified_signatures`.
+The record contains the key ID and unpadded base64url public bytes.
+
+If CI requires descriptor and binding-age checks, supply independent values
+in `observations` and list `binding_descriptors` and `binding_staleness` in
+`requiredBindingChecks`. For a Manifest with the critical procedure extension,
+include its held schema in `schemas` and the host's attempt-scoped
+`ProcedureInputs` in `procedure`. See [host integration](host-integration.md)
+for the input sources.
 
 ## Check a verifier implementation
 
@@ -228,7 +257,7 @@ npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 conformance run --corpus ./con
 
 The harness compares the adapter's complete result projections. It writes a results document after a clean run.
 
-For a complete installed-package run against the shipped adapter, including corpus acquisition and every unsigned-claim flag, follow the [terminal exchange walkthrough](conformance.md#run-the-external-exchange-in-a-terminal).
+For a complete installed-package run against the shipped adapter, including corpus acquisition and every unsigned-claim flag, follow the [terminal exchange walkthrough](conformance.md).
 
 ## Next steps
 

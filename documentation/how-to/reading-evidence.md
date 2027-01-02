@@ -82,4 +82,4 @@ An unknown name stays unknown. It does not show that a check passed. A result wi
 
 - [Integrate reconciliation](host-integration.md)
 - [Handle typed errors](handling-errors.md)
-- [Read protocol section 13](../../spec/protocol.md#13-evidence-and-reconcile)
+- [Read protocol section 13](../../spec/protocol.md)

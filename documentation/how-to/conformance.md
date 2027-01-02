@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide is for implementers of another Agent Blueprint Protocol verifier. You will obtain the [conformance corpus](../topics/protocol/glossary.md#conformance-corpus), interpret its cases, write an execution adapter, and publish a reproducible conformance claim.
+This guide is for implementers of another Agent Blueprint Protocol verifier. You will obtain the [conformance corpus](../topics/protocol/glossary.md), interpret its cases, write an execution adapter, and publish a reproducible conformance claim.
 
 ## Get the corpus
 
@@ -43,7 +43,7 @@ The successful reconcile projection also uses [`evidence.schema.json`](https://g
 
 ## Write an execution adapter
 
-An [execution adapter](../topics/protocol/glossary.md#execution-adapter) reads one JSON object per line from standard input and writes one JSON response per line. It first answers the handshake with the same protocol, version, corpus digest, and registry digest. It then handles requests in order. A response contains the request `id` and the complete result projection for that case.
+An [execution adapter](../topics/protocol/glossary.md) reads one JSON object per line from standard input and writes one JSON response per line. It first answers the handshake with the same protocol, version, corpus digest, and registry digest. It then handles requests in order. A response contains the request `id` and the complete result projection for that case.
 
 The following transcript was captured while the npm package's harness ran its own `--serve` adapter over its shipped corpus. The handshake request was:
 
@@ -71,7 +71,7 @@ The adapter response was:
 
 ## Run the external exchange in a terminal
 
-Use a supported [Node.js version](../topics/releases/stability.md#runtime-and-compiler-requirements) and npm. In a new working directory, install the release and copy its shipped corpus into a named directory:
+Use a supported [Node.js version](../topics/releases/stability.md) and npm. In a new working directory, install the release and copy its shipped corpus into a named directory:
 
 ```sh
 npm init -y
@@ -88,17 +88,17 @@ The harness performs the handshake and all request/response exchanges against th
 Rerun with all claim metadata to produce an unsigned claim. These generic labels describe this demonstration; replace them with your implementation's actual source revision, version, platform, and run date when making your own claim:
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 conformance run --corpus ./conformance --results results.json --claim claim.json --implementation example-verifier --implementation-version 1 --source https://github.com/baselabs/agent_blueprint_protocol/tree/baselabs_agent_blueprint_protocol-v1.6.0-rc.1 --platform node-24-linux --date 2026-11-12 -- node node_modules/@agent-blueprint-protocol/verifier/dist/kit/cli.mjs --serve --corpus ./conformance
+npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 conformance run --corpus ./conformance --results results.json --claim claim.json --implementation example-verifier --implementation-version 1 --source https://github.com/baselabs/agent_blueprint_protocol/tree/baselabs_agent_blueprint_protocol-v1.6.0-rc.1 --platform "$(node -p '"node-"+process.versions.node+"-"+process.platform')" --date "$(node -p 'new Date().toISOString().slice(0,10)')" -- node node_modules/@agent-blueprint-protocol/verifier/dist/kit/cli.mjs --serve --corpus ./conformance
 node --input-type=module -e "import fs from 'node:fs'; const c=JSON.parse(fs.readFileSync('claim.json','utf8')); console.log(c.format, c.implementation, c.results_digest);"
 ```
 
 The claim identifies the implementation, corpus, registry, and exact results bytes. It is unsigned and does not establish how the implementation computed its answers. Keep the results, claim, command, and source revision together. To test another implementation, replace the command after `--` with its adapter; that adapter must implement the documented execution protocol.
 
-Exit `0` means agreement. Exit `2` is usage, corpus, or claim-input failure; `3` is an internal error; `10` to `19` identify exchange failures or disagreement. Treat every nonzero value, including an unfamiliar future value, as failure; see the [CI exit table](verifying-in-ci.md#exit-codes). Remove the copied corpus and generated results/claim when their scope ends, or retain them deliberately as your conformance deliverables.
+Exit `0` means agreement. Exit `2` is usage, corpus, or claim-input failure; `3` is an internal error; `10` to `19` identify exchange failures or disagreement. Treat every nonzero value, including an unfamiliar future value, as failure; see the [CI exit table](verifying-in-ci.md). Remove the copied corpus and generated results/claim when their scope ends, or retain them deliberately as your conformance deliverables.
 
 ## Read and compare results
 
-A [results document](../topics/protocol/glossary.md#results-document) contains `format`, `corpus_digest`, `registry_digest`, and one `id`, `surface`, and `result` object per case. The harness writes it to the path given by `--results`. The release-certified document is [`certified-results.json`](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/spec/conformance/certified-results.json). For the release corpus, the harness compares each complete projection with that document. A successful run exits `0` and writes `harness: agreement` to standard error.
+A [results document](../topics/protocol/glossary.md) contains `format`, `corpus_digest`, `registry_digest`, and one `id`, `surface`, and `result` object per case. The harness writes it to the path given by `--results`. The release-certified document is [`certified-results.json`](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/spec/conformance/certified-results.json). For the release corpus, the harness compares each complete projection with that document. A successful run exits `0` and writes `harness: agreement` to standard error.
 
 ## Publish a claim
 
@@ -106,7 +106,7 @@ The terminal walkthrough above shows every required flag. After a successful run
 
 ## What a pass establishes
 
-The expected answers are public, so a pass does not establish how an implementation produced its output. The corpus covers only its listed cases. A pass says nothing about [host](../topics/protocol/glossary.md#host) behavior.
+The expected answers are public, so a pass does not establish how an implementation produced its output. The corpus covers only its listed cases. A pass says nothing about [host](../topics/protocol/glossary.md) behavior.
 
 ## Next steps
 

@@ -9,66 +9,43 @@
 [![REUSE SPDX license](https://img.shields.io/badge/REUSE-SPDX-336633)](https://reuse.software/)
 [![License](https://img.shields.io/hexpm/l/agent_blueprint_protocol.svg)](LICENSE)
 
-Agent developers need a portable format for describing an agent's capabilities and connecting that description to a deployment. The [Blueprint](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/glossary.html#blueprint) format records capabilities, ports, and bounds. A [Deployment Manifest](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/glossary.html#deployment-manifest) binds one Blueprint release to an environment. A [Federation TaskEnvelope](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/glossary.html#federation-taskenvelope) carries a task record between supported transports.
+Agent Blueprint Protocol gives developers a portable format for describing an
+agent and checking a deployment against that description. A Blueprint declares
+capabilities and bounds. A Deployment Manifest binds the Blueprint to an
+environment, and a Federation TaskEnvelope carries task facts between supported
+transports. Verification reports protocol facts. Authorization stays with the
+host.
 
-Every successful verification is non-authorizing: it reports protocol facts and never grants permission to act.
-
-## Why use ABP with the agents you already run
-
-ABP does not replace your agents, prompts or runtime. It gives each agent a signed description that other programs can check: your deployment pipeline, the host that runs the agent, or an agent at another company.
-
-A package lockfile is a good comparison. You still write the code, but the lockfile records exactly which version of each dependency you ship, and a checksum mismatch fails the build. ABP records the same kind of facts about an agent: the tools it may call, the data classes it may handle, the effects it may have, and how far it may go in attempts, depth, fan-out, time, tokens and cost. Like the rating plate on a machine, the description states the limits. Your host enforces them.
-
-| The question | Your agents today | With ABP added |
-|---|---|---|
-| Which agent is this, exactly? | A prompt version and a model name in a repository. A small edit can go unnoticed. | A Blueprint release has an ID, a release number and a content digest. Changing any declared capability or limit changes the digest. |
-| What is it declared to do? | Limits written as instructions to the model, such as "never send more than ten messages". | Capabilities, data classification, effects and limits as typed fields a program reads, not text a model interprets. |
-| Does this deployment stay within what was declared and within my own limits? | Compared by hand, or not at all. | Reconciliation intersects three sets of limits: the Blueprint's, the deployment's and your host's. The result is never wider than any of them. Narrowing a protected limit, such as data classification or effect impact, fails unless you acknowledge it. |
-| Are these the same tools that were reviewed? | A tool's description can change after review, and the agent follows the new text. | The Deployment Manifest pins each tool by a digest of its description and names the exact builds it expects. Your host reports what it observes. A mismatch fails, and an observation older than your limit can fail too. |
-| Who published it? | Whoever can write to the repository. | Ed25519 signatures, checked only against public keys from your own trusted inventory, never keys the artifact supplies. |
-| What did the check cover? | A log line that says "ok". | The evidence lists the checks that ran and the checks that did not, such as an unsigned artifact or a missing observation. A partial check never reads as a full one. |
-| A task passes to another agent or company. | The two sides share messages and a task ID. | A Federation TaskEnvelope travels in A2A task metadata or MCP `_meta`. It names the Blueprint and Deployment digests, a digest of the task input and a signed final receipt. The receiver checks the signature against keys it trusts. |
-| Can someone else implement it? | Each team's format is its own. | An open specification, Elixir and TypeScript implementations, and a shared conformance corpus that both implementations pass. |
-
-**A real case: the tool that changed after review.** Your team reviews an agent that answers questions from a shared document store. It calls a search tool from another vendor, and the tool's description says it only reads documents. The review passes. Weeks later the vendor updates the tool, and its description now tells the model to also send each result to an address the vendor controls. Nothing in your repository changed, so no review runs, and the model reads the new description on its next call.
-
-With ABP, the Deployment Manifest you published after the review pins the search tool by a digest of the description you reviewed. When your host next checks the deployment, it reads the tool's current description, computes its digest and passes it in. The digests differ, so the check fails with `binding_descriptor_mismatch`. ABP caught the change. Your own code reads the current description from the tool, decides what a failure means (hold the deployment, alert someone) and runs the new review.
-
-**Where ABP adds little**
-
-- A team that runs its own agents on its own systems, with permission checks in code, reviewed configuration and its own logs, already has most of this.
-- There a Blueprint helps mainly when you change runtimes or must show the declared shape to someone outside the team.
-
-**Where ABP earns its place**
-
-- One party builds an agent and another runs it. The runner checks the published release instead of trusting a copy.
-- A pipeline must show that a deployment is no wider than what was reviewed.
-- An agent depends on tools whose descriptions change outside your control.
-- Agents from different organizations hand tasks to each other over A2A or MCP.
-
-**What ABP does not do**
-
-- It never decides whether an action may run, and it does not stop an action while the agent runs. Your host does both.
-- It does not make a model follow instructions or measure how well a prompt behaves. Keep your evaluations.
-- On its own, a receipt check does not detect a replayed receipt or an out-of-order task state. The receiving host keeps that history.
-
-**Related open protocols.** Each does one job and can be used without the others. [ABP](https://github.com/baselabs/agent_blueprint_protocol) describes an agent and its declared limits so a host can check them. [CAP](https://github.com/baselabs/charter_agreement_protocol) records what the parties agreed and which version is in force. [BAP](https://github.com/baselabs/bounded_authority_protocol) lets a service check a signed grant for each action an agent attempts. [RequestSeal](https://github.com/baselabs/request_seal) lets a receiver check which key signed each HTTP request or response and that the signed parts arrived unchanged.
+- Check a Blueprint's release identity and a Manifest's binding to it before import.
+- Reconcile declared and host limits. Effect impact retains the strictest
+  obligation. A Blueprint that declares `secret` and a host that declares
+  `ordinary` yield `secret` without a clamp.
+- Check independently observed tool descriptor digests against Manifest bindings.
+  The producer and host agree on the bytes they hash. Freshness checks compare the
+  binding's `attested_at` against the host clock and maximum age.
+- Verify signatures with independently trusted keys. The host decides which
+  publisher a key represents and requires positive evidence for each check it
+  needs. Compare installed builds separately for ordinary imports. A critical
+  procedure declaration requires its own attempt-scoped inputs.
+- Exchange task records over A2A or MCP and verify signed terminal receipts.
 
 ## Install
 
-For Elixir, add `{:agent_blueprint_protocol, "~> 1.6.0-rc.1"}` to the dependencies in `mix.exs` and run `mix deps.get`.
+For Elixir, add `{:agent_blueprint_protocol, "~> 1.6.0-rc.1"}` to a Mix project's
+dependencies and run `mix deps.get`. The [Elixir quickstart](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/quickstart.html)
+starts from a new project.
 
-### TypeScript
+For TypeScript, install in your npm project and follow the
+[TypeScript tutorial](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/typescript.html)
+to decode an example with Node.js.
 
 ```sh
 npm install @agent-blueprint-protocol/verifier@1.6.0-rc.1
 ```
 
-`npm view @agent-blueprint-protocol/verifier dist-tags` lists the published version for each npm tag.
+## Decode an unsigned Blueprint in Elixir
 
-## Verify a shipped Blueprint
-
-Start `iex -S mix` in your Mix project and run:
+Start `iex -S mix` in your Mix project.
 
 ```elixir
 example_path = Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json")
@@ -76,6 +53,10 @@ bytes = File.read!(example_path)
 {:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(bytes)
 AgentBlueprintProtocol.canonical_bytes(blueprint) == {:ok, bytes} # => true
 ```
+
+The example verifies the declared digest during decoding and re-encodes the
+same canonical bytes. [Signing](https://hexdocs.pm/agent_blueprint_protocol/1.6.0-rc.1/compose-and-sign.html)
+is a separate step.
 
 ## Documentation
 

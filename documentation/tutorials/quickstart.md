@@ -3,11 +3,11 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide is for Elixir developers who want to verify an [artifact](../topics/protocol/glossary.md#artifact). You will load the shipped Blueprint, inspect a typed denial, and run the shipped conformance corpus.
+This guide is for Elixir developers who want to verify an [artifact](../topics/protocol/glossary.md). You will load the shipped Blueprint, inspect a typed denial, and run the shipped conformance corpus.
 
 ## Prerequisites
 
-Install a supported [Elixir and OTP combination](../topics/releases/stability.md#runtime-and-compiler-requirements).
+Install a supported [Elixir and OTP combination](../topics/releases/stability.md).
 
 ## Install
 
@@ -36,7 +36,7 @@ iex -S mix
 
 ## Decode the shipped Blueprint
 
-A [Blueprint](../topics/protocol/glossary.md#blueprint) is a JSON artifact that describes an agent's capabilities and bounds. The Hex package includes the example under `priv/examples/`.
+A [Blueprint](../topics/protocol/glossary.md) is a JSON artifact that describes an agent's capabilities and bounds. The Hex package includes the example under `priv/examples/`.
 
 ```elixir
 example_path = Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json")
@@ -73,7 +73,7 @@ error.code # => :unknown_member
 
 ### Optional: run the shipped corpus
 
-The package includes a [conformance corpus](../topics/protocol/glossary.md#conformance-corpus) under `priv/conformance/`. Load its files through the public corpus, runner, and report functions:
+The package includes a [conformance corpus](../topics/protocol/glossary.md) under `priv/conformance/`. Load its files through the public corpus, runner, and report functions:
 
 ```elixir
 corpus_root = Application.app_dir(:agent_blueprint_protocol, "priv/conformance")

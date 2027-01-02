@@ -3,7 +3,9 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide is for readers who want to inspect valid protocol artifacts. You will see complete examples, including a Federation TaskEnvelope and learn how to verify each one.
+Use this gallery to inspect the installed Blueprint, Manifest, and
+TaskEnvelope samples. Decode their canonical bytes, then use a separate
+corpus fixture to verify a signed terminal receipt.
 
 The examples are stored under `priv/examples/`. Their files are the source for the JSON shown here.
 Timestamp values shown in these examples are fixed artifact data, not readings from the current clock.
@@ -258,94 +260,13 @@ bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples
 
 [Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/signed-blueprint.json).
 
-This example adds a signature entry to the echo Blueprint. Decoding checks the artifact structure and content digest. The signature verification operation also needs the public key supplied by the caller.
+This example adds a signature entry to the echo Blueprint. Use it to
+inspect the signature envelope. For a signature check with a matching
+public test key, use the [TypeScript tutorial](typescript.md).
 
+<!-- example-fields: signatures -->
 ```json
 {
-  "blueprint_id": "example.demo/echo",
-  "capability_requirements": [
-    {
-      "approval_trait": "none",
-      "argument_schema": {
-        "type": "object"
-      },
-      "authority_trait": "none",
-      "classification_ceiling": "internal",
-      "impact_class": "ordinary",
-      "operation_family": "example.demo.read_shape",
-      "operation_kind": "read",
-      "result_schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "ceilings": {
-    "max_attempts": 3,
-    "max_concurrency": 2,
-    "max_cost": {
-      "amount": 1000,
-      "currency": "USD"
-    },
-    "max_depth": 8,
-    "max_descendants": 64,
-    "max_elapsed_ms": 60000,
-    "max_fan_out": 4,
-    "max_tokens": 100000
-  },
-  "classification_ceiling": "internal",
-  "content_digest": "sha-256:b1Aw4cU5AbV9k8bdbZkRCsySDHGpTAwB-aQm57Wh7B8",
-  "effect_intents": [
-    {
-      "impact_class": "ordinary",
-      "logical_operation": "record_summary",
-      "operation_kind": "mutation"
-    }
-  ],
-  "evaluation_assertions": [
-    {
-      "kind": "output_schema",
-      "port": "result",
-      "schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "extensions": {
-    "critical": {},
-    "optional": {}
-  },
-  "input_ports": [
-    {
-      "classification_ceiling": "internal",
-      "name": "request",
-      "required": true,
-      "schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "output_contract": {
-    "classification_ceiling": "internal",
-    "port": "result"
-  },
-  "output_ports": [
-    {
-      "classification_ceiling": "internal",
-      "name": "result",
-      "required": true,
-      "schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "producer": {
-    "created_at": "2026-08-20T00:00:00Z",
-    "identity": "example.demo",
-    "toolchain": "example.demo.toolchain"
-  },
-  "protocol_revision": 1,
-  "release_number": 1,
-  "required_core_fields": [],
   "signatures": [
     {
       "protected": {
@@ -365,9 +286,6 @@ This example adds a signature entry to the echo Blueprint. Decoding checks the a
         "purpose": "blueprint"
       }
     }
-  ],
-  "triggers": [
-    "manual"
   ]
 }
 ```
@@ -388,56 +306,10 @@ This shipped signature uses the accepted `EdDSA` header spelling. The [compose g
 
 This example carries an optional classification-labels namespace in the extension member.
 
+<!-- example-fields: content_digest extensions -->
 ```json
 {
-  "blueprint_id": "example.demo/echo",
-  "capability_requirements": [
-    {
-      "approval_trait": "none",
-      "argument_schema": {
-        "type": "object"
-      },
-      "authority_trait": "none",
-      "classification_ceiling": "internal",
-      "impact_class": "ordinary",
-      "operation_family": "example.demo.read_shape",
-      "operation_kind": "read",
-      "result_schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "ceilings": {
-    "max_attempts": 3,
-    "max_concurrency": 2,
-    "max_cost": {
-      "amount": 1000,
-      "currency": "USD"
-    },
-    "max_depth": 8,
-    "max_descendants": 64,
-    "max_elapsed_ms": 60000,
-    "max_fan_out": 4,
-    "max_tokens": 100000
-  },
-  "classification_ceiling": "internal",
   "content_digest": "sha-256:xKEhhM60EgG3BcYN09DQDxP8ktzD7DLWVS_igana6D8",
-  "effect_intents": [
-    {
-      "impact_class": "ordinary",
-      "logical_operation": "record_summary",
-      "operation_kind": "mutation"
-    }
-  ],
-  "evaluation_assertions": [
-    {
-      "kind": "output_schema",
-      "port": "result",
-      "schema": {
-        "type": "object"
-      }
-    }
-  ],
   "extensions": {
     "critical": {},
     "optional": {
@@ -447,42 +319,7 @@ This example carries an optional classification-labels namespace in the extensio
         ]
       }
     }
-  },
-  "input_ports": [
-    {
-      "classification_ceiling": "internal",
-      "name": "request",
-      "required": true,
-      "schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "output_contract": {
-    "classification_ceiling": "internal",
-    "port": "result"
-  },
-  "output_ports": [
-    {
-      "classification_ceiling": "internal",
-      "name": "result",
-      "required": true,
-      "schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "producer": {
-    "created_at": "2026-08-20T00:00:00Z",
-    "identity": "example.demo",
-    "toolchain": "example.demo.toolchain"
-  },
-  "protocol_revision": 1,
-  "release_number": 1,
-  "required_core_fields": [],
-  "triggers": [
-    "manual"
-  ]
+  }
 }
 ```
 
@@ -498,7 +335,10 @@ bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples
 
 [Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/federation-envelope.json).
 
-This complete Federation TaskEnvelope carries task identity, state, and receipt commitments. Its namespace and carrier fields are described in the [federation guide](../topics/protocol/federation.md).
+This decode-only TaskEnvelope shows task identity, state, and receipt
+members. The receipt signature is an all-zero placeholder. The code below
+checks canonical encoding. Use the separate signed fixture to exercise
+receipt verification.
 
 ```json
 {
@@ -577,15 +417,40 @@ bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples
 {:ok, ^bytes} = AgentBlueprintProtocol.Federation.canonical_bytes(envelope)
 ```
 
-The conformance corpus separately includes valid terminal commitment and conflict cases.
+## Verify a signed terminal receipt
 
-## Verify the corpus
+The installed corpus includes the `commitment-valid` case and its public
+test keys. In production the host supplies keys from its own trust
+configuration.
 
-From the repository root, run the conformance runner to check all shipped examples and fixtures:
+```elixir
+alias AgentBlueprintProtocol.{Federation, Signature}
 
-```sh
-mix conformance.verify
+path =
+  Application.app_dir(
+    :agent_blueprint_protocol,
+    "priv/conformance/cases/federation-verify_commitment.json"
+  )
+
+cases = JSON.decode!(File.read!(path))["cases"]
+%{"input" => %{"envelope" => bytes, "context" => %{"keys" => records}}} =
+  Enum.find(cases, &(&1["id"] == "commitment-valid"))
+
+keys =
+  Enum.map(records, fn %{"key_id" => id, "key" => bytes} ->
+    %Signature.PublicKey{
+      key_id: id,
+      algorithm: :ed25519,
+      key: Base.url_decode64!(bytes, padding: false)
+    }
+  end)
+
+{:ok, signed_envelope} = Federation.decode(bytes)
+{:ok, %{terminal_state: "completed", verified_issuer: nil}} =
+  Federation.verify_commitment(signed_envelope, %Federation.Context{keys: keys})
 ```
+
+The flat key list verifies the receipt without assigning an issuer to a key.
 
 ## Next steps
 

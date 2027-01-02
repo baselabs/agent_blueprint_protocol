@@ -33,4 +33,4 @@ The result names a typed code. It does not return the input value.
 
 - [Read the security model](security-model.md)
 - [Review all conformance cases](../../how-to/conformance.md)
-- [Read the portability section of the protocol](../../../spec/protocol.md#14-portability)
+- [Read the portability section of the protocol](../../../spec/protocol.md)

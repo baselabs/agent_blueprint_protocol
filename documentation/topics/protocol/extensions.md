@@ -149,7 +149,7 @@ const support: Support = {
 };
 ```
 
-Save the preceding TypeScript block as `registration.mts` and append this block. Use the [TypeScript run instructions](../../tutorials/typescript.md#run-the-typescript-examples), then run `node registration.mts`. It reads the packaged sample and prints the critical namespace followed by `extension_unknown_critical`:
+Save the preceding TypeScript block as `registration.mts` and append this block. Use the [TypeScript run instructions](../../tutorials/typescript.md), then run `node registration.mts`. It reads the packaged sample and prints the critical namespace followed by `extension_unknown_critical`:
 
 ```ts
 const decoded = decodeBlueprint(readFileSync(new URL("./dist/examples/echo-blueprint.json", import.meta.resolve("@agent-blueprint-protocol/verifier/package.json"))));
@@ -172,6 +172,6 @@ registration syntax and the process for the protocol's shipped entries.
 
 ## Next steps
 
-- [Read the extension registry rules](../../../spec/protocol.md#8-extension-registry)
-- [Read the error reference](../verification/errors.md)
-- [Explore the extension example](../../tutorials/examples.md#extension-blueprint)
+- [Read the extension registry rules](../../../spec/protocol.md)
+- [Read the error reference](../reference/errors.md)
+- [Explore the extension example](../../tutorials/examples.md)

@@ -3,15 +3,15 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide is for TypeScript developers integrating the verifier. You will install the ESM package, decode an [artifact](../topics/protocol/glossary.md#artifact), inspect typed errors, reconcile the shipped examples, verify a signature, and run the CLI.
+This guide is for TypeScript developers integrating the verifier. You will install the ESM package, decode an [artifact](../topics/protocol/glossary.md), inspect typed errors, reconcile the shipped examples, verify a signature, and run the CLI.
 
 ## Prerequisites
 
-Use a supported [Node.js version](../topics/releases/stability.md#runtime-and-compiler-requirements). The package is ESM-only and has no runtime dependencies. It exports the package root and `package.json`. Importing the library does not run the CLI or access the filesystem. Public byte inputs use `Uint8Array`, and the public types work without Node global declarations.
+Use a supported [Node.js version](../topics/releases/stability.md). The package is ESM-only and has no runtime dependencies. It exports the package root and `package.json`. Importing the library does not run the CLI or access the filesystem. Public byte inputs use `Uint8Array`, and the public types work without Node global declarations.
 
 ## Install and decode
 
-In a new working directory, run `npm init -y` and use the [pinned install command](../../README.md#typescript). The package ships the canonical samples under `dist/examples/`.
+In a new working directory, run `npm init -y` and use the [pinned install command](../../README.md). The package ships the canonical samples under `dist/examples/`.
 
 Save the following block as `verify.mjs`, then run `node verify.mjs`. It prints `valid`.
 
@@ -37,113 +37,23 @@ For each named file, run `npx tsc --strict --module nodenext --moduleResolution 
 
 ### Read a denial
 
-Save the next block as `denial.mts`. It returns the `unknown_member` description.
-
-The `Result<T>` type is either `{ok: true, value}` or `{ok: false, error}`. `ErrorCode` is a closed union. This denial example checks every code at compile time:
+Save this block as `denial.mts` and run `node denial.mts`. Check
+`ok` before reading the value or the typed denial.
 
 ```ts
-import { decodeBlueprint, type ErrorCode } from "@agent-blueprint-protocol/verifier";
+import { decodeBlueprint } from "@agent-blueprint-protocol/verifier";
 
-function describeError(code: ErrorCode): string {
-  switch (code) {
-    case "attestation_malformed":
-    case "audience_mismatch":
-    case "base64url_invalid":
-    case "base64url_padded":
-    case "binding_attestation_stale":
-    case "binding_descriptor_mismatch":
-    case "binding_incomplete":
-    case "bound_source_missing":
-    case "bound_unit_mismatch":
-    case "bound_unknown":
-    case "bound_value_invalid":
-    case "ceiling:bytes":
-    case "ceiling:depth":
-    case "ceiling:items":
-    case "ceiling:key":
-    case "ceiling:members":
-    case "ceiling:nodes":
-    case "ceiling:number_lexeme":
-    case "ceiling:string":
-    case "compatibility_duplicate_entry":
-    case "compatibility_entry_missing":
-    case "compatibility_identity_inexact":
-    case "corpus_applicability_incomplete":
-    case "corpus_case_id_duplicate":
-    case "corpus_case_invalid":
-    case "corpus_count_mismatch":
-    case "corpus_empty":
-    case "corpus_file_set_mismatch":
-    case "corpus_hash_mismatch":
-    case "corpus_index_invalid":
-    case "deployment_digest_mismatch":
-    case "digest_algorithm_unsupported":
-    case "digest_encoding_invalid":
-    case "digest_mismatch":
-    case "duplicate_member":
-    case "extension_criticality_conflict":
-    case "extension_duplicate":
-    case "extension_namespace_invalid":
-    case "extension_payload_forbidden":
-    case "extension_retired":
-    case "extension_schema_digest_mismatch":
-    case "extension_schema_unavailable":
-    case "extension_unknown_critical":
-    case "federation_mapping_conflict":
-    case "federation_state_unmappable":
-    case "federation_terminal_conflict":
-    case "forbidden_portable_value":
-    case "integer_magnitude":
-    case "invalid_cardinality":
-    case "invalid_constraint":
-    case "invalid_encoding":
-    case "invalid_number":
-    case "invalid_syntax":
-    case "invalid_type":
-    case "lifecycle_state_invalid":
-    case "missing_ceiling":
-    case "missing_required_field":
-    case "no_authoritative_recovery":
-    case "non_canonical_bytes":
-    case "nonportable_content":
-    case "number_not_double_expressible":
-    case "predicate_nodes_exceeded":
-    case "predicate_op_unknown":
-    case "predicate_path_unresolved":
-    case "protected_bound_clamp_denied":
-    case "protocol_revision_unsupported":
-    case "required_core_field_not_digest_covered":
-    case "required_core_field_unsupported":
-    case "schema_complexity_exceeded":
-    case "schema_dialect_unknown":
-    case "schema_invalid_shape":
-    case "schema_keyword_not_allowed":
-    case "schema_keyword_value_invalid":
-    case "schema_ref_cycle":
-    case "schema_ref_unresolvable":
-    case "signature_algorithm_unsupported":
-    case "signature_key_unsupported":
-    case "signature_malformed":
-    case "signature_not_verified":
-    case "trailing_bytes":
-    case "unknown_bound":
-    case "unknown_member":
-      return code;
-    default: {
-      const exhaustive: never = code;
-      return exhaustive;
-    }
-  }
-}
-
-const denied = decodeBlueprint('{"unknown":true}');
-if (denied.ok) throw new Error("Expected a typed denial");
-console.log(describeError(denied.error.code)); // "unknown_member"
+const result = decodeBlueprint('{"unknown":true}');
+if (result.ok) throw new Error("Expected a denial");
+console.log(result.error.code); // unknown_member
 ```
+
+For exhaustive handling of the closed `ErrorCode` union, see
+[Handle typed errors](../how-to/handling-errors.md).
 
 ## Reconcile the shipped examples
 
-Save this as `reconcile.mts`, then type-check it and run `node reconcile.mts`. It reads the two packaged samples, checks descriptor coverage and replacement, and prints `true`. The example copies pins into a fixture inventory. Real hosts observe tools independently and supply their own limits. See the [host integration guide](../how-to/host-integration.md#compare-observations-and-freshness).
+Save this as `reconcile.mts`, then type-check it and run `node reconcile.mts`. It reads the two packaged samples, checks descriptor coverage and replacement, and prints `true`. The example copies pins into a fixture inventory. Real hosts observe tools independently and supply their own limits. See the [host integration guide](../how-to/host-integration.md).
 
 ```ts
 import assert from "node:assert/strict";
@@ -225,17 +135,52 @@ console.log(result.value.not_verified.includes("signature_time_validity")); // t
 
 ## Verify procedure identity
 
-Supply `procedureSchema()` in negotiation support for the critical
-`io.github.baselabs/procedure` Deployment extension. Call
-`verifyProcedure(deployment, inputs)` for an attempt, or pass the same
-`ProcedureInputs` as `options.procedure` to reconcile. Use
-`procedureDocumentCommitment(document)` to compute the key for each typed
-host document. The [procedure identity guide](../topics/protocol/procedure-identity.md) defines
-the inventory, profile acceptance and import points.
+Check `procedureSchema().ok` and add its `value` to negotiation support
+under `io.github.baselabs/procedure`. Check `procedureDocumentCommitment(document).ok`
+and use its `value` as the document key. Pass the host's `ProcedureInputs` to
+`verifyProcedure(deployment, inputs)` or as `options.procedure` to reconcile.
+The [procedure identity guide](../topics/protocol/procedure-identity.md)
+defines the inventory, accepted profiles, and import points.
+
+Save this as `procedure.mts`. It uses the shipped case's separate artifact
+and host-input fixtures. The host must provide independent inputs for a real
+attempt.
+
+```ts
+import { readFileSync } from "node:fs";
+import {
+  decodeDeployment, verifyProcedure, type ProcedureInputs,
+} from "@agent-blueprint-protocol/verifier";
+
+const path = new URL("./dist/corpus/cases/procedure-verify.json",
+  import.meta.resolve("@agent-blueprint-protocol/verifier/package.json"));
+const { cases } = JSON.parse(readFileSync(path, "utf8")) as {
+  cases: { id: string; input: { text: string; inputs: ProcedureInputs } }[];
+};
+const fixture = cases.find(({ id }) => id === "procedure-configuration");
+if (!fixture) throw new Error("Missing procedure fixture");
+const { text, inputs } = fixture.input;
+const deployment = decodeDeployment(text);
+if (!deployment.ok) throw new Error(deployment.error.code);
+
+const result = verifyProcedure(deployment.value, inputs);
+if (!result.ok) throw new Error(result.error.code);
+const check = result.value.checks.find(c => c.surface === "procedure" && c.subject.length === 0);
+const detail = check?.detail;
+if (!check?.verified || detail === null || typeof detail !== "object" ||
+    !("import_point" in detail) || detail.import_point !== "before_send") {
+  throw new Error("Procedure check must return the before_send phase");
+}
+
+const missing = verifyProcedure(deployment.value, { ...inputs, documents: {} });
+if (missing.ok || missing.error.code !== "binding_incomplete") {
+  throw new Error("Expected a missing-document denial");
+}
+```
 
 ## Verify a signature
 
-Save the next block as `signature.mts`, then type-check it and run `node signature.mts`. `verifySignature` accepts a signature entry and the [host](../topics/protocol/glossary.md#host)'s public keys. This public corpus vector prints `example-signing-key`:
+Save the next block as `signature.mts`, then type-check it and run `node signature.mts`. `verifySignature` accepts a signature entry and the [host](../topics/protocol/glossary.md)'s public keys. This public corpus vector prints `example-signing-key`:
 
 ```ts
 import {
@@ -269,10 +214,6 @@ console.log(checked.value.keyId); // "example-signing-key"
 ```
 
 Standalone signature verification returns attributes. Compare `purpose` and `contentDigest` with the intended artifact; the call takes no expected-artifact argument. Reconciliation also compares each verified digest with its artifact. A returned creation time is signed data, not an independently verified clock.
-
-### Checkout alternative
-
-Contributors can run the same scripts after the [contributor bootstrap](../../CONTRIBUTING.md#clean-checkout-setup). They resolve the samples from the installed npm package in either environment.
 
 ## Member vocabularies
 
@@ -309,31 +250,10 @@ Run the installed verifier against its embedded corpus:
 npx @agent-blueprint-protocol/verifier@1.6.0-rc.1
 ```
 
-The package installs the `agent-blueprint-protocol` and `verifier` commands. Both names accept the same modes.
-
-| Mode | Result | Exit codes |
-| --- | --- | --- |
-| No arguments | Verify the package's embedded corpus and print an aggregate report. | `0` agreement, `1` disagreement, `3` internal error. |
-| `--help` | Print usage. | `0`; `2` for invalid arguments. |
-| `--version` | Print the package version. | `0`; `2` for invalid arguments; `3` if package metadata cannot be read. |
-| `--corpus <dir>` | Verify a corpus and print the aggregate report. | `0` agreement, `1` disagreement, `2` usage or corpus-read/integrity failure, `3` internal error. |
-| `--prior-corpus <dir>` | Verify an earlier released corpus with the same report format. | `0` agreement, `1` disagreement, `2` usage or corpus-read/integrity failure, `3` internal error. |
-| `--artifact <file> [--keys <file>]` | Decode a Blueprint, Deployment Manifest, or Federation TaskEnvelope and print a typed report. A terminal receipt must verify against supplied public keys. | `0` valid, `1` invalid, `2` unreadable input or usage error, `3` internal error. |
-| `--results --corpus <dir>` | Print a canonical [results document](../topics/protocol/glossary.md#results-document) with per-case projections. | `0` agreement, `1` disagreement, `2` usage or corpus-read/integrity failure, `3` internal error. |
-| `--serve --corpus <dir>` | Run as an adapter for the external execution protocol. | `0` clean completion, `2` invalid input or handshake, `3` internal error. |
-| `conformance run ... -- <command>` | Run the external harness against an adapter. | `0` agreement, `2` usage, corpus, or claim input failure, `3` internal error, `10` handshake mismatch, `11` duplicate response, `12` missing response, `13` extra response, `14` reordered response, `15` malformed line, `16` oversized line, `17` response timeout, `18` early exit, `19` disagreement. |
-
-For a terminal receipt, supply `--keys` with a JSON object containing a
-`keys` array. Each entry contains a string `key_id` and a raw Ed25519
-public `key` encoded as base64url. The file must come from the receiver's
-trust configuration. Without trusted keys, terminal receipt verification
-denies with `signature_key_unsupported`.
-
-For `conformance run`, the harness writes a results document only after receiving all expected responses and a clean adapter exit. See the [execution protocol](../../spec/conformance/execution.md) for the line format and outcomes.
-
-The `--corpus`, `--prior-corpus`, `--results`, and `--serve` modes report on standard error whether the corpus digest matches the release-certified corpus. The corpus reader accepts regular files and directories, rejects symbolic links, and limits each corpus to 1,000 entries and 5,000,000 file bytes. Reports and results on standard output are JSON Canonicalization Scheme (JCS, RFC 8785) bytes without a trailing newline.
-
-To run an external adapter and publish a claim, follow the [conformance guide](../how-to/conformance.md#publish-a-claim). To claim agreement with an earlier released corpus, add `--prior-corpus-digest <exact-digest>` before the adapter separator `--`. The npm package ships the runner and execution contracts under `dist/spec/`.
+The command prints an aggregate report. If it exits `2` because the embedded
+corpus is unreadable or invalid, restore the package from the registry.
+The [CI guide](../how-to/verifying-in-ci.md) describes the exit codes, options,
+and the key file for verifying terminal receipts.
 
 ## Package-root reference
 
@@ -352,7 +272,10 @@ All functions below return `Result<T>`. On denial, read `error.code` and the val
 | `intersect(options: Sources)` → `Intersection` | Three total bound sets. `protectedClamp` defaults to `"deny"`; `"acknowledge"` records permitted protected narrowing. Returns `effective` and `clamps`. |
 | `widens(candidate: BoundSet, baseline: BoundSet)` → `boolean` | Reports widening. Malformed, incomplete, or incomparable inputs yield `true`. |
 | `verifyCompatibility(value: Deployment, observed: Observed)` → `Evidence` | Exact independently observed kind/name/version/digest tuples. Missing, duplicate, or inexact identities deny. |
-| `reconcile(blueprint: Blueprint, deployment: Deployment, options: Inputs)` → `Evidence` | All host input fields are required; no implicit key discovery, limits, or clock. Skipped checks remain unverified. |
+| `procedureSchema()` → `JsonValue` | Held schema for the compiled procedure namespace. |
+| `procedureDocumentCommitment(document: JsonValue)` → `string` | Tagged document digest, used to key the host's document inventory. |
+| `verifyProcedure(value: Deployment, inputs: ProcedureInputs)` → `Evidence` | Check the Manifest against the host's per-attempt inputs. |
+| `reconcile(blueprint: Blueprint, deployment: Deployment, options: Inputs)` → `Evidence` | Supply host inputs explicitly. Supply `options.procedure` when the Manifest declares the critical procedure extension. |
 | `federationMapping()` → `readonly MappingRow[]` | No arguments. Returns 23 inert mapping rows inside a `Result`; does not perform carrier conversion. |
 | `federationMappingIdentity()` → `string` | No arguments. Returns the tagged SHA-256 of the canonical mapping rows in index order. |
 | `terminalCommitment(envelope: FederationEnvelope)` → `string` | Compute the tagged terminal commitment. |
@@ -370,7 +293,7 @@ All functions below return `Result<T>`. On denial, read `error.code` and the val
 
 Decoder `Bounds` has eight optional tighten-only keys: `bytes`, `depth`, `members`, `items`, `nodes`, `string`, `key`, and `number_lexeme`. These are input parsing limits, distinct from the thirteen operational/protected fields of `BoundSet`. For example, `decodeBlueprint(bytes, {bounds: {depth: 32}})`; placing `depth` outside `bounds` does not configure it.
 
-The compiled extension registry contains the protocol's active and deprecated federation registrations. Supply other namespaces through `Support.registry` with their criticality, lifecycle state, and `schemaDigest`, and pass held schema documents in `Support.schemas`. Hosts cannot change a compiled entry's criticality or schema pin. See [host registration](../topics/protocol/extensions.md#register-a-namespace-with-the-host).
+The compiled extension registry contains the active procedure registration and the active and deprecated federation registrations. Supply other namespaces through `Support.registry` with their criticality, lifecycle state, and `schemaDigest`, and pass held schema documents in `Support.schemas`. Hosts cannot change a compiled entry's criticality or schema pin. See [host registration](../topics/protocol/extensions.md).
 
 ### Exported data types and constants
 
@@ -386,8 +309,9 @@ This is the complete root type surface, including the `ErrorCode` re-export:
 | `PublicKey`, `SignedAttributes` | Caller-supplied verification keys and returned signed attributes. |
 | `Support`, `Negotiated` | Host negotiation inputs and returned extension facts. |
 | `Classification`, `Cost`, `BoundSet`, `Sources`, `Clamp`, `Intersection` | Classification plus markers, integer money, three bound sources, and narrowing evidence. |
-| `Observations`, `Observed`, `Inputs` | Descriptor/freshness observations, build inventory, and reconciliation inputs. |
+| `Observations`, `Observed`, `Inputs`, `ProcedureInputs` | Descriptor/freshness observations, build inventory, and reconciliation inputs. |
 | `Check`, `Evidence`, `MappingRow` | Check details, aggregate evidence, and mapping data. |
+| `PackageDistribution` | Installed package distribution, `"hex"` or `"npm"`. |
 | `Corpus`, `CaseResult`, `Report`, `ResultsDocument` | Loaded handle, per-case agreement, aggregate report, and result projections. |
 | `KnownNotice`, `Notice`; `KnownEvidenceSurface`, `EvidenceSurface`; `KnownEvidenceCheckKind`, `EvidenceCheckKind`; `KnownSignatureAlgorithm`, `SignatureAlgorithm`; `KnownSignaturePurpose`, `SignaturePurpose` | Known literals plus open output identifier types. |
 
@@ -508,22 +432,22 @@ This fixture shows a mixed signed/unsigned pair. The global `signatures` entry i
 ### Check an installed package
 
 Save this as `verify-package.mts` and run
-`node verify-package.mts /path/to/release-manifest.json`. Use the manifest from
+`node verify-package.mts /path/to/release-manifest.json /path/to/target-package`. Use the manifest from
 the GitHub release for the intended version and authenticate it before the
 offline check. To inspect an untrusted installation, load the verifier from
 a separate trusted installation and pass the root of the package under
-inspection explicitly. [Release asset verification](../how-to/verifying-releases.md#verify-sha256sums-and-registry-bytes)
+inspection explicitly. [Release asset verification](../how-to/verifying-releases.md)
 
 <!-- fragment -->
 ```ts
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { verifyPackageContents } from "@agent-blueprint-protocol/verifier";
 
-const manifestPath = process.argv[2];
-if (!manifestPath) throw new Error("Pass the trusted release manifest");
+const [manifestPath, root] = process.argv.slice(2);
+if (!manifestPath || !root) {
+  throw new Error("Pass the trusted release manifest and the target npm package root");
+}
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-const root = fileURLToPath(new URL(".", import.meta.resolve("@agent-blueprint-protocol/verifier/package.json")));
 const result = verifyPackageContents(root, "npm", manifest.package_checksums.npm);
 if (!result.ok) throw new Error(result.error.code);
 ```
@@ -556,7 +480,7 @@ try {
 
 ### Load and run a corpus in memory
 
-Save as `corpus.mts`, type-check it, and run `node corpus.mts`. It reads the installed package's corpus and prints `true true`. The argument mismatch comes from the [host invocation example](../how-to/host-integration.md#check-invocation-arguments). All file I/O here is explicit caller code.
+Save as `corpus.mts`, type-check it, and run `node corpus.mts`. It reads the installed package's corpus and prints `true true`. The argument mismatch comes from the [host invocation example](../how-to/host-integration.md). All file I/O here is explicit caller code.
 
 ```ts
 import assert from "node:assert/strict";
@@ -590,52 +514,15 @@ console.log(report.value.agreement, document.value.results.length === run.value.
 
 To write canonical results, use `npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --results --corpus node_modules/@agent-blueprint-protocol/verifier/dist/corpus > results.json`. `JSON.stringify(document.value)` produces JSON but is not a canonical-byte guarantee.
 
-## Import migration
+## Upgrading
 
-Use package-root exports. For replacements for earlier deep imports, see the
-[TypeScript migration steps](../how-to/migrating-to-1.0.md#1-import-typescript-functions-from-the-package-root).
-
-## Compatibility within 1.x
-
-See [compatibility](../topics/releases/stability.md) for the tested runtimes,
-compiler floor, and stability guarantees.
-
-`ErrorCode` stays a closed union throughout 1.x, so exhaustive switches are
-safe. Output identifiers are open string types: `Notice`, `EvidenceSurface`,
-`EvidenceCheckKind`, `SignatureAlgorithm`, and `SignaturePurpose`. Their
-`KNOWN_*` constants list known values. Inputs remain strict. Evidence check
-kinds and detail variants can grow; look up the names you know and never
-interpret an unknown entry as proof. Keep a default branch:
-
-Save this final example as `notices.mts`; type-check it and run `node notices.mts` (no output).
-
-```ts
-import { KNOWN_NOTICES, type Notice } from "@agent-blueprint-protocol/verifier";
-function deprecated(notice: Notice): boolean {
-  switch (notice) {
-    case KNOWN_NOTICES.extension_deprecated: return true;
-    default: return false;
-  }
-}
-```
-
-Elixir consumers match structs on the fields they use. Release-manifest
-readers ignore unknown additive members but reject unknown equivalence
-claims. Every unknown nonzero harness exit is failure. New revisions,
-profiles, execution versions, modes, and flags are opt-in; existing contracts
-and earlier corpus claims keep their meaning.
-
-Every `max_cost.amount` is an integer count of millionths (10^-6) of one unit
-of its uppercase ISO 4217 currency, independent of the currency's minor-unit
-exponent. For example, `{amount: 1000, currency: "USD"}` means 0.001 USD.
-Amounts compare as integers; mixed currencies deny. Federation
-`resource_policy.cost` has the same scale in the bound Deployment Manifest's
-`host_bounds.max_cost.currency`.
+See [Upgrading](../how-to/upgrading.md) for earlier deep imports and release
+pins, and [Compatibility](../topics/releases/stability.md) for supported
+runtimes and stable contracts.
 
 ## Next steps
 
 - [Quickstart](quickstart.md)
 - [Conformance guide](../how-to/conformance.md)
-- [Migration guide](../how-to/migrating-to-1.0.md)
 - [Glossary](../topics/protocol/glossary.md)
 - [Protocol specification](../../spec/protocol.md)

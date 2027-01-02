@@ -46,10 +46,16 @@ defmodule AgentBlueprintProtocol.Architecture.ExamplesGalleryTest do
                is_nil(fields)
            end)
 
-    assert Enum.all?(blocks, fn {file, _name, fields, _body} ->
-             file != "documentation/tutorials/examples.md" or is_nil(fields)
-           end),
-           "the complete gallery must compare every source member"
+    excerpts =
+      for {"documentation/tutorials/examples.md", name, fields, _body} <- blocks,
+          not is_nil(fields),
+          into: %{},
+          do: {name, fields}
+
+    assert excerpts == %{
+             "extension-blueprint.json" => ["content_digest", "extensions"],
+             "signed-blueprint.json" => ["signatures"]
+           }
 
     offenders =
       for {file, name, fields, body} <- blocks,

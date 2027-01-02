@@ -9,16 +9,21 @@ livebook:{"persist_outputs":true}
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
+This notebook is for host and adapter developers integrating extensions or task carriers.
+
 This notebook inspects the extension registry and negotiation outcomes, then decodes the shipped Federation envelope and exercises its supported state and carrier codecs.
 
 ## Before you run
 
-Use a tested [Elixir and OTP combination](../../topics/releases/stability.md#runtime-and-compiler-requirements). You also need an internet connection for the first Hex install. Open this notebook with its Run in Livebook badge, choose a compatible runtime, then evaluate cells from top to bottom. No repository checkout is needed; examples and corpus files are read from the installed Hex package. The `~> 1.6.0-rc.1` requirement permits later 1.6 patch releases. To replay this release's recorded outputs, change the install requirement to `== 1.6.0-rc.1`.
+Use a tested [Elixir and OTP combination](../../topics/releases/stability.md)
+and an internet connection for the first Hex install. Open the notebook in a
+compatible runtime and evaluate the cells in order. The pinned package
+supplies the example and corpus files.
 
 The first cell installs the published package. Resources are read from the installed application with `Application.app_dir/2`.
 
 ```elixir
-Mix.install([{:agent_blueprint_protocol, "~> 1.6.0-rc.1"}])
+Mix.install([{:agent_blueprint_protocol, "== 1.6.0-rc.1"}])
 ```
 
 Locate and decode the shipped Blueprint and Federation example files.
@@ -459,7 +464,7 @@ mapping
 
 ## Check shipped commitment fixtures
 
-The shipped conformance cases demonstrate a valid terminal commitment and a conflicting terminal commitment. The receiver supplies public `keys` or an `issuer_key_sets` map (which takes precedence), optional exact `issuer`/`subject`/`audience` pins, inclusive `created_after`/`created_before` timestamp strings, and previously verified `prior_receipts`. See the [receiver-context field table](../../topics/protocol/federation.md#receiver-context-and-returned-facts). Success returns the task identity, terminal state, and terminal commitment digest as a verified fact; it supplies no host execution behavior.
+The shipped conformance cases demonstrate a valid terminal commitment and a conflicting terminal commitment. The receiver supplies public `keys` or an `issuer_key_sets` map (which takes precedence), optional exact `issuer`/`subject`/`audience` pins, inclusive `created_after`/`created_before` timestamp strings, and previously verified `prior_receipts`. See the [receiver-context field table](../../topics/protocol/federation.md). Success returns the task identity, terminal state, and terminal commitment digest as a verified fact; it supplies no host execution behavior.
 
 ```elixir
 case_path =
@@ -513,11 +518,12 @@ conflict_result =
 %{
   valid_fixture:
     case valid_result do
-      {:ok, %{task_identity: task, terminal_state: state, terminal_commitment: digest}} ->
+      {:ok, %{task_identity: task, terminal_state: state, terminal_commitment: digest, verified_issuer: issuer}} ->
         %{
           task_identity: task,
           terminal_state: state,
-          terminal_commitment: Digest.to_tagged(digest)
+          terminal_commitment: Digest.to_tagged(digest),
+          verified_issuer: issuer
         }
 
       {:error, error} ->
@@ -538,7 +544,8 @@ conflict_result =
   valid_fixture: %{
     task_identity: "task-7f3a2c",
     terminal_commitment: "sha-256:Ub1fvxQros48cb7vgXGpEzQwww5-DSZn9MDkY5XU5VU",
-    terminal_state: "completed"
+    terminal_state: "completed",
+    verified_issuer: nil
   },
   conflict_fixture: :federation_terminal_conflict
 }

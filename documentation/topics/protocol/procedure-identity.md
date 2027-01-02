@@ -15,8 +15,9 @@ payloads in either extension region deny `extension_payload_forbidden` during
 negotiation before lifecycle or criticality checks. Its subject is
 `["extensions"]`, prefixed with `"blueprint"` during reconcile.
 
-Use `AgentBlueprintProtocol.Procedure.schema/0` (TypeScript `procedureSchema()`)
-in negotiation support. Construct the critical body through the existing
+Add the held schema to negotiation support under the procedure namespace.
+In Elixir, use `AgentBlueprintProtocol.Procedure.schema/0`. In TypeScript,
+check the `ok` result from `procedureSchema()` and use its `value`. Construct the critical body through the existing
 `Deployment.from_value/2` `authored_extensions` path. This namespace always
 receives the strict portability scan, including when it was authored or its
 schema was validated. Recompute and sign the completed Deployment digest.
@@ -42,16 +43,20 @@ comparison. The host judges it, just as it judges signature validity periods.
 
 ## Typed, salted host documents
 
-Keep names, endpoints and concrete implementation settings in your host store.
-A committed document has a `type` and a fresh 256-bit `nonce`. The nonce is
-lowercase hexadecimal (64 characters) or canonical unpadded base64url (43
-characters). Use a cryptographic random source and retain the nonce for returned
-observations. Separate types are `agent-blueprint-protocol/procedure-configuration`,
+Keep names, endpoints and concrete implementation settings in your host store. A committed
+document has a `type` and a fresh 256-bit `nonce`. The nonce is lowercase hexadecimal (64
+characters) or canonical unpadded base64url (43 characters). Use a cryptographic random
+source and retain the nonce for returned observations.
+
+Separate types are `agent-blueprint-protocol/procedure-configuration`,
 `agent-blueprint-protocol/procedure-enrollment`,
 `agent-blueprint-protocol/procedure-contract`,
 `agent-blueprint-protocol/procedure-environment` and
 `agent-blueprint-protocol/procedure-principal-enrollment`.
-A contract document describes a service's interface, and an enrollment document records a principal's or a service's enrollment with the host; neither is an agreement between parties, and ABP evaluates neither.
+
+A contract document describes a service's interface, and an enrollment document records a
+principal's or a service's enrollment with the host; neither is an agreement between
+parties, and ABP evaluates neither.
 
 The commitment helper requires tagged JSON and returns SHA-256 over JCS:
 
@@ -65,42 +70,83 @@ true = String.starts_with?(digest, "sha-256:")
 
 The all-zero nonce above is a deterministic example; producers generate their
 own fresh nonce. Store documents keyed by their recomputed commitment, and pass
-the tagged documents in `Procedure.Inputs.documents`.
+the tagged documents in `Procedure.Inputs.documents`. In TypeScript, check
+`ok` on the result of `procedureDocumentCommitment(document)` and use `value`
+as the key.
 
 After local `$ref` resolution, a configuration schema root must have
 `type: object`, `additionalProperties: false`, and every property in `required`.
 Configuration schemas require every object member explicitly, including
 nullable members. Close each object with `additionalProperties: false`.
-Represent decimals as bounded fixed-scale integers. The dialect has no
-`pattern` keyword. Put digest and instance references in instance `binds`
-relations, rather than strings inside documents. `exact` identifies version
-members that must satisfy `Compatibility.exact?/1`. A document that fails its
-schema or exactness denies `invalid_constraint` with a document subject.
-Missing or incorrectly keyed documents deny `binding_incomplete`.
+
+Represent decimals as bounded fixed-scale integers. The dialect has no `pattern` keyword.
+Put digest and instance references in instance `binds` relations, rather than strings
+inside documents. `exact` identifies version members that require exact version spelling.
+`Compatibility.exact?/1` takes a complete build identity map. Use a version string in the
+configuration member itself.
+
+A document that fails its schema or exactness denies `invalid_constraint` with a document
+subject. Missing or incorrectly keyed documents deny `binding_incomplete`.
 
 ## Inventory and import points
 
 Build one execution-scoped inventory for every attempt. Its string-keyed map
 contains `builds`, `instances`
 (the observed procedure records), `manifest_digest` and `attempt`.
+
 Each Elixir build entry is a map with exactly the atom keys `:kind`, `:name`,
 `:version` and `:digest`, all binary values. TypeScript uses the string members
 `kind`, `name`, `version` and `digest`, all strings. Inventory member names
-remain strings in both runtimes. For example:
+remain strings in both runtimes.
+
+Use the installed `procedure-configuration` case to run the current
+procedure check. Its Deployment and host inputs are separate fixture
+values. In production the host supplies the accepted profile, documents,
+attempt, boundary, and inventory from its own configuration and
+observations.
 
 ```elixir
-alias AgentBlueprintProtocol.{Compatibility, Deployment, Json}
-bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-deployment.json"))
+alias AgentBlueprintProtocol.{Deployment, Error, Json, Procedure}
+
+path = Application.app_dir(:agent_blueprint_protocol, "priv/conformance/cases/procedure-verify.json")
+cases = JSON.decode!(File.read!(path))["cases"]
+%{"input" => %{"text" => bytes, "inputs" => host}} =
+  Enum.find(cases, &(&1["id"] == "procedure-configuration"))
+
+builds =
+  Enum.map(host["inventory"]["builds"], fn build ->
+    %{kind: build["kind"], name: build["name"], version: build["version"], digest: build["digest"]}
+  end)
+
+documents =
+  Map.new(host["documents"], fn {digest, document} ->
+    {:ok, value} = document |> :json.encode() |> IO.iodata_to_binary() |> Json.decode()
+    {digest, value}
+  end)
+
+"before_send" = host["import_point"]
+inputs = %Procedure.Inputs{
+  accepted_profiles: host["accepted_profiles"],
+  attempt: host["attempt"],
+  execution_boundary: host["execution_boundary"],
+  import_point: :before_send,
+  children: host["children"],
+  documents: documents,
+  inventory: Map.put(host["inventory"], "builds", builds)
+}
+
 {:ok, deployment} = Deployment.decode(bytes)
-{:ok, {:object, members}} = Json.decode(bytes)
-{"build_identities", {:array, entries}} = List.keyfind(members, "build_identities", 0)
-builds = Enum.map(entries, fn {:object, pairs} ->
-  read = fn key -> {^key, {:string, value}} = List.keyfind(pairs, key, 0); value end
-  %{kind: read.("kind"), name: read.("name"), version: read.("version"), digest: read.("digest")}
-end)
-{:ok, _} = Compatibility.verify(deployment, %Compatibility.Observed{identities: builds})
-{:ok, _} = Json.decode(bytes)
+{:ok, evidence} = Procedure.verify(deployment, inputs)
+%{verified: true, detail: %{import_point: :before_send}} =
+  Enum.find(evidence.checks, &(&1.surface == :procedure and &1.subject == []))
+
+{:error, %Error{code: :binding_incomplete}} =
+  Procedure.verify(deployment, %{inputs | documents: %{}})
 ```
+
+The [TypeScript tutorial](../../tutorials/typescript.md) runs the same
+fixture and missing-document denial through the npm package.
+
 An observation pairs by instance id, and its identity, provenance and relations
 must equal the declaration. Missing, extra and ambiguous observations deny
 `binding_incomplete`, including an extra instance under an allowed role.
@@ -112,23 +158,26 @@ Supply `%Procedure.Inputs{}` with `inventory`, `documents`, `children`,
 `Procedure.verify/2` is the per-attempt import stage. A denial halts that import.
 Pass the same inputs in `Reconcile.Inputs.procedure`; reconcile requires them
 when the namespace is critical and runs this stage during binding.
+
 TypeScript uses `verifyProcedure(deployment, inputs)` and `Inputs.procedure`;
 its document values are ordinary JSON and its children are Deployment views or
 canonical Deployment strings.
 
 Set `import_point` to `:before_send` immediately before sending, using observations from
-the selected execution boundary. Set it to `:returned` when importing the
-returned run. Rebuild each document from the run's reported values, retaining
-the original nonce, and recollect the observations. Bind both inventories to
-their actual attempt and Deployment. An inventory copied from another attempt
-does not satisfy the binding. The host prevents or detects changes between
-measurement and use; ABP reports measurement freshness as unverified.
+the selected execution boundary. Set it to `:returned` when importing the returned run.
+Rebuild each document from the run's reported values, retaining the original nonce, and
+recollect the observations. Bind both inventories to their actual attempt and Deployment.
+An inventory copied from another attempt does not satisfy the binding.
+
+The host prevents or detects changes between measurement and use; ABP reports measurement
+freshness as unverified.
 
 ## Composition and evidence
 
 Construct child manifests first, then ordered composition members referring to
 their completed Deployment digests. Supply at most 255 children, 1,024 documents and 256 accepted profile digests.
 These host-input limits deny `invalid_type`; unreferenced children are ignored.
+
 Supply each referenced child as canonical
 Deployment bytes or a decoded Deployment. Shared children are allowed. The
 closure is at most 256 manifests, depth at most 8 including the root, and each

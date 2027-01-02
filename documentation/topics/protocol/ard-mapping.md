@@ -4,37 +4,12 @@
      SPDX-License-Identifier: Apache-2.0 -->
 
 Use this guide when linking a Blueprint to a discovery or catalog entry.
-Agentic Resource Discovery (ARD) v0.91 is a Proposal for discovery and
-search. AI Catalog defines a typed container and independently contributed
+Agentic Resource Discovery (ARD) proposes discovery and search. AI Catalog defines a typed container and independently contributed
 Trust Manifests. ABP supplies a portable capability and deployment contract;
 a discovery entry can reference that artifact without adopting its semantics.
 
-## Source pins
-
-Plain SHA-1 values identify these exact upstream bytes:
-
-| Source | Commit and path | plain SHA-1 |
-|---|---|---|
-| ARD v0.91 Proposal | [ard-spec f073b1ea](https://github.com/ards-project/ard-spec/blob/f073b1ea9b01a5f068d0b0986426f2ea49fa30b2/spec/ard.md) | `c178a417b41927dba4f4f4485f567349256d2e6e` |
-| LF catalog schema | [catalog schema at f073b1ea](https://github.com/ards-project/ard-spec/blob/f073b1ea9b01a5f068d0b0986426f2ea49fa30b2/spec/schemas/ai-catalog.schema.json) | `a0d82fc810b5920a8924dffda7e9cba52c0c5848` |
-| ARD entry schema | [entry schema at f073b1ea](https://github.com/ards-project/ard-spec/blob/f073b1ea9b01a5f068d0b0986426f2ea49fa30b2/spec/schemas/ard-entry.schema.json) | `43066da1c450ec54c0dc0f7e980030b9e28d9784` |
-| AI Catalog v0.9 (v1.0 release candidate) | [ai-catalog v0.9.0 at 19208af2](https://github.com/Agent-Card/ai-catalog/blob/19208af2f8adbc0a6457e3ff36ce691a304fbd97/specification/ai-catalog.md) | `32eecc1c87f18f38d58f28730d0bce0ea3e529b5` |
-
-Since the preceding pins, ARD clarified open media types, optional multi-part
-URN namespaces, referral endpoint handling, and optional tracing. Its catalog
-schema bytes are unchanged; its entry schema changed an evidence-description
-string. AI Catalog substantially clarified contributor signatures, their
-payload and subject coverage, and the distinction between a manifest signature
-and a catalog snapshot signature. These changes invalidate a claim that its
-signature envelope is interchangeable with ABP's.
-
-AI Catalog v0.9.0 is the release candidate for v1.0. Its top-level object,
-Catalog Entry, Host Info and Publisher objects are open to members the
-specification does not define. A signed payload retains those members, and a
-catalog signature covers them, but the signature authenticates only that the
-signer published those bytes, not what they mean. Its Trust Manifest signature
-is still a detached compact JWS over JCS bytes with a required protected `typ`
-and no `b64` header.
+See the [protocol specification](../../../spec/protocol.md) for the
+standards references.
 
 ## Boundaries
 

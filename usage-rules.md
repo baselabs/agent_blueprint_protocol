@@ -45,7 +45,7 @@ support, and public keys. Read verified checks and `not_verified` with the
 
 Supply public keys from the host's trusted inventory. Set `"alg"` to
 `"Ed25519"` when producing a new signature. See the
-[producer guide](documentation/how-to/producer.md) for the signed attributes.
+[compose and sign guide](documentation/how-to/compose-and-sign.md) for the signed attributes in stage 3. Compare the verified purpose and content digest as documented by `AgentBlueprintProtocol.Signature.verify/2`.
 
 - Correct: pass the host's configured public keys.
 - Incorrect: pass a key supplied by the artifact it would verify.

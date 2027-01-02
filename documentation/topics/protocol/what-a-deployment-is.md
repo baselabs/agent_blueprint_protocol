@@ -31,7 +31,7 @@ The member set is closed for protocol revision 1. The table lists every member.
 | `required_core_fields` | Core members a consumer is asked to honor. |
 | `deployment_digest` | Tagged digest of the manifest's digest-covered content. |
 | `signatures` | Optional signature entries associated with the artifact. |
-| `attestations` | Optional additional artifact data. |
+| `attestations` | Omit this member or supply an empty array. A nonempty array denies with `attestation_malformed`. |
 
 Every member except `signatures` and `attestations` is required. A member outside the table is rejected.
 
@@ -102,4 +102,4 @@ This reading excerpt groups related members. The [gallery](../../tutorials/examp
 
 - [Compose and sign artifacts](../../how-to/compose-and-sign.md)
 - [Integrate verification into a host](../../how-to/host-integration.md)
-- [Read the complete protocol](../../../spec/protocol.md#2-artifacts-and-the-closed-world)
+- [Read the complete protocol](../../../spec/protocol.md)

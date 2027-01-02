@@ -28,7 +28,7 @@ case AgentBlueprintProtocol.decode_blueprint(~s({"unknown":true})) do
 end
 ```
 
-Use `subject` to find the relevant part of the artifact. Read [the complete error reference](../topics/verification/errors.md) for all codes and their emitting checks.
+Use `subject` to find the relevant part of the artifact. Read [the complete error reference](../topics/reference/errors.md) for all codes and their emitting checks.
 
 ## Handle a TypeScript `ErrorCode`
 
@@ -154,6 +154,6 @@ export function errorAction(code: ErrorCode): string {
 
 ## Next steps
 
-- [Complete error reference](../topics/verification/errors.md)
+- [Complete error reference](../topics/reference/errors.md)
 - [Read evidence results](reading-evidence.md)
-- [Read protocol section 12](../../spec/protocol.md#12-error-vocabulary)
+- [Read protocol section 12](../../spec/protocol.md)

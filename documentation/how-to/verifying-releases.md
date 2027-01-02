@@ -3,48 +3,66 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide is for people checking installed or downloaded packages. You will compare the Hex checksum, npm signatures and integrity, release metadata, corpus digest, and GitHub release asset digest.
+Use this guide to authenticate release downloads before installing them.
+Compare the GitHub assets with the Hex and npm registry checksums, then
+check the corpus and documentation provenance.
 
-Use a supported [Node.js version](../topics/releases/stability.md#runtime-and-compiler-requirements), npm, and Mix with Hex installed. These checks need no source checkout.
-
-Every recipe defaults to `VERSION=1.6.0-rc.1`. To check another release, substitute its version consistently in every block and use the matching archives and installation. Expected checksums below are queried from the publishing service rather than copied from an older release.
-
-## Verify a Hex package
-
-Fetch the package archive, print the checksum from Hex's release API, then calculate the archive's SHA-256 value:
+Start in an empty directory. Use a POSIX shell with Node.js 24 or newer,
+npm, `tar`, GitHub CLI (`gh`), and GNU `sha256sum`. Set these values once in
+the same shell for the release you verify.
 
 ```sh
 VERSION=1.6.0-rc.1
-mix hex.package fetch agent_blueprint_protocol "$VERSION"
+RELEASE_TAG="baselabs_agent_blueprint_protocol-v$VERSION"
+```
+
+## Verify SHA256SUMS and registry bytes
+
+Download the assets from the Hex package's GitHub release. Stop if any
+listed file fails the checksum check.
+
+```sh
+gh release download "$RELEASE_TAG" --repo baselabs/agent_blueprint_protocol &&
+sha256sum --check SHA256SUMS
+```
+
+Compare the downloaded Hex tar with the checksum returned by Hex's release
+API. This reads the local tar directly.
+
+```sh
 node --input-type=module -e '
+  import { createHash } from "node:crypto";
+  import { readFileSync } from "node:fs";
   const version = process.argv[1];
   const response = await fetch(`https://hex.pm/api/packages/agent_blueprint_protocol/releases/${version}`);
   if (!response.ok) throw new Error(`Hex returned ${response.status}`);
-  const release = await response.json();
-  console.log(release.checksum);
+  const { checksum } = await response.json();
+  const actual = createHash("sha256").update(readFileSync(`agent_blueprint_protocol-${version}.tar`)).digest("hex");
+  if (typeof checksum !== "string" || actual !== checksum.toLowerCase()) {
+    throw new Error("Hex archive checksum mismatch");
+  }
+  console.log(actual);
 ' "$VERSION"
-node -e 'const fs = require("node:fs"); const crypto = require("node:crypto"); console.log(crypto.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"));' "agent_blueprint_protocol-$VERSION.tar"
 ```
 
-Compare the two printed SHA-256 values; they must match.
-
-## Verify npm signatures and tarball integrity
-
-Run npm audit signatures in a project that has the package installed and locked. It checks registry signatures and provenance attestations for the locked packages.
+Compare the downloaded npm tgz with the registry's `dist.integrity`.
+The release uses SHA-512 SRI, written as `sha512-` followed by base64.
 
 ```sh
-npm audit signatures
+EXPECTED=$(npm view "@agent-blueprint-protocol/verifier@$VERSION" dist.integrity) &&
+ACTUAL=$(node -e '
+  const {createHash} = require("node:crypto");
+  const {readFileSync} = require("node:fs");
+  console.log("sha512-" + createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"));
+' "agent-blueprint-protocol-verifier-$VERSION.tgz") &&
+test -n "$EXPECTED" && test "$ACTUAL" = "$EXPECTED"
 ```
 
-Check the published tarball integrity in the registry and in the packed archive:
-
-```sh
-VERSION=1.6.0-rc.1
-npm view "@agent-blueprint-protocol/verifier@$VERSION" dist.integrity
-npm pack "@agent-blueprint-protocol/verifier@$VERSION" --json
-```
-
-Compare the registry's `dist.integrity` with the `integrity` field in the pack output. Run `npm audit signatures` after installing and locking this exact version.
+A successful comparison exits `0`. In a project that has the exact npm
+release installed and locked, run `npm audit signatures` to check registry
+signatures and provenance attestations. Keep the verified
+`release-manifest.json` with your build inputs for
+[installed-package checks](verifying-in-ci.md).
 
 ## Compare release metadata and corpus identity
 
@@ -69,9 +87,9 @@ node --input-type=module -e 'import fs from "node:fs"; const [version, metadataP
 
 A mismatch in the installed package version or either corpus identity exits `1`.
 
-## Verify the GitHub release asset
+## Verify the standalone asset on its own
 
-GitHub reports a SHA-256 digest for each release asset. This public-API recipe queries the expected digest, downloads the matching archive, compares the bytes, and saves the verified file. It requires no GitHub CLI session and refuses to overwrite an existing file:
+GitHub reports a SHA-256 digest for each release asset. This public-API recipe queries the expected digest, downloads the matching archive, compares the bytes, and saves the verified file. Run it in a fresh directory. It refuses to overwrite an existing file.
 
 Set `VERSION` to the package version and `RELEASE_TAG` to the exact Hex tag
 shown on its GitHub release. New Hex releases use
@@ -79,8 +97,6 @@ shown on its GitHub release. New Hex releases use
 `v<version>`. Use those same values throughout these GitHub verification steps.
 
 ```sh
-: "${VERSION:?Set VERSION to the package version}"
-: "${RELEASE_TAG:?Set RELEASE_TAG to the Hex release tag}"
 node --input-type=module -e '
   import { createHash } from "node:crypto";
   import { writeFileSync } from "node:fs";
@@ -103,60 +119,6 @@ node --input-type=module -e '
 
 The command prints the matching digest and exits `0`; a missing asset, failed download, or mismatch exits nonzero. The archive contains `release-metadata.json` and `conformance/index.json` for the same corpus comparison. Run these recipes in a fresh working directory; keep verified archives deliberately or remove the downloaded archives and extracted example directories when finished.
 
-## Verify SHA256SUMS and registry bytes
-
-Starting with 1.5.0, the release also publishes `release-manifest.json` with the contents
-checksums for the Hex and npm packages. It is covered by `SHA256SUMS`.
-After authenticating that asset, keep it with your build inputs to check
-an installed package without the archives. [Elixir example](verifying-in-ci.md#check-an-installed-package) · [TypeScript example](../tutorials/typescript.md#check-an-installed-package)
-
-For releases carrying SHA256SUMS, download all assets from the Hex package's
-GitHub release into a fresh directory, using GitHub CLI or the release page:
-
-```sh
-gh release download "$RELEASE_TAG" --repo baselabs/agent_blueprint_protocol
-sha256sum --check SHA256SUMS
-```
-
-Require every listed file to pass. Compare the release's
-`agent_blueprint_protocol-<version>.tar` SHA-256 with the Hex release API checksum
-using the Hex recipe above. Compare the release's npm tgz with the registry's
-`dist.integrity` using the npm recipe. The `verifier-<version>.tar.gz` asset remains
-the standalone verifier; its SHA-256 must also match SHA256SUMS and GitHub's asset
-digest. A checksum file checks consistency; registry signatures and provenance
-provide independent checks. Remove the downloaded files when finished.
-
-## Consumer example verification
-
-Once both registries and Hex docs are served, Publish
-installs the published packages and runs their notebook, doctest,
-Elixir snippet, and TypeScript example gates on Linux, macOS, and Windows,
-then replays every earlier release census and the signed 0.8.x goldens
-through the installed packages. CI builds both packages and runs the same
-verification on those platforms before publication. From a checkout with
-historical release tags available and Elixir and Node installed, run:
-
-```sh
-elixir scripts/verify_release_packages.exs --registry 1.6.0-rc.1
-```
-
-The script verifies the Hex archive against the Hex API release checksum and
-the npm archive against `dist.integrity`, then extracts both in-process. It
-loads the gates and example documents from the packages. `--local HEX.tar
-NPM.tgz` accepts archives built by `mix hex.build` and, after the npm build,
-`npm pack . --ignore-scripts --pack-destination .` from the repository root.
-Local mode runs the same verification and checks the archived npm root files
-against the checked-out commit.
-Both modes read the checkout's release tags to replay historical censuses and
-the signed 0.8.x goldens under both installed packages. A missing tag history
-fails verification; fetch the historical release tags before running either
-mode. The version being verified does not need its own tag.
-
-Without a checkout, the Hex package's own `scripts/consumer_examples.exs` takes
-the same arguments and runs the four package gates alone. It loads nothing
-outside the package.
-See [Contributing](../../CONTRIBUTING.md) for the build commands.
-
 ## Verify served docs provenance
 
 Each release is built from one qualified commit. The published source commit is
@@ -166,14 +128,17 @@ the GitHub release's version tag. The manifest also names the package and versio
 The GitHub release includes the served docs archive as
 `agent_blueprint_protocol-<version>-docs.tar.gz` or, for earlier releases,
 `hex-docs-<version>.tar.gz`. Verify its digest in SHA256SUMS using the recipe
-above. Set `DOCS_ARCHIVE` to the downloaded filename, then fetch the release
-tag from a source checkout and compare its commit with the manifest:
+above. This step needs Git and an existing source checkout with the project's
+`origin`. Set `SOURCE_CHECKOUT` to its absolute path. Run these commands
+from the directory with the verified archive.
 
 ```sh
-git fetch origin tag "$RELEASE_TAG"
-COMMIT=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
-mkdir hex-docs
-tar -xzf "$DOCS_ARCHIVE" -C hex-docs
+DOCS_ARCHIVE="agent_blueprint_protocol-$VERSION-docs.tar.gz"
+git -C "$SOURCE_CHECKOUT" fetch origin tag "$RELEASE_TAG" &&
+COMMIT=$(git -C "$SOURCE_CHECKOUT" rev-parse "refs/tags/$RELEASE_TAG^{commit}") &&
+test -n "$COMMIT" || exit 1
+mkdir hex-docs &&
+tar -xzf "$DOCS_ARCHIVE" -C hex-docs &&
 node --input-type=module -e '
   import fs from "node:fs";
   const [version, commit] = process.argv.slice(1);
@@ -190,15 +155,10 @@ node --input-type=module -e '
 The command exits nonzero if the package, version, source commit, or docs index
 does not match. Remove the extracted `hex-docs` directory when finished.
 
-Docs are a rendering whose bytes can vary between builds. Served docs are
-preserved, so compare the inspected archive with the GitHub release asset rather
-than with a rebuild. Equal package bytes alone do not identify the docs commit
-because the renderer and build state also affect documentation. Shared Hex
-qualification stamps the `release_commit` into the docs manifest. The published
-version tag must identify the commit named in that manifest.
+The published docs archive carries the commit used to build it. Keep it if
+you need to reproduce the provenance check later.
 
 ## Next steps
 
-- [Read the conformance guide](conformance.md)
-- [Inspect the release metadata](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/release-metadata.json)
-- [Read the stability policy](../topics/releases/stability.md)
+- [Conformance guide](conformance.md)
+- [Compatibility](../topics/releases/stability.md)

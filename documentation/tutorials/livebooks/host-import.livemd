@@ -9,16 +9,21 @@ livebook:{"persist_outputs":true}
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
+This notebook is for host developers importing a Blueprint and Deployment Manifest.
+
 This notebook decodes the shipped artifacts, compares declared build identities with host observations, intersects bounds, calls `reconcile/3`, and reads each part of the resulting evidence.
 
 ## Before you run
 
-Use a tested [Elixir and OTP combination](../../topics/releases/stability.md#runtime-and-compiler-requirements). You also need an internet connection for the first Hex install. Open this notebook with its Run in Livebook badge, choose a compatible runtime, then evaluate cells from top to bottom. No repository checkout is needed; examples and corpus files are read from the installed Hex package. The `~> 1.6.0-rc.1` requirement permits later 1.6 patch releases. To replay this release's recorded outputs, change the install requirement to `== 1.6.0-rc.1`.
+Use a tested [Elixir and OTP combination](../../topics/releases/stability.md)
+and an internet connection for the first Hex install. Open the notebook in a
+compatible runtime and evaluate the cells in order. The pinned package
+supplies the example and corpus files.
 
 The first cell installs the published package. Resources are read from the installed application with `Application.app_dir/2`.
 
 ```elixir
-Mix.install([{:agent_blueprint_protocol, "~> 1.6.0-rc.1"}])
+Mix.install([{:agent_blueprint_protocol, "== 1.6.0-rc.1"}])
 ```
 
 Locate and decode both shipped artifacts and the plain JSON views used to build host observations.
@@ -28,7 +33,6 @@ true = File.regular?(Application.app_dir(:agent_blueprint_protocol, "priv/exampl
 
 blueprint_bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
 deployment_bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-deployment.json"))
-blueprint_json = JSON.decode!(blueprint_bytes)
 deployment_json = JSON.decode!(deployment_bytes)
 
 {:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(blueprint_bytes)

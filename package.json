@@ -18,6 +18,7 @@
   "files": [
     "dist/verifier",
     "!dist/verifier/self_checks.*",
+    "!dist/verifier/run_corpus.*",
     "dist/kit",
     "dist/corpus",
     "dist/spec",

@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide is for implementers of A2A and MCP Federation carriers. You will map envelope fields and convert native task states. A carrier is the transport-specific representation of a Federation TaskEnvelope. The normative rules are in [protocol section 11](../../../spec/protocol.md#11-federation-profile).
+This guide is for implementers of A2A and MCP Federation carriers. You will map envelope fields and convert native task states. A carrier is the transport-specific representation of a Federation TaskEnvelope. The normative rules are in [protocol section 11](../../../spec/protocol.md).
 
 The active namespace is `io.github.baselabs/federation`. Producers use the A2A metadata URI and MCP `_meta` key below. The deprecated namespace remains recognized.
 
@@ -50,17 +50,28 @@ data returned by the implementation if you need an independent check.
 
 A producer can carry the digest in a named `compatibility_reference`
 entry. A receiver that pins it checks the signed reference for an exact
-match. The [federation guide](federation.md#pinning-the-carrier-mapping)
+match. The [federation guide](federation.md)
 describes when verification performs the comparison.
 
 ## State codecs
 
-The Elixir `AgentBlueprintProtocol.Federation` module exposes conversions to and from A2A and MCP task states and carriers. Unmappable states return typed errors. The TypeScript package root exposes envelope decoding, canonical encoding, mapping rows, and the mapping identity.
+Use the public functions below. A state without a lossless conversion
+returns a typed denial.
 
-The shipped conformance corpus covers state conversion and carrier decoding. Its commitment fixtures cover terminal commitment verification and receipt conflict detection.
+| Operation | Elixir | npm package root |
+|---|---|---|
+| Envelope decode / canonical bytes | `Federation.decode/2`, `canonical_bytes/1` | `decodeFederationEnvelope`, `canonicalBytes` |
+| Mapping rows | `federation_mapping/0` | `federationMapping()` returning a `Result` |
+| Mapping identity | `Federation.mapping_identity/0` | `federationMappingIdentity()` returning a `Result` |
+| Carrier codecs | `to_a2a_carrier/1`, `from_a2a_carrier/1`, MCP equivalents | `toA2aCarrier`, `fromA2aCarrier`, `toMcpCarrier`, `fromMcpCarrier` |
+| Commitment | `Federation.terminal_commitment/1` | `terminalCommitment` |
+| Commitment verification and receiver context | `Federation.verify_commitment/2`, `Federation.Context` | `verifyCommitment`, `FederationContext` |
+
+The shipped conformance corpus covers carrier decoding, state conversion,
+terminal commitment verification, and receipt conflicts.
 
 ## Next steps
 
 - [Read the Federation guide](federation.md)
 - [Run the conformance checks](../../how-to/verifying-in-ci.md)
-- [Read the normative Federation profile](../../../spec/protocol.md#11-federation-profile)
+- [Read the normative Federation profile](../../../spec/protocol.md)

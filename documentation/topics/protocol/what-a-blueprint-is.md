@@ -30,7 +30,7 @@ The core member set is closed for protocol revision 1. The table lists every mem
 | `required_core_fields` | Core members a consumer is asked to honor. |
 | `content_digest` | Tagged digest of the Blueprint's digest-covered content. |
 | `signatures` | Optional signature entries associated with the artifact. |
-| `attestations` | Optional additional artifact data. |
+| `attestations` | Omit this member or supply an empty array. A nonempty array denies with `attestation_malformed`. |
 
 Every core member except `signatures` and `attestations` is required. A member outside the table is rejected.
 
@@ -90,5 +90,5 @@ Identity and producer metadata describe the release. Ports describe its data con
 ## Next steps
 
 - [Compose and sign artifacts](../../how-to/compose-and-sign.md)
-- [Read the complete protocol](../../../spec/protocol.md#2-artifacts-and-the-closed-world)
+- [Read the complete protocol](../../../spec/protocol.md)
 - [Review the shipped examples](../../tutorials/examples.md)
