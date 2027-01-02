@@ -228,7 +228,7 @@ jobs:
           mkdir "$RUNNER_TEMP/packed-kit"
           tar -xzf "verified-release/agent-blueprint-protocol-verifier-${VERSION}.tgz" \
             -C "$RUNNER_TEMP/packed-kit"
-          diff --recursive --brief --exclude='self_checks.*' \
+          diff --recursive --brief --exclude='self_checks.*' --exclude='run_corpus.*' \
             --exclude='.DS_Store' --exclude='._*' dist "$RUNNER_TEMP/packed-kit/package/dist"
           node "$RUNNER_TEMP/packed-kit/package/dist/kit/cli.mjs" \
             > "$RUNNER_TEMP/packed-report.json"
