@@ -48,6 +48,92 @@ federation receiver checks carrier mapping identity, update its
 Use `npm view @agent-blueprint-protocol/verifier dist-tags` to inspect npm tags.
 Use the lockfile version in compatibility and provenance checks.
 
+## Upgrade from the 1.6 candidate
+
+Reverify stored artifacts under verification semantics 6. Update verification
+and corpus pins together, and keep old claims attached to the exact released
+census that produced them. A candidate version and a protocol revision are
+separate choices.
+
+### Move to checked imports
+
+The older calls and their result shapes remain available. The deprecated
+calls below lack the listed checks. Move new code to the checked
+counterparts and see [host integration](host-integration.md) for the
+complete input policy.
+
+| Older Elixir call | Older TypeScript call | Checked counterpart | Omitted by the older call |
+|---|---|---|---|
+| `Blueprint.decode/2`, `Deployment.decode/2` and facade decoders | `decodeBlueprint`, `decodeDeployment` | `Blueprint.decode_checked/2`, `Deployment.decode_checked/2`; `decodeCheckedBlueprint`, `decodeCheckedDeployment` | Returned views carry no checked snapshot identity and byte-source contract. |
+| `Blueprint.from_value/2`, `Deployment.from_value/2` for authored values | Plain artifact view with `canonicalBytes` | `draft/2`, `canonical_bytes/2`, `check/2`; `draftBlueprint`, `draftDeployment`, `canonicalDraftBytes`, `checkBlueprint`, `checkDeployment` | A draft or a re-encoding establishes no received-byte provenance. `from_value/2` remains available for computing a producer's digest. |
+| `Signature.verify/2` and `Signature.attributes/1` | `verifySignature` | `Signature.verify/3`; `verifyArtifactSignatures` | Detached verification checks a signature entry with flat keys. It leaves the expected purpose, artifact digest and signer scope to the caller. Parsing alone establishes no verification. |
+| `Negotiation.negotiate/2` and facade `negotiate/2` | `negotiate` | `Negotiation.negotiate_checked/3`; `negotiateChecked` | Earlier support has no host-required fields or namespaces, per-side semantic rules or eligibility checks. |
+| `Deployment.binds?/2` | No equivalent | `Deployment.references_content_digest?/2` | Compares only the linked content digest. It leaves Blueprint ID and release number unchecked. |
+| `Deployment.verify_binding/3` | `reconcile` binding stage | `Deployment.verify_checked_binding/3`; `verifyCheckedBinding` | Older binding lacks typed per-operation schema and recovery observations and a fresh exact installed inventory. |
+| `Compatibility.verify/2` and facade `verify_compatibility/2` | `verifyCompatibility` | `Compatibility.verify_checked/2` and facade `verify_checked_compatibility/2`; `verifyCheckedCompatibility` | Older inventory has no Deployment digest or observation time and can include extra rows. |
+| `Procedure.verify/2` with `Procedure.Inputs` | `verifyProcedure` with `ProcedureInputs` | `Procedure.verify_checked/2`; `verifyCheckedProcedure` | The old shape compares attempt and boundary through individual checks, but has no independent inventory boundary/phase fields or commitment over the scoped inventory. |
+| `Reconcile.reconcile/3` and facade `reconcile/3` | `reconcile` | `Reconcile.strict_import/3`; `strictImport` | Older reconciliation can succeed on unsigned artifacts. It does not enforce independent signer requirements, release policy, lifecycle and key validity, a fresh installed inventory or exact acknowledgment of skipped checks. Its Procedure inputs are required when a Manifest declares critical Procedure. |
+| `Evidence.build/1` and generic evidence checks | Free-standing `Evidence` object | `Reconcile.evidence/2`; `importEvidence` | An authored result supplies no proof of verifier output or host scope. |
+
+If you still read the older shape, look up each signature by surface
+**and** artifact subject. Keep a catch-all for unfamiliar detail. A verified
+Blueprint check says nothing about an unsigned Manifest.
+
+<!-- fragment -->
+```elixir
+Enum.find_value(evidence.checks, :unknown, fn
+  %{surface: :signatures, subject: ["deployment"], verified: true,
+    detail: %AgentBlueprintProtocol.Evidence.Signatures{key_ids: ids}} -> {:verified_by, ids}
+  %{surface: :signatures, subject: ["deployment"], verified: false,
+    detail: :no_signatures_present} -> :unsigned
+  _ -> nil
+end)
+```
+
+Retain `scope/1` or `importScope` from the host's own checked import, and
+use it to read facts or check a call. These new calls add pre-send and
+returned verification, structural run limits, and revision 2 model
+limits. The npm package also adds `validateSchemaInstance` and
+`evaluatePredicate` for standalone validation.
+
+For the compiled Procedure extension, use `Procedure.namespace/0` and
+`procedureNamespace()` to obtain the namespace. Supply the attempt,
+boundary and phase independently, and retain the returned inventory
+commitment if the host needs that evidence.
+
+### Adjust existing consumers
+
+- **Schema references.** A local `$ref` percent-decodes its URI fragment
+  before interpreting JSON Pointer tokens. Encode a literal percent as
+  `%25`. For example, a key `rate%20limit` uses
+  `#/$defs/rate%2520limit`; `#/$defs/rate%20limit` selects `rate limit`.
+- **Report completeness.** A report requires exactly one result for every
+  case in the loaded corpus. Missing, duplicate and unknown case results
+  give `invalid_type`. Supply the full result groups to `Report.build/2`
+  or `buildReport`.
+- **Conformance output.** Text projections compare exactly. Base64url
+  projections still compare bytes. `--results` writes the result document
+  and returns exit 1 when cases disagree. Check the exit status even when
+  the output file exists.
+- **Empty build inventory.** The npm verifier reports
+  `invalid_cardinality` at `["build_identities"]` for an empty Manifest
+  build inventory. Update consumers or fixtures that expect an empty path.
+- **Canonical output bound.** The encoder applies its byte ceiling during
+  output construction. A value whose canonical output exceeds the limit
+  gives the byte-ceiling denial even if its input fits the parser budget.
+- **Partial binding.** The older reconciliation result no longer marks a
+  partial declaration complete. Require the individual completeness,
+  recovery, descriptor and freshness checks your application consumes.
+- **Revision 2 is opt-in.** Blueprint and Deployment decoders recognize
+  revision 2. Declare support explicitly when negotiating it. Revision 1
+  artifacts and the Federation TaskEnvelope keep their wire contracts.
+  Revision 2 links the adapter schema pair and applies model limits to one
+  call. See the [protocol specification](../../spec/protocol.md).
+
+The published documentation uses the library layout under `documentation/`.
+Update links to the moved [Livebooks](../tutorials/livebooks/abp-walkthrough.livemd)
+and use the scoped Hex tag for current source links.
+
 ## Replay identity
 
 For identity comparisons across releases, keep the protocol fields separate from release metadata:

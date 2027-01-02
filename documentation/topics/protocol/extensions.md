@@ -9,19 +9,20 @@ An extension is a namespaced value in an artifact's `extensions` member. A regis
 
 ## Negotiation outcomes
 
-| Registry state | Declared critical | Declared optional |
+| Registry state | Critical payload | Optional payload |
 |---|---|---|
-| Active, criticality matches | Added to `critical_extensions` after schema validation. | Added to `optional_retained`. |
-| Active, criticality differs | `extension_criticality_conflict`. | `extension_criticality_conflict`. |
-| Deprecated, criticality matches | Added to `critical_extensions`, notice `extension_deprecated`. | Added to `optional_retained`, notice `extension_deprecated`. |
-| Deprecated, criticality differs | `extension_criticality_conflict`. | `extension_criticality_conflict`. |
-| Retired (either registered criticality) | `extension_retired`. | Added to `optional_retained`, notice `extension_retired`. |
-| Reserved (either registered criticality) | `extension_unknown_critical`. | Added to `optional_retained`, notice `extension_unknown_optional_retained`. |
-| Unknown namespace | `extension_unknown_critical`. | Added to `quarantined_extensions`, notice `extension_unknown_optional_retained`. |
+| Active, matching criticality | Schema and semantic check required. | Checked with held schema and semantic support; otherwise retained. |
+| Deprecated, matching criticality | Same checks, with `extension_deprecated`. | Same dispositions, with `extension_deprecated`. |
+| Active or deprecated, differing criticality | `extension_criticality_conflict`. | `extension_criticality_conflict`. |
+| Retired | `extension_retired`. | Retained with `extension_retired`. |
+| Reserved | `extension_unknown_critical`. | Retained with `extension_unknown_optional_retained`. |
+| Unregistered | `extension_unknown_critical`. | Quarantined with `extension_unknown_optional_retained`. |
 
-For active or deprecated critical entries, success also requires the held schema, a matching schema digest, and a schema-valid body. The common payload checks still apply in every state. The table describes Elixir outcome field names; npm uses `criticalExtensions`, `optionalRetained`, and `quarantinedExtensions`.
-
-For example, `io.github.baselabs/federation` is active and critical. The legacy `com.example/federation` namespace is deprecated and remains recognized. An unregistered optional value is retained but is not evidence that its meaning is known.
+A strict extension fact names its artifact side, namespace, lifecycle and
+disposition. It also carries the schema digest and semantic rule identity
+when compared. A required optional extension must be present and checked.
+For a retained or quarantined optional payload, strict import requires an
+exact [omission acknowledgment](../../how-to/host-integration.md).
 
 ## Read the registry
 
@@ -52,123 +53,91 @@ throughout 1.x. The active, critical `io.github.baselabs/procedure` registration
 pins the [procedure identity schema and binding rules](procedure-identity.md)
 for Deployment Manifests.
 
-Supply product and third-party entries in the host support registry. No package
-change is required. A critical entry declares its schema digest, and the host
-supplies the matching schema document. For compiled entries, an override can
-select lifecycle state but cannot change criticality or the schema pin.
+Supply product and third-party entries in the host's per-side
+`Negotiation.StrictSupport.extensions` or `StrictSupport.extensions`.
+Each rule combines a registration, the held schema and a predicate that
+tests content under `body`. For a compiled namespace, keep its criticality
+and schema pin. The [Procedure extension](procedure-identity.md) uses its own
+semantic check and the host's expected attempt context.
 
-In Elixir, compute the pin from canonical schema bytes under the
-`extension_schema` digest domain:
+This Elixir example checks a hypothetical registration whose schema requires
+a string and whose host accepts the value `"one"`. The producer prepares its
+canonical Blueprint with the extended body. The host declares its rule
+separately.
 
 ```elixir
-alias AgentBlueprintProtocol.{Canonicalization, Digest, ExtensionRegistry, Json, Negotiation}
+alias AgentBlueprintProtocol.{Blueprint, Canonicalization, Digest, Error, ExtensionRegistry, Json, Negotiation}
 
 namespace = "com.example.vendor/record"
-
 {:ok, schema} =
-  Json.decode(
-    ~s({"additionalProperties":false,"properties":{"value":{"type":"string"}},"required":["value"],"type":"object"})
-  )
+  Json.decode(~s({"additionalProperties":false,"properties":{"value":{"type":"string"}},"required":["value"],"type":"object"}))
+{:ok, schema_bytes} = Canonicalization.encode(schema)
+pin = Digest.to_tagged(Digest.hash(:extension_schema, schema_bytes))
 
-{:ok, bytes} = Canonicalization.encode(schema)
-pin = Digest.to_tagged(Digest.hash(:extension_schema, bytes))
-
-{:ok, blueprint_members} = AgentBlueprintProtocol.Blueprint.members(1)
-{:ok, deployment_members} = AgentBlueprintProtocol.Deployment.members(1)
-core_fields = MapSet.new(blueprint_members ++ deployment_members)
-support = %Negotiation.Support{
-  revisions: MapSet.new([1]),
-  core_fields: core_fields,
-  registry: %{
-    namespace => %ExtensionRegistry{
-      namespace: namespace,
-      owner: "ExampleVendor",
-      criticality: :critical,
-      state: :active,
-      schema_digest: pin,
-      a2a_uri: "https://example.com/extensions/record",
-      promoted_at_revision: nil
-    }
-  },
-  schemas: %{namespace => schema}
+registration = %ExtensionRegistry{
+  namespace: namespace, owner: "ExampleVendor", criticality: :critical,
+  state: :active, schema_digest: pin, a2a_uri: "https://example.com/extensions/record",
+  promoted_at_revision: nil
 }
+{:ok, predicate} = Json.decode(~s({"op":"eq","path":["body","value"],"value":"one"}))
+rule = %Negotiation.ExtensionRule{registration: registration, schema: schema, predicate: predicate}
+
+example = Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json")
+{:ok, {:object, members}} = Json.decode(File.read!(example))
+put = fn fields, key, value -> List.keystore(fields, key, 0, {key, value}) end
+body = {:object, [{"value", {:string, "one"}}]}
+regions = {:object, [{"critical", {:object, [{namespace, body}]}}, {"optional", {:object, []}}]}
+members = put.(members, "extensions", regions)
+{:ok, draft} = Blueprint.from_value({:object, members})
+digest = draft |> Blueprint.content_digest() |> Digest.to_tagged()
+{:ok, bytes} = Canonicalization.encode({:object, put.(members, "content_digest", {:string, digest})})
+{:ok, checked} = Blueprint.decode_checked(bytes)
+
+{:ok, core_fields} = Blueprint.members(1)
+support = %Negotiation.StrictSupport{
+  revisions: [1], core_fields: core_fields, required_core_fields: [],
+  required_extensions: [namespace], extensions: %{namespace => rule}
+}
+
+{:ok, %{side: :blueprint, extensions: [%{namespace: ^namespace, lifecycle: :active, disposition: :checked}]}} =
+  Negotiation.negotiate_checked(checked, support, nil)
+
+{:error, %Error{code: :extension_unknown_critical}} =
+  Negotiation.negotiate_checked(checked, %{support | extensions: %{}}, nil)
 ```
 
-Now negotiate a preview value carrying this critical body. Continue in the same session. The example comes from the installed Hex package:
+In TypeScript, use the same registration and predicate in a
+`StrictSupport` record. This excerpt assumes `checkedBlueprint` contains
+the producer's finished canonical bytes, decoded by `decodeCheckedBlueprint`.
 
-```elixir
-
-{:ok, {:object, members}} =
-  File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json")) |> Json.decode()
-
-regions =
-  {:object,
-   [
-     {"critical", {:object, [{namespace, {:object, [{"value", {:string, "one"}}]}}]}},
-     {"optional", {:object, []}}
-   ]}
-
-value = {:object, List.keystore(members, "extensions", 0, {"extensions", regions})}
-{:ok, outcome} = AgentBlueprintProtocol.negotiate(value, support)
-
-{outcome.critical_extensions, outcome.optional_retained, outcome.quarantined_extensions,
- outcome.notices}
-
-{:error, %AgentBlueprintProtocol.Error{code: :extension_unknown_critical}} =
-  AgentBlueprintProtocol.negotiate(value, %{support | registry: %{}})
-
-{:ok, _draft} =
-  AgentBlueprintProtocol.Blueprint.from_value(value, %{
-    authored_extensions: outcome.critical_extensions
-  })
-```
-
-The outcome tuple is `{["com.example.vendor/record"], [], [], []}`.
-
-Negotiation checks declared semantics, not the content digest. This edited preview still needs its digest recomputed and affected signatures recreated before encoding a finished artifact; follow [compose and sign](../../how-to/compose-and-sign.md).
-
-The TypeScript package-root `Support` type exposes the same fields. This pin
-is the domain-separated SHA-256 digest of the same canonical schema:
-
+<!-- fragment -->
 ```ts
-import { readFileSync } from "node:fs";
-import { decodeBlueprint, negotiate, type Support } from "@agent-blueprint-protocol/verifier";
+import { blueprintMembers, negotiateChecked, type StrictSupport } from "@agent-blueprint-protocol/verifier";
 
 const namespace = "com.example.vendor/record";
-const support: Support = {
-  revisions: new Set([1]), coreFields: new Set(),
-  registry: {[namespace]: {
-    owner: "ExampleVendor", criticality: "critical", state: "active",
-    schemaDigest: "sha-256:WkeuAuJF6Sw3MWlcvPoV7JLBSPoipNSCFMOk8jCHJYo",
-    a2aUri: "https://example.com/extensions/record", promotedAtRevision: null
-  }},
-  schemas: {[namespace]: {
-    additionalProperties: false, properties: {value: {type: "string"}},
-    required: ["value"], type: "object"
-  }}
+const coreFields = blueprintMembers(1);
+if (!coreFields.ok) throw new Error(coreFields.error.code);
+const support: StrictSupport = {
+  revisions: [1], coreFields: coreFields.value, requiredCoreFields: [],
+  requiredExtensions: [namespace], eligibility: {},
+  extensions: { [namespace]: {
+    registration: {
+      namespace, owner: "ExampleVendor", criticality: "critical", state: "active",
+      schemaDigest: "sha-256:WkeuAuJF6Sw3MWlcvPoV7JLBSPoipNSCFMOk8jCHJYo",
+      a2aUri: "https://example.com/extensions/record", promotedAtRevision: null,
+    },
+    schema: { additionalProperties: false, properties: { value: { type: "string" } },
+      required: ["value"], type: "object" },
+    predicate: { op: "eq", path: ["body", "value"], value: "one" },
+  } },
 };
-```
-
-Save the preceding TypeScript block as `registration.mts` and append this block. Use the [TypeScript run instructions](../../tutorials/typescript.md), then run `node registration.mts`. It reads the packaged sample and prints the critical namespace followed by `extension_unknown_critical`:
-
-```ts
-const decoded = decodeBlueprint(readFileSync(new URL("./dist/examples/echo-blueprint.json", import.meta.resolve("@agent-blueprint-protocol/verifier/package.json"))));
-if (!decoded.ok) throw new Error(decoded.error.code);
-const preview = {...decoded.value, value: {...decoded.value.value,
-  extensions: {critical: {[namespace]: {value: "one"}}, optional: {}}
-}};
-const outcome = negotiate(preview, support);
+const outcome = negotiateChecked(checkedBlueprint, support);
 if (!outcome.ok) throw new Error(outcome.error.code);
-console.log(outcome.value.criticalExtensions);
-const absent = negotiate(preview, {...support, registry: {}});
-if (absent.ok) throw new Error("Expected a missing-registration denial");
-console.log(absent.error.code);
 ```
 
-Use the resulting support input with `negotiate` or `reconcile`. Hosts manage
-their entries' reserved, active, deprecated, and retired states. The
-[registry operations process](../../../spec/registry/OPERATIONS.md) describes
-registration syntax and the process for the protocol's shipped entries.
+Use this support with strict import. The
+[registry operations guide](../../../spec/registry/OPERATIONS.md) describes
+registration syntax and the shipped registry.
 
 ## Next steps
 

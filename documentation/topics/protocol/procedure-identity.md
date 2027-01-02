@@ -16,7 +16,9 @@ negotiation before lifecycle or criticality checks. Its subject is
 `["extensions"]`, prefixed with `"blueprint"` during reconcile.
 
 Add the held schema to negotiation support under the procedure namespace.
-In Elixir, use `AgentBlueprintProtocol.Procedure.schema/0`. In TypeScript,
+Use `AgentBlueprintProtocol.Procedure.namespace/0` or `procedureNamespace()`
+as the key in strict extension support. In Elixir, use
+`AgentBlueprintProtocol.Procedure.schema/0` for its held schema. In TypeScript,
 check the `ok` result from `procedureSchema()` and use its `value`. Construct the critical body through the existing
 `Deployment.from_value/2` `authored_extensions` path. This namespace always
 receives the strict portability scan, including when it was authored or its
@@ -70,7 +72,7 @@ true = String.starts_with?(digest, "sha-256:")
 
 The all-zero nonce above is a deterministic example; producers generate their
 own fresh nonce. Store documents keyed by their recomputed commitment, and pass
-the tagged documents in `Procedure.Inputs.documents`. In TypeScript, check
+the tagged documents in `Procedure.InventoryInputs.documents`. In TypeScript, check
 `ok` on the result of `procedureDocumentCommitment(document)` and use `value`
 as the key.
 
@@ -90,14 +92,10 @@ subject. Missing or incorrectly keyed documents deny `binding_incomplete`.
 
 ## Inventory and import points
 
-Build one execution-scoped inventory for every attempt. Its string-keyed map
-contains `builds`, `instances`
-(the observed procedure records), `manifest_digest` and `attempt`.
-
-Each Elixir build entry is a map with exactly the atom keys `:kind`, `:name`,
-`:version` and `:digest`, all binary values. TypeScript uses the string members
-`kind`, `name`, `version` and `digest`, all strings. Inventory member names
-remain strings in both runtimes.
+Build a Procedure inventory for each attempt, including the observed
+builds and instances, Manifest digest, attempt digest, execution boundary
+digest and phase. Supply separate expected attempt, boundary and phase
+from the host's own context.
 
 Use the installed `procedure-configuration` case to run the current
 procedure check. Its Deployment and host inputs are separate fixture
@@ -105,47 +103,12 @@ values. In production the host supplies the accepted profile, documents,
 attempt, boundary, and inventory from its own configuration and
 observations.
 
-```elixir
-alias AgentBlueprintProtocol.{Deployment, Error, Json, Procedure}
+Run the Elixir example in the
+[extensions and federation notebook](../../tutorials/livebooks/extensions-and-federation.livemd).
 
-path = Application.app_dir(:agent_blueprint_protocol, "priv/conformance/cases/procedure-verify.json")
-cases = JSON.decode!(File.read!(path))["cases"]
-%{"input" => %{"text" => bytes, "inputs" => host}} =
-  Enum.find(cases, &(&1["id"] == "procedure-configuration"))
-
-builds =
-  Enum.map(host["inventory"]["builds"], fn build ->
-    %{kind: build["kind"], name: build["name"], version: build["version"], digest: build["digest"]}
-  end)
-
-documents =
-  Map.new(host["documents"], fn {digest, document} ->
-    {:ok, value} = document |> :json.encode() |> IO.iodata_to_binary() |> Json.decode()
-    {digest, value}
-  end)
-
-"before_send" = host["import_point"]
-inputs = %Procedure.Inputs{
-  accepted_profiles: host["accepted_profiles"],
-  attempt: host["attempt"],
-  execution_boundary: host["execution_boundary"],
-  import_point: :before_send,
-  children: host["children"],
-  documents: documents,
-  inventory: Map.put(host["inventory"], "builds", builds)
-}
-
-{:ok, deployment} = Deployment.decode(bytes)
-{:ok, evidence} = Procedure.verify(deployment, inputs)
-%{verified: true, detail: %{import_point: :before_send}} =
-  Enum.find(evidence.checks, &(&1.surface == :procedure and &1.subject == []))
-
-{:error, %Error{code: :binding_incomplete}} =
-  Procedure.verify(deployment, %{inputs | documents: %{}})
-```
 
 The [TypeScript tutorial](../../tutorials/typescript.md) runs the same
-fixture and missing-document denial through the npm package.
+fixture and context and document denials through the npm package.
 
 An observation pairs by instance id, and its identity, provenance and relations
 must equal the declaration. Missing, extra and ambiguous observations deny
@@ -153,24 +116,17 @@ must equal the declaration. Missing, extra and ambiguous observations deny
 Covered instances remain attributed through `part_of` and compared transitively;
 coverage never exempts an instance from declaration or comparison.
 
-Supply `%Procedure.Inputs{}` with `inventory`, `documents`, `children`,
-`accepted_profiles`, `attempt`, `execution_boundary` and `import_point`.
-`Procedure.verify/2` is the per-attempt import stage. A denial halts that import.
-Pass the same inputs in `Reconcile.Inputs.procedure`; reconcile requires them
-when the namespace is critical and runs this stage during binding.
+Pass these inputs in `Reconcile.StrictInputs.procedure` or
+`ImportInputs.procedure` when the Manifest declares the critical extension.
+Supply its held schema in the corresponding Deployment support entry. The
+Procedure verifier implements the namespace's semantic check.
 
-TypeScript uses `verifyProcedure(deployment, inputs)` and `Inputs.procedure`;
-its document values are ordinary JSON and its children are Deployment views or
-canonical Deployment strings.
+Collect a `before_send` inventory at the selected execution boundary. On
+return, collect a fresh inventory with phase `returned`. Rebuild the
+documents from the run's reported values and retain the original nonce.
+The commitment identifies the exact inventory including its phase. It is an
+output of verification, so retain the facts with their host context.
 
-Set `import_point` to `:before_send` immediately before sending, using observations from
-the selected execution boundary. Set it to `:returned` when importing the returned run.
-Rebuild each document from the run's reported values, retaining the original nonce, and
-recollect the observations. Bind both inventories to their actual attempt and Deployment.
-An inventory copied from another attempt does not satisfy the binding.
-
-The host prevents or detects changes between measurement and use; ABP reports measurement
-freshness as unverified.
 
 ## Composition and evidence
 

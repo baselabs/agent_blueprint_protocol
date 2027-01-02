@@ -76,8 +76,10 @@ a vulnerability. Upgrade unsupported releases to a supported line.
 
 ## Evolution within 1.x
 
-Minor releases add opt-in capabilities while preserving existing bytes, defaults, required
-inputs, and documented return contracts. New protocol revisions have their own member and
+Minor releases add opt-in capabilities while preserving existing bytes,
+defaults, required inputs and documented return contracts. The
+[upgrading guide](../../how-to/upgrading.md) lists changes in verification
+behavior. New protocol revisions have their own member and
 algorithm sets; every earlier revision remains accepted for the whole major. New signature
 algorithms enter only through a new revision. New registry namespaces, federation
 profiles, conformance surfaces and cases, CLI modes and flags, notices, evidence check
@@ -109,19 +111,9 @@ evidence surfaces and check kinds, detail variants, and returned signature
 algorithm and purpose names as open sets. Exported `KNOWN_*` constants name
 known TypeScript values without closing those sets. Inputs retain their
 strict types. Look up facts by name, keep a default branch, and never treat
-an unknown entry as proof. Match Elixir structs only on the fields used:
-
-<!-- fragment -->
-```elixir
-case result do
-  {:ok, %AgentBlueprintProtocol.Evidence{checks: checks}} ->
-    Enum.find(checks, fn
-      %{surface: :signatures, subject: ["deployment"], verified: true} -> true
-      _ -> false
-    end)
-  {:error, %AgentBlueprintProtocol.Error{code: code}} -> {:error, code}
-end
-```
+an unknown entry as proof. Match Elixir facts on the fields you use. For older evidence, keep
+a subject-aware lookup and a catch-all. See the
+[upgrading guide](../../how-to/upgrading.md) for those result shapes.
 
 ```ts
 import { KNOWN_NOTICES, type Notice } from "@agent-blueprint-protocol/verifier";

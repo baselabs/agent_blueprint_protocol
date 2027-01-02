@@ -9,9 +9,8 @@ livebook:{"persist_outputs":true}
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This notebook is for host and adapter developers integrating extensions or task carriers.
-
-This notebook inspects the extension registry and negotiation outcomes, then decodes the shipped Federation envelope and exercises its supported state and carrier codecs.
+Inspect the extension registry, verify a scoped Procedure inventory and
+check the shipped Federation envelope and its carrier codecs.
 
 ## Before you run
 
@@ -26,27 +25,21 @@ The first cell installs the published package. Resources are read from the insta
 Mix.install([{:agent_blueprint_protocol, "== 1.6.0-rc.1"}])
 ```
 
-Locate and decode the shipped Blueprint and Federation example files.
+Decode the shipped Federation example.
 
 ```elixir
-true = File.regular?(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
-
-{:ok, base_value} =
-  File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
-  |> AgentBlueprintProtocol.Json.decode()
-
 {:ok, federation} =
   AgentBlueprintProtocol.decode_federation_envelope(
     File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/federation-envelope.json"))
   )
 
-%{blueprint_value: true, envelope_decoded: true}
+%{envelope_decoded: true}
 ```
 
 <!-- livebook:{"output":true} -->
 
 ```
-%{blueprint_value: true, envelope_decoded: true}
+%{envelope_decoded: true}
 ```
 
 ## Inspect the registry
@@ -86,212 +79,84 @@ registry_view
 ]
 ```
 
-## Negotiate extension outcomes
+## Check the Procedure extension
 
-The helper composes each extension map from the shipped Blueprint value and recomputes the Blueprint digest. A supplied support registry can include a retired namespace without changing the compiled registry.
+The [extension guide](../../topics/protocol/extensions.md) shows how a host
+declares a registration, schema and semantic predicate. For Procedure, use
+`Procedure.namespace/0` as the support key and supply its held schema and
+the host's [expected context](../../topics/protocol/procedure-identity.md).
 
-Create Blueprints for active critical, deprecated, unknown, and retired namespace cases, then negotiate each one.
+This cell checks the installed `procedure-configuration` case using its
+separate artifact and host inputs. It checks accepted profiles, documents,
+and the expected attempt, boundary and phase. The inventory commitment
+is returned with the checked facts.
 
 ```elixir
-alias AgentBlueprintProtocol.{Blueprint, Canonicalization, Digest, Negotiation}
-alias AgentBlueprintProtocol.ExtensionRegistry
+alias AgentBlueprintProtocol.{Deployment, Error, Json, Procedure}
 
-put_member = fn {:object, members}, name, value ->
-  {:object, List.keystore(members, name, 0, {name, value})}
+held_schemas = %{Procedure.namespace() => Procedure.schema()}
+true = map_size(held_schemas) == 1
+
+path = Application.app_dir(:agent_blueprint_protocol, "priv/conformance/cases/procedure-verify.json")
+cases = JSON.decode!(File.read!(path))["cases"]
+tagged = fn value ->
+  {:ok, tagged} = value |> JSON.encode!() |> Json.decode()
+  tagged
 end
 
-make_blueprint = fn regions ->
-  value = put_member.(base_value, "extensions", regions)
-  {:ok, draft} = Blueprint.from_value(value)
-  digest = draft |> Blueprint.content_digest() |> Digest.to_tagged()
-  value = put_member.(value, "content_digest", {:string, digest})
-  {:ok, bytes} = Canonicalization.encode(value)
-  AgentBlueprintProtocol.decode_blueprint(bytes)
-end
+read_case = fn name, phase ->
+  %{"input" => %{"text" => bytes, "inputs" => host}} = Enum.find(cases, &(&1["id"] == name))
+  observed = host["inventory"]
+  builds =
+    Enum.map(observed["builds"], fn build ->
+      %{kind: build["kind"], name: build["name"], version: build["version"], digest: build["digest"]}
+    end)
 
-empty_body = {:object, []}
-
-regions = fn critical, optional ->
-  {:object,
-   [
-     {"critical", {:object, critical}},
-     {"optional", {:object, optional}}
-   ]}
-end
-
-{:ok, active_critical} =
-  make_blueprint.(regions.([{"io.github.baselabs/federation", empty_body}], []))
-
-{:ok, deprecated_critical} =
-  make_blueprint.(regions.([{"com.example/federation", empty_body}], []))
-
-{:ok, unknown_optional} =
-  make_blueprint.(regions.([], [{"com.example.vendor/unknown", empty_body}]))
-
-{:ok, unknown_critical} =
-  make_blueprint.(regions.([{"com.example.vendor/absent", empty_body}], []))
-
-retired_entry = %ExtensionRegistry{
-  namespace: "com.example.vendor/archive",
-  owner: "ExampleVendor",
-  criticality: :optional,
-  state: :retired,
-  schema_digest: nil,
-  a2a_uri: "https://example.com/extensions/archive",
-  promoted_at_revision: nil
-}
-
-{:ok, retired_optional} =
-  make_blueprint.(regions.([], [{"com.example.vendor/archive", empty_body}]))
-
-{:ok, blueprint_members} = AgentBlueprintProtocol.Blueprint.members(1)
-{:ok, deployment_members} = AgentBlueprintProtocol.Deployment.members(1)
-core_fields = MapSet.new(blueprint_members ++ deployment_members)
-support = %Negotiation.Support{
-  revisions: MapSet.new([1]),
-  core_fields: core_fields,
-  registry: %{"com.example.vendor/archive" => retired_entry},
-  schemas: %{
-    "com.example/federation" => ExtensionRegistry.federation_schema(),
-    "io.github.baselabs/federation" => ExtensionRegistry.federation_schema()
+  inventory = %Procedure.Inventory{
+    manifest_digest: observed["manifest_digest"],
+    attempt: observed["attempt"],
+    execution_boundary: host["execution_boundary"],
+    phase: phase,
+    builds: builds,
+    instances: Enum.map(observed["instances"], tagged)
   }
-}
 
-outcome = fn result ->
-  case result do
-    {:ok, value} ->
-      Enum.map(value.notices, fn
-        :extension_deprecated -> :deprecated
-        :extension_retired -> :retired
-        :extension_unknown_optional_retained -> :unknown_optional
-        other -> {:unknown_notice, other}
-      end)
+  inputs = %Procedure.InventoryInputs{
+    accepted_profiles: host["accepted_profiles"],
+    attempt: host["attempt"],
+    execution_boundary: host["execution_boundary"],
+    phase: phase,
+    children: host["children"],
+    documents: Map.new(host["documents"], fn {digest, document} -> {digest, tagged.(document)} end),
+    inventory: inventory
+  }
 
-    {:error, error} ->
-      error.code
-  end
+  {:ok, deployment} = Deployment.decode_checked(bytes)
+  {deployment, inputs}
 end
 
-%{
-  active_critical: outcome.(AgentBlueprintProtocol.negotiate(active_critical, support)),
-  deprecated_critical: outcome.(AgentBlueprintProtocol.negotiate(deprecated_critical, support)),
-  unknown_optional: outcome.(AgentBlueprintProtocol.negotiate(unknown_optional, support)),
-  unknown_critical: outcome.(AgentBlueprintProtocol.negotiate(unknown_critical, support)),
-  retired_optional: outcome.(AgentBlueprintProtocol.negotiate(retired_optional, support))
-}
+{deployment, inputs} = read_case.("procedure-configuration", :before_send)
+{:ok, commitment} = Procedure.inventory_commitment(inputs.inventory)
+{:ok, %Procedure.InventoryFacts{phase: :before_send, commitment: ^commitment}} =
+  Procedure.verify_checked(deployment, inputs)
+
+{:error, %Error{code: :binding_incomplete, subject: ["inventory", "phase"]}} =
+  Procedure.verify_checked(deployment, %{inputs | phase: :returned})
+
+{:error, %Error{code: :binding_incomplete}} =
+  Procedure.verify_checked(deployment, %{inputs | documents: %{}})
+
+{returned, return_inputs} = read_case.("procedure-returned", :returned)
+{:ok, %Procedure.InventoryFacts{phase: :returned}} =
+  Procedure.verify_checked(returned, return_inputs)
+
+%{phase: :before_send, commitment_matches: true, other_phase: :binding_incomplete, returned: :returned}
 ```
 
 <!-- livebook:{"output":true} -->
 
 ```
-%{
-  unknown_optional: [:unknown_optional],
-  active_critical: [],
-  deprecated_critical: [:deprecated],
-  unknown_critical: :extension_unknown_critical,
-  retired_optional: [:retired]
-}
-```
-
-## Supply a schema-pinned critical extension
-
-The active federation namespace has a registered schema digest. Negotiation checks the supplied schema against that registry entry.
-
-Negotiate an empty federation extension body using the registered schema document.
-
-```elixir
-federation_namespace = "io.github.baselabs/federation"
-schema = ExtensionRegistry.federation_schema()
-
-schema_support = %Negotiation.Support{
-  revisions: MapSet.new([1]),
-  core_fields: core_fields,
-  schemas: %{federation_namespace => schema}
-}
-
-%{
-  schema_available: is_map(schema_support.schemas),
-  negotiated:
-    match?(
-      {:ok, %Negotiation.Outcome{critical_extensions: [^federation_namespace]}},
-      AgentBlueprintProtocol.negotiate(active_critical, schema_support)
-    )
-}
-```
-
-<!-- livebook:{"output":true} -->
-
-```
-%{schema_available: true, negotiated: true}
-```
-
-## Register a host-owned critical namespace
-
-The host supplies a generic example registration and its schema document. It
-computes the pin from canonical schema bytes. The compiled registry is unchanged.
-
-```elixir
-namespace = "com.example.vendor/record"
-
-{:ok, document} =
-  AgentBlueprintProtocol.Json.decode(
-    ~s({"additionalProperties":false,"properties":{"value":{"type":"string"}},"required":["value"],"type":"object"})
-  )
-
-{:ok, schema_bytes} = Canonicalization.encode(document)
-pin = Digest.to_tagged(Digest.hash(:extension_schema, schema_bytes))
-
-host_entry = %ExtensionRegistry{
-  namespace: namespace,
-  owner: "ExampleVendor",
-  criticality: :critical,
-  state: :active,
-  schema_digest: pin,
-  a2a_uri: "https://example.com/extensions/record",
-  promoted_at_revision: nil
-}
-
-host_support = %Negotiation.Support{
-  revisions: MapSet.new([1]),
-  core_fields: core_fields,
-  registry: %{namespace => host_entry},
-  schemas: %{namespace => document}
-}
-
-{:ok, host_blueprint} =
-  make_blueprint.(regions.([{namespace, {:object, [{"value", {:string, "one"}}]}}], []))
-
-%{
-  registered: outcome.(AgentBlueprintProtocol.negotiate(host_blueprint, host_support)),
-  missing_registration:
-    outcome.(
-      AgentBlueprintProtocol.negotiate(host_blueprint, %Negotiation.Support{
-        revisions: MapSet.new([1])
-      })
-    ),
-  missing_schema:
-    outcome.(AgentBlueprintProtocol.negotiate(host_blueprint, %{host_support | schemas: %{}})),
-  mismatched_schema:
-    outcome.(
-      AgentBlueprintProtocol.negotiate(host_blueprint, %{
-        host_support
-        | schemas: %{namespace => {:object, [{"type", {:string, "object"}}]}}
-      })
-    ),
-  shipped_entries: length(ExtensionRegistry.registered_extensions())
-}
-```
-
-<!-- livebook:{"output":true} -->
-
-```
-%{
-  registered: [],
-  missing_registration: :extension_unknown_critical,
-  missing_schema: :extension_schema_unavailable,
-  mismatched_schema: :extension_schema_digest_mismatch,
-  shipped_entries: 3
-}
+%{phase: :before_send, commitment_matches: true, other_phase: :binding_incomplete, returned: :returned}
 ```
 
 ## Read the shipped envelope and state codecs

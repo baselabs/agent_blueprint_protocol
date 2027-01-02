@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
-This guide produces a signed Blueprint and matching Deployment Manifest, verifies them together, and saves canonical files for CI. Use `iex -S mix` in a project with the [Hex dependency installed](../tutorials/quickstart.md), or run the [complete producer Livebook](../tutorials/livebooks/producing-artifacts.livemd). No checkout is required. Paste each parenthesized block as one IEx expression, in order. IEx displays only that block's final summary; generated keys stay in memory.
+This guide produces a signed Blueprint and matching Deployment Manifest, verifies each signature and saves canonical files for CI. Use `iex -S mix` in a project with the [Hex dependency installed](../tutorials/quickstart.md), or run the [complete producer Livebook](../tutorials/livebooks/producing-artifacts.livemd). No checkout is required. Paste each parenthesized block as one IEx expression, in order. IEx displays only that block's final summary; generated keys stay in memory.
 
 ## Before composing
 
@@ -59,8 +59,8 @@ Load the installed template, change the release number, and compute/insert the d
     put_member.(blueprint_value, "content_digest", {:string, blueprint_digest})
 
   {:ok, blueprint_bytes} = Canonicalization.encode(blueprint_value)
-  {:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(blueprint_bytes)
-  {:ok, ^blueprint_bytes} = AgentBlueprintProtocol.canonical_bytes(blueprint)
+  {:ok, blueprint} = Blueprint.decode_checked(blueprint_bytes)
+  {:ok, ^blueprint_bytes} = Blueprint.canonical_bytes(blueprint)
 
   %{
     release_number: 2,
@@ -106,24 +106,28 @@ Bind it to the new release and digest, change the model token limit, then comput
     put_member.(deployment_value, "deployment_digest", {:string, deployment_digest})
 
   {:ok, deployment_bytes} = Canonicalization.encode(deployment_value)
-  {:ok, deployment} = AgentBlueprintProtocol.decode_deployment(deployment_bytes)
+  {:ok, deployment} = Deployment.decode_checked(deployment_bytes)
 
   %{
     digest: deployment_digest,
-    binds_changed_digest: Deployment.binds?(deployment, blueprint),
+    binds_changed_digest: Deployment.references_content_digest?(deployment, blueprint),
     canonical_byte_size: byte_size(deployment_bytes)
   }
 )
 ```
 
-## 3. Sign both artifacts and reconcile them
+## 3. Sign both artifacts
 
-Generate a throwaway key in memory. The Blueprint uses purpose `blueprint`; the Manifest uses `deployment`. `Signature.signing_input/1` supplies the exact bytes to sign. `Signature.attributes/1` only parses; `Signature.verify/2` returns cryptographically verified attributes. Standalone verification must also compare purpose and content digest with the intended artifact.
+`Signature.signing_input/1` supplies the exact bytes to sign. Use the
+purpose `blueprint` for a Blueprint and `deployment` for a Manifest.
+Give each artifact a separate signer scope and key. These throwaway keys
+stay in memory. The host independently establishes which public keys
+belong to each scope.
 
 ```elixir
 (
   alias AgentBlueprintProtocol.{Base64Url, Signature}
-  alias AgentBlueprintProtocol.Signature.PublicKey
+  alias AgentBlueprintProtocol.Signature.{ScopedKey, Target}
 
   {public_key, private_key} = :crypto.generate_key(:eddsa, :ed25519)
 
@@ -160,108 +164,94 @@ Generate a throwaway key in memory. The Blueprint uses purpose `blueprint`; the 
   signature_bytes = :crypto.sign(:eddsa, :none, signing_input, [private_key, :ed25519])
   entry = entry_with.(protected, signature_bytes)
 
-  public_key_record = %PublicKey{
+  public_key_record = %ScopedKey{
+    purpose: :blueprint,
+    signer_scope: "example.demo",
     key_id: "example-producer-key",
     algorithm: :ed25519,
     key: public_key
   }
 
   {:ok, signed_bytes} =
-    blueprint
-    |> Blueprint.to_value()
+    blueprint_value
     |> put_member.("signatures", {:array, [entry]})
     |> Canonicalization.encode()
 
-  {:ok, signed_blueprint} = AgentBlueprintProtocol.decode_blueprint(signed_bytes)
-  {:ok, ^signed_bytes} = AgentBlueprintProtocol.canonical_bytes(signed_blueprint)
+  {:ok, signed_blueprint} = Blueprint.decode_checked(signed_bytes)
+  {:ok, ^signed_bytes} = Blueprint.canonical_bytes(signed_blueprint)
+
+  blueprint_target = %Target{purpose: :blueprint, signer_scope: "example.demo"}
+  {:ok, [verified_blueprint]} = Signature.verify(signed_blueprint, blueprint_target, [public_key_record])
+  {:ok, signed_snapshot} = Blueprint.snapshot(signed_blueprint)
+  true = verified_blueprint.attributes.purpose == :blueprint
 
   %{
-    signature_verifies:
-      match?({:ok, %Signature.Attributes{}}, Signature.verify(entry, [public_key_record])),
-    digest_unchanged:
-      Digest.to_tagged(Blueprint.content_digest(signed_blueprint)) == blueprint_digest,
+    signature_verifies: verified_blueprint.snapshot_digest == signed_snapshot.snapshot_digest,
+    digest_unchanged: Digest.to_tagged(signed_snapshot.content_digest) == blueprint_digest,
     canonical_round_trip: true
   }
+)
+```
 
-  {:ok, blueprint_attributes} = Signature.verify(entry, [public_key_record])
-  true = blueprint_attributes.purpose == :blueprint
-  true = Digest.to_tagged(blueprint_attributes.content_digest) == blueprint_digest
-  {:ok, compact} = Signature.to_compact(entry)
-  [_, "", _] = String.split(compact, ".")
+```elixir
+(
+  {deployment_public_key, deployment_private_key} = :crypto.generate_key(:eddsa, :ed25519)
+  deployment_key_id = "example-deployment-key"
+  deployment_header = put_member.(protected, "kid", {:string, deployment_key_id})
 
   deployment_attributes =
     signed_attributes
     |> put_member.("content_digest", {:string, deployment_digest})
     |> put_member.("purpose", {:string, "deployment"})
+    |> put_member.("key_id", {:string, deployment_key_id})
 
   deployment_entry =
     entry
+    |> put_member.("protected", deployment_header)
     |> put_member.("signed_attributes", deployment_attributes)
     |> put_member.("signature", {:string, Base64Url.encode(<<0::512>>)})
 
   {:ok, deployment_input} = Signature.signing_input(deployment_entry)
-  deployment_signature = :crypto.sign(:eddsa, :none, deployment_input, [private_key, :ed25519])
+  deployment_signature = :crypto.sign(:eddsa, :none, deployment_input, [deployment_private_key, :ed25519])
 
   deployment_entry =
     put_member.(deployment_entry, "signature", {:string, Base64Url.encode(deployment_signature)})
 
   {:ok, signed_deployment_bytes} =
-    deployment
-    |> Deployment.to_value()
+    deployment_value
     |> put_member.("signatures", {:array, [deployment_entry]})
     |> Canonicalization.encode()
 
-  {:ok, signed_deployment} = AgentBlueprintProtocol.decode_deployment(signed_deployment_bytes)
-  {:ok, attributes} = Signature.verify(deployment_entry, [public_key_record])
-  true = attributes.purpose == :deployment
-  true = Digest.to_tagged(attributes.content_digest) == deployment_digest
-
-  alias AgentBlueprintProtocol.{BoundsAlgebra, Evidence, Reconcile}
-  {:ok, host_bounds} = BoundsAlgebra.from_deployment(signed_deployment)
-
-  inputs = %Reconcile.Inputs{
-    host_bounds: host_bounds,
-    support: %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1])},
-    keys: [public_key_record],
-    protected_clamp: :acknowledge,
-    observations: %Deployment.Observations{}
+  {:ok, signed_deployment} = Deployment.decode_checked(signed_deployment_bytes)
+  deployment_target = %Target{purpose: :deployment, signer_scope: "example.deployment"}
+  deployment_public_record = %ScopedKey{
+    purpose: :deployment, signer_scope: "example.deployment", key_id: deployment_key_id,
+    algorithm: :ed25519, key: deployment_public_key
   }
 
-  {:ok, pair_evidence} =
-    AgentBlueprintProtocol.reconcile(signed_blueprint, signed_deployment, inputs)
+  {:ok, [verified_deployment]} =
+    Signature.verify(signed_deployment, deployment_target, [deployment_public_record])
+  true = verified_deployment.attributes.purpose == :deployment
+  true = Digest.to_tagged(verified_deployment.attributes.content_digest) == deployment_digest
 
-  {:error, %AgentBlueprintProtocol.Error{code: :signature_key_unsupported}} =
-    AgentBlueprintProtocol.reconcile(signed_blueprint, signed_deployment, %{inputs | keys: []})
+  {:error, %AgentBlueprintProtocol.Error{code: :signature_not_verified}} =
+    Signature.verify(deployment, deployment_target, [deployment_public_record])
 
-  signature_subjects =
-    Enum.map(["blueprint", "deployment"], fn artifact ->
-      check =
-        Enum.find(pair_evidence.checks, &(&1.surface == :signatures and &1.subject == [artifact]))
-
-      %{verified: true, detail: %Evidence.Signatures{key_ids: ids}} = check
-      {artifact, ids}
-    end)
-
-  # Reconcile once with the unsigned Manifest to show subject-aware coverage.
-  {:ok, mixed_evidence} = AgentBlueprintProtocol.reconcile(signed_blueprint, deployment, inputs)
-
-  %{
-    signed_subjects: signature_subjects,
-    pair_signatures_unverified: :signatures in pair_evidence.not_verified,
-    mixed_signatures_unverified: :signatures in mixed_evidence.not_verified
-  }
+  %{signed_deployment: true, unsigned_deployment: :signature_not_verified}
 )
 ```
 
-The summary preserves both subjects. With an unsigned Manifest, the Blueprint signature remains verified while the Manifest signature is unverified. A valid pair does not establish the host's tenancy, local policy, authority, effect ownership, execution, billing, or evaluation truth.
+The signature facts identify the exact artifact and signer scope for each
+subject. To compare both signatures alongside release, lifecycle and binding
+policy, follow [host integration](host-integration.md).
 
 ## 4. Save, reload, and check in CI
 
 The export creates a fresh directory in the Elixir runtime's working directory.
-It keeps the Blueprint, Manifest, and public verification record after exit.
-For a remote runtime, download all three files to the machine running CI.
-Give the public record to the host operator through an authenticated channel.
-The host validates the record before adding it to its trust configuration.
+It keeps both artifacts and their public verification records after exit.
+For a remote runtime, download the files to the machine running CI.
+Give the records to the host operator through an authenticated channel.
+The host validates purpose, scope and key before pinning each signer.
 
 ```elixir
 (
@@ -270,29 +260,28 @@ The host validates the record before adding it to its trust configuration.
   File.mkdir!(output_dir)
   blueprint_output = Path.join(output_dir, "blueprint.json")
   deployment_output = Path.join(output_dir, "deployment.json")
-  public_key_output = Path.join(output_dir, "public-key.json")
+  public_key_output = Path.join(output_dir, "public-keys.json")
   File.write!(blueprint_output, signed_bytes, [:exclusive])
   File.write!(deployment_output, signed_deployment_bytes, [:exclusive])
 
-  File.write!(
-    public_key_output,
-    :json.encode(%{
-      "keyId" => public_key_record.key_id,
-      "keyBase64url" => Base.url_encode64(public_key_record.key, padding: false)
-    }),
-    [:exclusive]
-  )
+  records =
+    Enum.map([public_key_record, deployment_public_record], fn key ->
+      %{
+        "purpose" => Atom.to_string(key.purpose),
+        "signerScope" => key.signer_scope,
+        "keyId" => key.key_id,
+        "keyBase64url" => Base.url_encode64(key.key, padding: false)
+      }
+    end)
 
-  {:ok, reloaded_blueprint} = AgentBlueprintProtocol.decode_blueprint(File.read!(blueprint_output))
+  File.write!(public_key_output, :json.encode(records), [:exclusive])
+  {:ok, reloaded_blueprint} = Blueprint.decode_checked(File.read!(blueprint_output))
+  {:ok, reloaded_deployment} = Deployment.decode_checked(File.read!(deployment_output))
 
-  {:ok, reloaded_deployment} =
-    AgentBlueprintProtocol.decode_deployment(File.read!(deployment_output))
-
-  {:ok, ^signed_bytes} = AgentBlueprintProtocol.canonical_bytes(reloaded_blueprint)
-  {:ok, ^signed_deployment_bytes} = AgentBlueprintProtocol.canonical_bytes(reloaded_deployment)
-
-  {:ok, _reloaded_evidence} =
-    AgentBlueprintProtocol.reconcile(reloaded_blueprint, reloaded_deployment, inputs)
+  {:ok, ^signed_bytes} = Blueprint.canonical_bytes(reloaded_blueprint)
+  {:ok, ^signed_deployment_bytes} = Deployment.canonical_bytes(reloaded_deployment)
+  {:ok, [_]} = Signature.verify(reloaded_blueprint, blueprint_target, [public_key_record])
+  {:ok, [_]} = Signature.verify(reloaded_deployment, deployment_target, [deployment_public_record])
 
   %{output_dir: output_dir, reloaded_pair: true}
 )

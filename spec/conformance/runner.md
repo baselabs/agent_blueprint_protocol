@@ -144,6 +144,10 @@ keyed by commitment. Children are canonical Deployment bytes as text.
 profile, attempt and execution-boundary commitments, import point, provenance basis,
 assurance, validity, child Deployment digests and checked bindings.
 
+These conformance surfaces retain their released reconciliation and
+Procedure input shapes. Strict API tests exercise checked import, scoped
+Procedure inventory, and revision 2 call checks separately.
+
 ## Agreement and output
 
 An expected invalid result has `verdict: invalid` and `code`. Reconcile and
@@ -151,7 +155,9 @@ An expected invalid result has `verdict: invalid` and `code`. Reconcile and
 Negotiation and extension resolution project a nonempty subject for
 `extension_payload_forbidden` and `protocol_revision_unsupported` when one is present. An expected valid
 result has `verdict: valid` and one or more projected fields. Legacy cases
-may pin a subset of the projection. Numbers compare by mathematical value.
+may pin a subset of the projection. Numbers compare by mathematical value. Text
+projections compare exactly. A canonical text projection and a base64url
+byte projection each use the comparator specified for their field.
 Plain-text projections compare exactly. Legacy byte fields accept their
 exact UTF-8 string or base64url spelling.
 A results document always uses base64url for byte-bearing projections.

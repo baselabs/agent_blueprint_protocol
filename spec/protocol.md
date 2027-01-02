@@ -1044,8 +1044,9 @@ or receiving identity pins retain their existing absent-input meaning.
 
 ## 13. Evidence and reconcile
 
-`reconcile(blueprint, deployment, inputs)` is the one call per import: canonical → digest → negotiation → structure →
-portability → signatures → bind → bounds, in that pinned order. Its result is an evidence record of per-surface checks,
+The earlier `reconcile(blueprint, deployment, inputs)` call runs
+canonical, digest, negotiation, structure, portability, signatures, bind
+and bounds, in that order. Its result is an evidence record of per-surface checks,
 effective bounds, clamp evidence, and `not_verified`, which MUST be non-empty BY CONSTRUCTION, always naming at least the
 seven host-owned surfaces this protocol structurally cannot establish: `tenancy`, `live_policy`, `authority`,
 `effect_ownership`, `execution`, `billing`, `evaluation_truth`. A caller SHOULD NOT read an Evidence record and conclude
@@ -1148,7 +1149,8 @@ records separately. The input identity covers the policy identity, both
 artifact snapshot identities and profiles, supplied observations and
 acknowledgments. Verifiers accept a checked import with the independently
 held scope the host retained from its own import. Results describe the
-comparisons executed and the omissions acknowledged.
+comparisons executed and the omissions acknowledged. A caller-authored or
+serialized evidence value alone establishes no checked-import provenance.
 
 Encode the policy and the normalized host inputs separately. Each encoding
 uses the JSON profile limits in §3, including 5,000,000 bytes and 200,000
@@ -1177,7 +1179,8 @@ snapshots, policy, `argument_digest` and the applicable Procedure context
 
 The structural check compares host-supplied current usage and a proposed
 step to the imported attempts, concurrency, fan-out, descendants, depth and
-elapsed time limits. Direct children cannot exceed descendants.
+elapsed time limits. Direct children cannot exceed descendants. The host
+supplies and stores usage.
 
 In revision 2, `model_policy` limits apply to one call. The verifier keeps no
 count or sum across calls. The per-call check compares the selected model
@@ -1198,7 +1201,7 @@ endpoints resolve host-side and are unrepresentable in self-fulfilling artifacts
 
 ## 15. Conformance
 
-The package ships a portable conformance corpus (`priv/conformance/`): 748 cases covering
+The package ships a portable conformance corpus (`priv/conformance/`): 766 cases covering
 every required cell of the 19-surface × 31-class applicability floor, full-registry golden
 artifacts, RFC 8785 number vectors, and deterministic Ed25519 fixtures, at corpus digest
 `sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI`. Corpus identity is the digest of

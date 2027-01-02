@@ -9,7 +9,7 @@ A Deployment Manifest describes environment-specific bindings and bounds for one
 
 ## The 19 members
 
-The member set is closed for protocol revision 1. The table lists every member.
+The member set is closed and shared by protocol revisions 1 and 2. The table lists every member. Revision 2 links adapter schemas and applies model limits per call.
 
 | Member | Meaning |
 |---|---|

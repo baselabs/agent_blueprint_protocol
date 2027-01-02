@@ -11,7 +11,9 @@ livebook:{"persist_outputs":true}
 
 This notebook is for Elixir developers learning to import and check protocol artifacts.
 
-This tour reads the shipped artifacts, checks one typed denial, negotiates support, reconciles the pair, reads evidence, and runs the shipped corpus. Each notebook in the set can run on its own.
+Read the shipped artifacts, inspect typed denials and run the shipped corpus.
+For a complete signed import and call check, run the
+[host import notebook](host-import.livemd).
 
 ## Before you run
 
@@ -47,9 +49,9 @@ The package contains a Blueprint and a Deployment Manifest. Decode both and comp
 blueprint_bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))
 deployment_bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-deployment.json"))
 
-{:ok, blueprint} = AgentBlueprintProtocol.decode_blueprint(blueprint_bytes)
-{:ok, deployment} = AgentBlueprintProtocol.decode_deployment(deployment_bytes)
-{:ok, ^blueprint_bytes} = AgentBlueprintProtocol.canonical_bytes(blueprint)
+{:ok, blueprint} = AgentBlueprintProtocol.Blueprint.decode_checked(blueprint_bytes)
+{:ok, deployment} = AgentBlueprintProtocol.Deployment.decode_checked(deployment_bytes)
+{:ok, ^blueprint_bytes} = AgentBlueprintProtocol.Blueprint.canonical_bytes(blueprint)
 
 %{blueprint: true, deployment: true, canonical_round_trip: true}
 ```
@@ -66,7 +68,7 @@ This input has an unknown top-level member. Inspect the stable error fields rath
 
 ```elixir
 {:error, %AgentBlueprintProtocol.Error{} = error} =
-  AgentBlueprintProtocol.decode_blueprint(~s({"unknown":true}))
+  AgentBlueprintProtocol.Blueprint.decode_checked(~s({"unknown":true}))
 
 %{code: error.code, subject: error.subject, detail: error.detail}
 ```
@@ -77,168 +79,32 @@ This input has an unknown top-level member. Inspect the stable error fields rath
 %{code: :unknown_member, detail: nil, subject: []}
 ```
 
-## Negotiate support
+## Distinguish checked bytes from a verified signer
 
-The support value lists the protocol revision accepted by this consumer. Notices are an open set, so this example matches the known name and keeps a catch-all.
+The examples have valid canonical bytes and content digests. They are
+unsigned. Asking for a signature check of either artifact returns a denial.
+Import the signed examples in [host import](host-import.livemd) to see a
+successful strict import.
 
 ```elixir
-support = %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1])}
-{:ok, outcome} = AgentBlueprintProtocol.negotiate(blueprint, support)
+alias AgentBlueprintProtocol.{Blueprint, Deployment, Error, Signature}
 
-notices =
-  Enum.map(outcome.notices, fn notice ->
-    case notice do
-      :extension_deprecated -> :deprecated
-      :extension_unknown_optional_retained -> :unknown_optional
-      other -> {:unknown_notice, other}
-    end
-  end)
+{:ok, %{source: :received_bytes}} = Blueprint.snapshot(blueprint)
+{:ok, %{source: :received_bytes}} = Deployment.snapshot(deployment)
 
-%{revision: outcome.protocol_revision, notices: notices}
+blueprint_target = %Signature.Target{purpose: :blueprint, signer_scope: "example.demo"}
+deployment_target = %Signature.Target{purpose: :deployment, signer_scope: "example.deployment"}
+{:error, %Error{code: code, subject: subject}} = Signature.verify(blueprint, blueprint_target, [])
+{:error, %Error{code: ^code, subject: ^subject}} = Signature.verify(deployment, deployment_target, [])
+
+%{byte_source: :received_bytes, signature: code, subject: subject}
 ```
 
 <!-- livebook:{"output":true} -->
 
 ```
-%{revision: 1, notices: []}
+%{byte_source: :received_bytes, signature: :signature_not_verified, subject: ["signatures"]}
 ```
-
-## Reconcile and read evidence
-
-Reconciliation compares the artifacts with host inputs and returns protocol evidence. The summary reads every evidence field while leaving any new check shape unknown.
-
-These are fixture bounds copied from the example Deployment to keep the notebook self-contained. They demonstrate the comparison API, not discovery of host configuration. In an integration, obtain host bounds from configured limits, build identities and descriptor digests from independent inventory, and public keys from the host's trust source.
-
-```elixir
-alias AgentBlueprintProtocol.{BoundsAlgebra, Evidence, Reconcile}
-
-{:ok, host_bounds} = BoundsAlgebra.from_deployment(deployment)
-
-inputs = %Reconcile.Inputs{
-  host_bounds: host_bounds,
-  support: support,
-  keys: [],
-  protected_clamp: :acknowledge,
-  observations: %AgentBlueprintProtocol.Deployment.Observations{}
-}
-
-{:ok, evidence} = AgentBlueprintProtocol.reconcile(blueprint, deployment, inputs)
-
-checks =
-  Enum.map(evidence.checks, fn
-    %{surface: surface, subject: subject, verified: verified, detail: detail} ->
-      detail_kind =
-        case detail do
-          nil -> :none
-          %Evidence.Binding{} -> :binding
-          %Evidence.Signatures{} -> :signatures
-          %BoundsAlgebra.ClampEvidence{} -> :clamp
-          %AgentBlueprintProtocol.Digest{} -> :digest
-          other -> {:other_detail, is_struct(other)}
-        end
-
-      {surface, subject, verified, detail_kind}
-
-    other ->
-      {:unknown_check, is_map(other)}
-  end)
-
-not_verified =
-  Enum.map(evidence.not_verified, fn name ->
-    case name do
-      :tenancy ->
-        {:host_owned, :tenancy}
-
-      :live_policy ->
-        {:host_owned, :live_policy}
-
-      name
-      when name in [:authority, :effect_ownership, :execution, :billing, :evaluation_truth] ->
-        {:host_owned, name}
-
-      name
-      when name in [
-             :signatures,
-             :signature_created_at,
-             :lifecycle_state,
-             :signature_time_validity,
-             :binding_descriptors,
-             :binding_staleness,
-             :bind
-           ] ->
-        {:known_unverified, name}
-
-      unknown ->
-        {:unknown_surface, unknown}
-    end
-  end)
-
-{:ok, effective} = BoundsAlgebra.BoundSet.to_map(evidence.effective_bounds)
-
-%{
-  protocol_revision: evidence.protocol_revision,
-  blueprint_digest: AgentBlueprintProtocol.Digest.to_tagged(evidence.blueprint_digest),
-  deployment_digest: AgentBlueprintProtocol.Digest.to_tagged(evidence.deployment_digest),
-  checks: checks,
-  effective_bounds: Map.take(effective, [:max_attempts, :max_tokens, :disclosure_ceiling]),
-  clamps: Enum.map(evidence.clamps, &{&1.field, &1.requested, &1.effective}),
-  optional_extensions_retained: evidence.optional_extensions_retained,
-  not_verified: not_verified
-}
-```
-
-<!-- livebook:{"output":true} -->
-
-```
-%{
-  protocol_revision: 1,
-  checks: [
-    {:canonical, ["blueprint"], true, :none},
-    {:canonical, ["deployment"], true, :none},
-    {:digest, ["blueprint"], true, :digest},
-    {:digest, ["deployment"], true, :digest},
-    {:negotiation, ["blueprint"], true, :none},
-    {:negotiation, ["deployment"], true, :none},
-    {:structure, ["blueprint"], true, :none},
-    {:structure, ["deployment"], true, :none},
-    {:portability, ["blueprint"], true, :none},
-    {:portability, ["deployment"], true, :none},
-    {:signatures, ["blueprint"], false, {:other_detail, false}},
-    {:signatures, ["deployment"], false, {:other_detail, false}},
-    {:bind, ["deployment"], false, :binding},
-    {:bounds, ["bounds"], true, :none},
-    {:bounds, ["disclosure_ceiling"], true, :clamp}
-  ],
-  not_verified: [
-    host_owned: :tenancy,
-    host_owned: :live_policy,
-    host_owned: :authority,
-    host_owned: :effect_ownership,
-    host_owned: :execution,
-    host_owned: :billing,
-    host_owned: :evaluation_truth,
-    known_unverified: :signature_created_at,
-    known_unverified: :lifecycle_state,
-    known_unverified: :signature_time_validity,
-    known_unverified: :signatures,
-    known_unverified: :bind,
-    known_unverified: :binding_staleness,
-    known_unverified: :binding_descriptors
-  ],
-  effective_bounds: %{max_attempts: 3, max_tokens: 100000, disclosure_ceiling: :summary},
-  blueprint_digest: "sha-256:b1Aw4cU5AbV9k8bdbZkRCsySDHGpTAwB-aQm57Wh7B8",
-  deployment_digest: "sha-256:tWFr0caS0AWFJd2UcB9gZv3kNjIUP8xZ08WWM_h8xgo",
-  clamps: [{:disclosure_ceiling, :full, :summary}],
-  optional_extensions_retained: []
-}
-```
-
-| Unverified names | Why they remain |
-|---|---|
-| `signatures` | Both example subjects are unsigned. |
-| `binding_descriptors`, `binding_staleness`, `bind` | No descriptor inventory or clock/age was supplied. The host notebook adds these inputs. |
-| `signature_created_at`, `lifecycle_state`, `signature_time_validity` | Creation time, lifecycle state, and signing-key and signature validity periods remain host-owned. |
-| `tenancy`, `live_policy`, `authority`, `effect_ownership`, `execution`, `billing`, `evaluation_truth` | Host-owned decisions and observations. |
 
 ## Run the shipped corpus
 
@@ -265,7 +131,7 @@ Map.take(report, [:agreement, :agreed, :disagreed, :total])
 <!-- livebook:{"output":true} -->
 
 ```
-%{total: 748, agreed: 748, agreement: true, disagreed: 0}
+%{total: 766, agreed: 766, agreement: true, disagreed: 0}
 ```
 
 ## Next

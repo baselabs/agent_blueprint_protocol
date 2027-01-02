@@ -34,7 +34,7 @@ defmodule AgentBlueprintProtocol.WalkthroughTest do
 
   test "each notebook begins with one exact install cell", %{notebooks: notebooks} do
     version = Mix.Project.config()[:version]
-    expected = ~s|Mix.install([{:agent_blueprint_protocol, "~> #{version}"}])|
+    expected = ~s|Mix.install([{:agent_blueprint_protocol, "== #{version}"}])|
 
     for {path, %{cells: cells}} <- notebooks do
       assert [install | _] = cells
@@ -65,7 +65,7 @@ defmodule AgentBlueprintProtocol.WalkthroughTest do
   defp evaluate_notebook(path, cells) do
     [install | evaluated] = cells
     version = Mix.Project.config()[:version]
-    assert install.code == ~s|Mix.install([{:agent_blueprint_protocol, "~> #{version}"}])|
+    assert install.code == ~s|Mix.install([{:agent_blueprint_protocol, "== #{version}"}])|
 
     {results, _binding, _env} =
       Enum.reduce(evaluated, {[], [], Code.env_for_eval(file: path)}, fn cell,

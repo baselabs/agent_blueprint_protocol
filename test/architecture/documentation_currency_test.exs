@@ -13,6 +13,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
   @readme_path "README.md"
   @compatibility_path "documentation/topics/releases/stability.md"
   @typescript_path "documentation/tutorials/typescript.md"
+  @strict_example_paths [@typescript_path, "documentation/tutorials/livebooks/host-import.livemd"]
   @last_bare_release %Version{major: 1, minor: 5, patch: 0}
 
   test "release instructions reserve publication for the release operator" do
@@ -547,6 +548,12 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
               "documentation/topics/protocol/what-a-deployment-is.md"
             ],
        do: claim in [version, "0.1.0", "0.1.0-dev.abc"]
+
+  # The strict worked pair uses the echo package identity and a separately
+  # declared recovery adapter version. These are build pins in the exercise.
+  defp allowed_document_version?(file, claim, _version)
+       when file in @strict_example_paths and claim in ["0.1.0", "1.0.0"],
+       do: true
 
   defp allowed_document_version?("CONTRIBUTING.md", claim, version) do
     claim == version or claim in configured_toolchain_versions()

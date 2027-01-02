@@ -12,15 +12,15 @@ defmodule AgentBlueprintProtocol.Signature do
 
   ## Complete setup
 
-  Run stages 1 to 3 of the [compose and sign guide](../../documentation/how-to/compose-and-sign.md#3-sign-both-artifacts-and-reconcile-them)
-  to obtain the valid `entry`, `public_key_record`, and `blueprint_digest` used
-  below. It constructs and signs both artifacts in memory without a checkout.
-  The examples below continue that setup; keys are not printed.
+  Follow the [compose and sign guide](../../documentation/how-to/compose-and-sign.md)
+  to produce `signed_blueprint`, `blueprint_target`, and `public_key_record`.
+  The guide keeps the producer's private keys in memory.
 
   ```elixir
-  {:ok, attributes} = AgentBlueprintProtocol.Signature.verify(entry, [public_key_record])
-  true = attributes.purpose == :blueprint
-  true = AgentBlueprintProtocol.Digest.to_tagged(attributes.content_digest) == blueprint_digest
+  {:ok, [verified]} =
+    AgentBlueprintProtocol.Signature.verify(signed_blueprint, blueprint_target, [public_key_record])
+
+  true = verified.attributes.purpose == :blueprint
   ```
   """
   @moduledoc since: "1.0.0"
@@ -46,7 +46,7 @@ defmodule AgentBlueprintProtocol.Signature do
 
     ## Example
 
-    Use the `public_key_record` from the [complete setup](`m:AgentBlueprintProtocol.Signature#module-complete-setup`).
+    Use `AgentBlueprintProtocol.Signature.ScopedKey` for a checked artifact.
     A zero-filled key is only a negative test input and cannot verify a signature.
     """
     @moduledoc since: "1.0.0"
@@ -362,16 +362,9 @@ defmodule AgentBlueprintProtocol.Signature do
   @doc """
   Verifies the detached signature using the supplied public keys and returns verified attributes.
 
-  Continue the [complete setup](#module-complete-setup) from the module documentation.
-  Compare returned `purpose` and `content_digest` with the intended artifact;
-  standalone verification has no expected-artifact argument. Reconciliation
-  separately compares the signed digest with each artifact.
-
-  ```elixir
-  {:ok, %AgentBlueprintProtocol.Signature.Attributes{purpose: :blueprint} = attributes} =
-    AgentBlueprintProtocol.Signature.verify(entry, [public_key_record])
-  true = AgentBlueprintProtocol.Digest.to_tagged(attributes.content_digest) == blueprint_digest
-  ```
+  Compare the returned purpose and content digest with the intended artifact.
+  See the [upgrading guide](../../documentation/how-to/upgrading.md) for the
+  checked replacement.
   """
   @doc since: "1.0.0",
        deprecated:

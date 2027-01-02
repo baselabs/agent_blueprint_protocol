@@ -9,7 +9,7 @@ A Blueprint is a portable description of an agent's declared capabilities, input
 
 ## The 18 members
 
-The core member set is closed for protocol revision 1. The table lists every member.
+The core member set is closed and shared by protocol revisions 1 and 2. The table lists every member.
 
 | Member | Meaning |
 |---|---|

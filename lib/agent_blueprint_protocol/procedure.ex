@@ -84,7 +84,7 @@ defmodule AgentBlueprintProtocol.Procedure do
   def namespace, do: @namespace
 
   defmodule Inventory do
-    @moduledoc "Timed host inventory scoped to one Procedure attempt, boundary and phase. Authorization stays separate."
+    @moduledoc "Host inventory scoped to one Procedure attempt, boundary and phase. Authorization stays separate."
     @moduledoc since: "1.7.0"
 
     @enforce_keys [:manifest_digest, :attempt, :execution_boundary, :phase, :builds, :instances]
