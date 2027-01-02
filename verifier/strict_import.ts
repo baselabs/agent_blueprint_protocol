@@ -21,7 +21,7 @@ import * as predicate from './predicate.ts';
 import * as compatibility from './compatibility.ts';
 import * as negotiation from './negotiation.ts';
 import * as procedure from './procedure.ts';
-import { NAMESPACE } from './procedure_namespaces.ts';
+import { PROCEDURE_NAMESPACE as NAMESPACE } from './procedure_contract.ts';
 import { PROCEDURE_NOT_VERIFIED } from './procedure_contract.ts';
 import { entry as compiledEntry } from './registry.ts';
 import { fingerprint } from './signature.ts';

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
 // SPDX-License-Identifier: Apache-2.0
 
-import { NAMESPACE as PROCEDURE_NAMESPACE } from './procedure_namespaces.ts';
+import { PROCEDURE_NAMESPACE } from './procedure_contract.ts';
 import type { ErrorCode } from './errors.ts';
 import { packageChecksum, type PackageDistribution } from './package_contents.ts';
 export type { PackageDistribution } from './package_contents.ts';

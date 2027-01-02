@@ -19,13 +19,12 @@ import * as schemaValidator from './schema.ts';
 import { HOST_OWNED } from './reconcile.ts';
 import * as json from './decode.ts';
 import { PROCEDURE_SCHEMA } from './procedure_schema.ts';
-import { PROCEDURE_NOT_VERIFIED as NOT_VERIFIED } from './procedure_contract.ts';
+import { PROCEDURE_NAMESPACE as NAMESPACE, PROCEDURE_NOT_VERIFIED as NOT_VERIFIED } from './procedure_contract.ts';
 
-export const NAMESPACE='io.github.baselabs/procedure';
 const FORMS=['artifact','build','configuration','service','environment'];
 const BASES=['host_computed','operator_attested','host_configured','host_observed','holder_asserted'];
 const ASSURANCE:Record<string,string>={host_computed:'measured',operator_attested:'attested',host_configured:'configured',host_observed:'observed',holder_asserted:'asserted'};
-export { NOT_VERIFIED };
+export { NAMESPACE, NOT_VERIFIED };
 type Failure={ok:false;e:string;subject:(string|number)[]};
 type Result<T>={ok:true;v:T}|Failure;
 export interface ProcedureInputs {
