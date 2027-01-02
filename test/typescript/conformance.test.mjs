@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as api from '../../dist/verifier/index.js';
@@ -20,7 +20,7 @@ function corpusFiles() {
     .filter(entry => entry.isFile())
     .map(entry => {
       const path = join(entry.parentPath, entry.name);
-      return [path.slice(corpusPath.length + 1), readFileSync(path)];
+      return [relative(corpusPath, path).split(sep).join('/'), readFileSync(path)];
     }));
 }
 
