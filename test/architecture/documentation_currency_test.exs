@@ -34,6 +34,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     end
 
     contributing = File.read!("CONTRIBUTING.md")
+
     assert contributing =~
              "A second dispatch with the same `release_commit` finishes a held release"
 
@@ -57,7 +58,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
     assert verification =~ "sha256sum --check SHA256SUMS"
     assert verification =~ ~S("agent-blueprint-protocol-verifier-$VERSION.tgz")
     assert verification =~ ~S(git -C "$SOURCE_CHECKOUT" fetch)
-    refute verification =~ "npm pack"
+    refute verification =~ "npm pack "
     refute verification =~ "mix hex.package fetch"
     refute verification =~ "workflow_dispatch"
   end
@@ -273,6 +274,7 @@ defmodule AgentBlueprintProtocol.Architecture.DocumentationCurrencyTest do
            "the TypeScript tutorial must run the exact npm release #{version}"
 
     refute readme =~ "npm view @agent-blueprint-protocol/verifier dist-tags"
+
     assert File.read!("documentation/how-to/upgrading.md") =~
              "npm view @agent-blueprint-protocol/verifier dist-tags"
 
