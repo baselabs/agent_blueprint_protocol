@@ -466,7 +466,9 @@ const impacts = ['ordinary', 'money', 'authority', 'secret'] as const;
 const classification = ['public', 'internal', 'confidential', 'restricted'] as const;
 const disclosures = ['none', 'summary', 'detail', 'full'] as const;
 const hostOwned: readonly ImportHostFact[] = ['tenancy','live_policy','authority','effect_ownership','execution','billing','evaluation_truth','signature_created_at'];
-const fields = (value: unknown, names: readonly string[]) => { dataFields(value, names); };
+const fields = (value: unknown, names: readonly string[], subject?: readonly string[]) => {
+  dataFields(value, names, subject);
+};
 const utf8 = (left: string, right: string) => Buffer.compare(Buffer.from(left), Buffer.from(right));
 
 function ensure(condition: unknown, code: string, subject: readonly (string | number)[]): asserts condition {
@@ -586,7 +588,7 @@ function captureObservations(input: unknown): BindingObservation[] {
     ensure(row?.enumerable && Object.hasOwn(row, 'value'), 'invalid_type', subject);
     const {argumentSchema, resultSchema, ...identity} = dataFields(row.value, [
       'deploymentDigest','operation','adapter','observedAt','descriptorDigest','argumentSchema','resultSchema',
-    ]);
+    ], subject);
     rows.push({...captured<Omit<BindingObservation, 'argumentSchema' | 'resultSchema'>>(identity),
       argumentSchema: captureSchema(argumentSchema), resultSchema: captureSchema(resultSchema),
     });
@@ -621,7 +623,7 @@ function captureInputs(input: ImportInputs): ImportInputs {
   bindingInputsShape(bindingInputs(capturedInputs));
   validateLifecycle(host.lifecycle);
   validateAcks(host.acknowledgments);
-  const procedure = rawProcedure === null ? null : captureProcedure(rawProcedure);
+  const procedure = rawProcedure === null ? null : captureProcedure(rawProcedure, ['procedure']);
   return {...capturedInputs, procedure};
 }
 
@@ -641,7 +643,7 @@ function verifySignerInput(signer: SignerRequirement, purpose: Side): void {
 
 function validatePolicy(policy: ImportPolicy): void {
   const release = policy.release;
-  fields(release, ['kind', 'publisher', 'blueprintId', 'releaseNumber', 'contentDigest']);
+  fields(release, ['kind', 'publisher', 'blueprintId', 'releaseNumber', 'contentDigest'], ['policy', 'release']);
   ensure(keyIdentifier(release.publisher) && keyIdentifier(release.blueprintId) &&
     safe(release.releaseNumber) && release.releaseNumber > 0 &&
     (release.kind === 'minimum' ? release.contentDigest === null :
@@ -669,30 +671,31 @@ function skipKey(value: SkipKey): boolean {
 }
 
 function validateAcks(acks: readonly ImportSkip[]): void {
-  ensure(unique(acks, 768, ack => JSON.stringify(ack.check)), 'invalid_type', ['acknowledgments']);
+  ensure(Array.isArray(acks) && acks.length <= 768, 'invalid_type', ['acknowledgments']);
   for (const ack of acks) {
-    fields(ack, ['check', 'reason']);
+    fields(ack, ['check', 'reason'], ['acknowledgments']);
     ensure(skipKey(ack.check), 'invalid_type', ['acknowledgments']);
     const kind = ack.check[0];
     const reasons = kind === 'received_bytes' ? ['encoded_draft'] :
       kind === 'optional_extension' ? ['payload_retained', 'payload_quarantined'] : ['missing_observation'];
     ensure(reasons.includes(ack.reason), 'invalid_type', ['acknowledgments']);
   }
+  ensure(unique(acks, 768, ack => JSON.stringify(ack.check)), 'invalid_type', ['acknowledgments']);
 }
 
 function validateLifecycle(snapshot: LifecycleSnapshot): void {
-  fields(snapshot, ['observedAt', 'validUntil', 'artifacts', 'keys']);
+  fields(snapshot, ['observedAt', 'validUntil', 'artifacts', 'keys'], ['lifecycle']);
   ensure(Number.isSafeInteger(snapshot.observedAt) && Number.isSafeInteger(snapshot.validUntil) && snapshot.observedAt <= snapshot.validUntil,
     'lifecycle_state_invalid', ['lifecycle']);
   ensure(Array.isArray(snapshot.artifacts) && snapshot.artifacts.length <= 128, 'invalid_type', ['lifecycle', 'artifacts']);
   ensure(Array.isArray(snapshot.keys) && snapshot.keys.length <= 128, 'invalid_type', ['lifecycle', 'keys']);
   for (const row of snapshot.artifacts) {
-    fields(row, ['side', 'signerScope', 'digest', 'state']);
+    fields(row, ['side', 'signerScope', 'digest', 'state'], ['lifecycle', 'artifacts']);
     ensure(sides.includes(row.side) && keyIdentifier(row.signerScope) && hasDigest(row.digest) &&
       ['active','draft','retired','revoked'].includes(row.state), 'invalid_type', ['lifecycle','artifacts']);
   }
   for (const row of snapshot.keys) {
-    fields(row, ['purpose', 'signerScope', 'fingerprint', 'state', 'notBefore', 'notAfter']);
+    fields(row, ['purpose', 'signerScope', 'fingerprint', 'state', 'notBefore', 'notAfter'], ['lifecycle', 'keys']);
     ensure(sides.includes(row.purpose) && keyIdentifier(row.signerScope) && hasDigest(row.fingerprint) &&
       ['active','retired','revoked'].includes(row.state) && Number.isSafeInteger(row.notBefore) &&
       Number.isSafeInteger(row.notAfter) && row.notBefore <= row.notAfter, 'invalid_type', ['lifecycle','keys']);
@@ -774,7 +777,7 @@ function ruleTerms(document: JsonValue, expression: JsonValue): boolean {
 
 function validateSupport(posture: StrictSupport): void {
   ensure(isPlainRecord(posture), 'invalid_type', ['support']);
-  fields(posture, ['revisions','coreFields','requiredCoreFields','requiredExtensions','extensions','eligibility']);
+  fields(posture, ['revisions','coreFields','requiredCoreFields','requiredExtensions','extensions','eligibility'], ['support']);
   ensure(unique(posture.revisions, 2) && posture.revisions.every(revision => [1,2].includes(revision)) &&
     names(posture.coreFields) && names(posture.requiredCoreFields) && names(posture.requiredExtensions) &&
     isPlainRecord(posture.extensions) && isPlainRecord(posture.eligibility) && Object.keys(posture.eligibility).length <= 3,
@@ -782,9 +785,9 @@ function validateSupport(posture: StrictSupport): void {
   const extensions = Object.entries(posture.extensions);
   ensure(extensions.length <= 128, 'invalid_type', ['support']);
   for (const [ns, value] of extensions.sort(([a], [b]) => utf8(a, b))) {
-    fields(value, ['registration', 'schema', 'predicate']);
+    fields(value, ['registration', 'schema', 'predicate'], ['support','extensions']);
     const row = value.registration;
-    fields(row, ['namespace','owner','criticality','state','schemaDigest','a2aUri','promotedAtRevision']);
+    fields(row, ['namespace','owner','criticality','state','schemaDigest','a2aUri','promotedAtRevision'], ['support','extensions']);
     ensure(keyIdentifier(ns) && ns === row.namespace && keyIdentifier(row.owner) &&
       ['critical','optional'].includes(row.criticality) && ['reserved','active','deprecated','retired'].includes(row.state) &&
       (row.schemaDigest === null || hasDigest(row.schemaDigest)) &&
@@ -799,13 +802,14 @@ function validateSupport(posture: StrictSupport): void {
       'invalid_type', ['support','extensions']);
   }
   for (const [field, rules] of Object.entries(posture.eligibility)) {
-    ensure(['beneficiary','owner','runtimePrincipal'].includes(field) && rules && unique(rules, 128, rule => rule.kind),
+    ensure(['beneficiary','owner','runtimePrincipal'].includes(field) && Array.isArray(rules) && rules.length <= 128,
       'invalid_type', ['support','eligibility']);
     for (const rule of rules) {
-      fields(rule, ['kind','schema','predicate']);
+      fields(rule, ['kind','schema','predicate'], ['support','eligibility']);
       ensure(keyIdentifier(rule.kind) && rule.predicate !== null && ruleTerms(rule.schema, rule.predicate),
         'invalid_type', ['support','eligibility']);
     }
+    ensure(unique(rules, 128, rule => rule.kind), 'invalid_type', ['support','eligibility']);
   }
 }
 
@@ -984,10 +988,10 @@ function captureDocuments(input: unknown, limit: number): Readonly<Record<string
   return Object.fromEntries(documents);
 }
 
-function captureProcedure(input: unknown): ProcedureInventoryInputs {
+function captureProcedure(input: unknown, subject: readonly string[] = ['inputs']): ProcedureInventoryInputs {
   const {children: rawChildren, documents, ...fields} = dataFields(input, [
     'inventory','attempt','executionBoundary','phase','acceptedProfiles','children','documents',
-  ]);
+  ], subject);
   const children = capturedChildren(rawChildren);
   const childBytes = children.reduce((size, child) => size + Buffer.byteLength(child), 0);
   return {
@@ -998,7 +1002,7 @@ function captureProcedure(input: unknown): ProcedureInventoryInputs {
 }
 
 function validateInventory(inventory: ProcedureInventory): void {
-  fields(inventory, ['manifestDigest','attempt','executionBoundary','phase','builds','instances']);
+  fields(inventory, ['manifestDigest','attempt','executionBoundary','phase','builds','instances'], ['inventory']);
   ensure([inventory.manifestDigest, inventory.attempt, inventory.executionBoundary].every(hasDigest) &&
     ['before_send','returned'].includes(inventory.phase) &&
     Array.isArray(inventory.builds) && inventory.builds.length <= 128 && inventory.builds.every(checkBuild) &&
@@ -1089,8 +1093,8 @@ export interface BindingInputs {
 }
 
 function checkBuild(build: BuildIdentity): boolean {
-  fields(build, ['kind','name','version','digest']);
-  return keyIdentifier(build.kind) && keyIdentifier(build.name) && keyIdentifier(build.version) &&
+  return isPlainRecord(build) && Object.keys(build).length === 4 &&
+    keyIdentifier(build.kind) && keyIdentifier(build.name) && keyIdentifier(build.version) &&
     hasDigest(build.digest) && compatibility.exact(build);
 }
 
@@ -1100,7 +1104,7 @@ function schemaPair(argument: JsonValue, result: JsonValue): boolean {
 }
 
 function bindingInputsShape(inputs: BindingInputs): void {
-  fields(inputs.timeLimits, ['lifecycle','signature','attestation','observation']);
+  fields(inputs.timeLimits, ['lifecycle','signature','attestation','observation'], ['clock']);
   ensure(Number.isSafeInteger(inputs.clock) && Object.values(inputs.timeLimits).every(safe), 'invalid_type', ['clock']);
   ensure(names(inputs.requiredOperations), 'invalid_type', ['required_operations']);
   ensure(isPlainRecord(inputs.recoveryProfiles), 'invalid_type', ['recovery_profiles']);
@@ -1109,7 +1113,7 @@ function bindingInputsShape(inputs: BindingInputs): void {
     'invalid_type', ['recovery_profiles']);
   ensure(Array.isArray(inputs.observations) && inputs.observations.length <= 128, 'invalid_type', ['observations']);
   for (const row of inputs.observations) {
-    fields(row, ['deploymentDigest','operation','adapter','observedAt','descriptorDigest','argumentSchema','resultSchema']);
+    fields(row, ['deploymentDigest','operation','adapter','observedAt','descriptorDigest','argumentSchema','resultSchema'], ['observations']);
     ensure(hasDigest(row.deploymentDigest) && keyIdentifier(row.operation) && keyIdentifier(row.adapter) &&
       Number.isSafeInteger(row.observedAt) && (row.descriptorDigest === null || hasDigest(row.descriptorDigest)) &&
       schemaPair(row.argumentSchema, row.resultSchema) && (row.argumentSchema !== null || row.descriptorDigest !== null),
@@ -1128,7 +1132,7 @@ function bindingInputsShape(inputs: BindingInputs): void {
 }
 
 function installedShape(installed: InstalledBuilds): void {
-  fields(installed, ['deploymentDigest','observedAt','builds']);
+  fields(installed, ['deploymentDigest','observedAt','builds'], ['installed_builds']);
   ensure(hasDigest(installed.deploymentDigest) && Number.isSafeInteger(installed.observedAt) &&
     Array.isArray(installed.builds) && installed.builds.length <= 128 && installed.builds.every(checkBuild),
     'invalid_type', ['installed_builds']);
@@ -1315,7 +1319,7 @@ export function verifyCheckedBinding(
     const bp = checkedArtifact(blueprint);
     ensure(dep?.kind === 'deployment' && bp?.kind === 'blueprint', 'invalid_type', []);
     const capturedInputs = captured<BindingInputs>(inputs);
-    fields(capturedInputs, ['requiredOperations','clock','timeLimits','recoveryProfiles','observations','installedBuilds','recovery']);
+    fields(capturedInputs, ['requiredOperations','clock','timeLimits','recoveryProfiles','observations','installedBuilds','recovery'], ['binding_inputs']);
     bindingInputsShape(capturedInputs);
     return freezeJson(verifyBindings(dep, bp, capturedInputs) as unknown as JsonValue) as unknown as BindingFacts;
   });
@@ -1651,7 +1655,7 @@ export interface CallFacts {
 
 function openCurrent(checked: CheckedImport, raw: CallContext): {state: ImportState; clock: number} {
   const context = captured<CallContext>(raw);
-  fields(context, ['scope','clock','lifecycle']);
+  fields(context, ['scope','clock','lifecycle'], ['context']);
   const state = open(checked, context.scope);
   ensure(Number.isSafeInteger(context.clock) && context.clock >= state.inputs.clock, 'lifecycle_state_invalid', ['clock']);
   validateLifecycle(context.lifecycle);
@@ -1684,7 +1688,7 @@ function allFresh(state: ImportState, clock: number): void {
 }
 
 function validClassification(value: Classification): boolean {
-  fields(value, ['ordinal','markers']);
+  fields(value, ['ordinal','markers'], ['call']);
   return classification.includes(value.ordinal) && unique(value.markers, 2) &&
     value.markers.every(marker => marker === 'pci' || marker === 'phi');
 }
@@ -1694,7 +1698,7 @@ function captureCall(input: Call): Call {
     'phase','id','blueprintDigest','deploymentDigest','operation','kind','adapter','descriptorDigest','schemaDigest',
     'impact','maximumImpact','classification','classificationCeiling','disclosureCeiling','argumentBytes','resultBytes',
     'resultClassification','expectedCommitment','effectOwnerAdapter','recoveryInterfaceDigest','attempt','executionBoundary',
-  ]);
+  ], ['call']);
   const fields = captured<Omit<Call, 'argumentBytes' | 'resultBytes'>>(other);
   ensure([fields.id,fields.operation,fields.kind,fields.adapter].every(keyIdentifier) &&
     [fields.blueprintDigest,fields.deploymentDigest,fields.descriptorDigest,fields.schemaDigest].every(hasDigest) &&
@@ -1937,7 +1941,7 @@ export function checkModelCall(checked: CheckedImport, context: CallContext, inp
     ensure(state.deployment.revision === 2, 'protocol_revision_unsupported', ['model_policy']);
     const call = captured<ModelCall>(input);
     fields(call, ['modelRole','maxTokens','maxCost']);
-    fields(call.maxCost, ['amount','currency']);
+    dataFields(call.maxCost, ['amount','currency'], ['model_policy'], 'bound_value_invalid');
     ensure(keyIdentifier(call.modelRole) && safe(call.maxTokens) && call.maxTokens > 0 && safe(call.maxCost.amount) &&
       typeof call.maxCost.currency === 'string' && call.maxCost.currency.length === 3 &&
       /^[A-Z]{3}$/.test(call.maxCost.currency), 'bound_value_invalid', ['model_policy']);

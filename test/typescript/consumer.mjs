@@ -402,6 +402,13 @@ function callContextVector(change, bp, dep, input) {
     case 'invalid_result_schema': initialRead.resultSchema = {type: 'nonesuch'}; break;
     case 'stale_recovery': input.recovery[0].observedAt = input.clock - 1; break;
     case 'stale_builds': input.installedBuilds.observedAt = input.clock - 1; break;
+    case 'omitted_builds_call': {
+      const check = ['installed_builds', 'deployment'];
+      input.installedBuilds = null;
+      input.policy.skippable = [check];
+      input.acknowledgments = [{check, reason: 'missing_observation'}];
+      break;
+    }
     case 'selected_operation_missing_observation': {
       const skips = ['descriptor_observation','schema_observation','observation_freshness']
         .map(kind => [kind, initialRead.operation]);
@@ -415,13 +422,14 @@ function callContextVector(change, bp, dep, input) {
   if (change === 'invalid_result_schema') return imported;
   const checked = value(imported);
   const scope = value(api.importScope(checked));
-  const {binding: {operations: [read, mutation]}} = value(api.importEvidence(checked, scope));
+  const {binding: {operations: [read, mutation], installedBuilds}} = value(api.importEvidence(checked, scope));
   const context = {scope, clock: input.clock, lifecycle: {...input.lifecycle}};
   let operation = read;
   switch (change) {
     case 'clock_regression': context.clock--; break;
     case 'snapshot_regression': context.lifecycle.observedAt--; break;
     case 'stale_operation':
+    case 'stale_run_operation':
       context.clock += 1001;
       context.lifecycle.observedAt = context.clock;
       context.lifecycle.validUntil = context.clock;
@@ -429,16 +437,95 @@ function callContextVector(change, bp, dep, input) {
     case 'stale_recovery': operation = mutation;
     case 'stale_builds': context.clock += 1000; break;
   }
-  return api.checkCall(checked, context, callFor(scope, operation));
+  const call = callFor(scope, operation);
+  switch (change) {
+    case 'bad_call_context': return api.checkCall(checked, null, call);
+    case 'bad_context_lifecycle': return api.checkCall(checked, {...context, lifecycle: null}, call);
+    case 'extra_call_field': return api.checkCall(checked, context, {...call, extra: true});
+    case 'malformed_call_digest': return api.checkCall(checked, context, {...call, schemaDigest: null});
+    case 'malformed_call_phase': return api.checkCall(checked, context, {...call, phase: 'other'});
+    case 'malformed_call_classification': return api.checkCall(checked, context, {...call, classification: null});
+    case 'stale_run_operation':
+      return api.checkRunLimits(checked, context, {
+        attempts: 0, concurrency: 0, children: 0, descendants: 0, depth: 0, elapsedMs: 0,
+      }, {kind: 'attempt', elapsedMs: 1});
+    case 'malformed_model_cost':
+      return api.checkModelCall(checked, context, {modelRole: 'reasoner', maxTokens: 1, maxCost: null});
+    case 'procedure_call': {
+      const {attempt, executionBoundary} = input.procedure;
+      const matching = {...call, attempt, executionBoundary};
+      const checkedCall = value(api.checkCall(checked, context, matching));
+      assert.equal(checkedCall.phase, 'before_send');
+      assert.equal(checkedCall.operation, 'example.demo.read_shape');
+      assert.equal(checkedCall.resultDigest, null);
+      return api.checkCall(checked, context, {...matching, attempt: executionBoundary});
+    }
+    case 'omitted_builds_call': {
+      assert.equal(installedBuilds, null);
+      const result = api.checkCall(checked, context, call);
+      const checkedCall = value(result);
+      assert.equal(checkedCall.phase, 'before_send');
+      assert.equal(checkedCall.operation, 'example.demo.read_shape');
+      assert.equal(checkedCall.resultDigest, null);
+      return result;
+    }
+    default: return api.checkCall(checked, context, call);
+  }
+}
+
+function optionalExtensionVector(vector, bp, dep, input) {
+  const {namespace} = vector;
+  if (vector.change === 'unacknowledged_extension') return api.strictImport(bp, dep, input);
+  const support = input.policy.blueprintSupport;
+  if (vector.required) support.requiredExtensions = [namespace];
+  const schema = {type: 'object'};
+  const schemaDigest = strictDigest('extension-schema', jcs(schema));
+  const criticality = vector.critical ? 'critical' : 'optional';
+  const state = vector.retired ? 'retired' : 'active';
+  const promotedAtRevision = vector.promotion ?? null;
+  const predicate = vector.predicate ?? null;
+  if (vector.registered) {
+    support.extensions[namespace] = {
+      registration: {namespace, owner: 'example.demo', criticality, state, schemaDigest, a2aUri: null, promotedAtRevision},
+      schema: vector.schema ? schema : null, predicate,
+    };
+  }
+  const result = api.negotiateChecked(bp, support);
+  if (result.ok) {
+    const semanticRule = vector.disposition === 'checked'
+      ? strictDigest('import-policy', jcs({
+        registration: {namespace, owner: 'example.demo', criticality, state, schema_digest: schemaDigest,
+          a2a_uri: null, promoted_at_revision: promotedAtRevision},
+        schema, predicate,
+      }))
+      : null;
+    assert.deepEqual(result.value.extensions, [{
+      side: 'blueprint', namespace, lifecycle: vector.lifecycle, notices: vector.notices,
+      disposition: vector.disposition, schemaDigest: semanticRule === null ? null : schemaDigest, semanticRule,
+    }]);
+  }
+  return result;
 }
 
 function standaloneVector(vector) {
   const {entry, change} = vector;
-  const {bp, dep, input} = change.startsWith('procedure_') || entry === 'procedure'
+  if (entry === 'report') {
+    const [first, ...rest] = run;
+    return api.buildReport(corpus, change === 'report_groups' ? [null, ...rest] : [[null, ...first.slice(1)], ...rest]);
+  }
+  if (entry === 'schema') {
+    const result = api.validateSchemaInstance({$defs: {target: {type: 'string'}}, $ref: vector.value}, 'matched');
+    assert.equal(value(result), true);
+    return result;
+  }
+  const {bp, dep, input} = change.startsWith('procedure_') || entry === 'procedure' || entry === 'inventory'
     ? procedurePair()
     : strictFixture(2, source => {
       if (entry === 'omission' && vector.namespace) {
         source.extensions = {...source.extensions, optional: {[vector.namespace]: {}}};
+      }
+      if (['optional_extension', 'unacknowledged_extension'].includes(change)) {
+        source.extensions = {...source.extensions, optional: {[vector.namespace]: {enabled: true}}};
       }
       if (change === 'unknown_critical_extension') {
         source.extensions = {...source.extensions, critical: {[vector.namespace]: {}}};
@@ -479,7 +566,16 @@ function standaloneVector(vector) {
     return result;
   }
   if (entry === 'call_context') return callContextVector(change, bp, dep, input);
+  if (entry === 'inventory') return api.procedureInventoryCommitment({...procedure.inventory, extra: true});
   if (entry === 'lifecycle') {
+    if (change === 'malformed_artifact_state') input.lifecycle.artifacts = [null];
+    if (change === 'malformed_key_state') input.lifecycle.keys = [null];
+    if (change === 'malformed_signer_pins') input.policy.blueprintSigners = null;
+    if (change === 'malformed_release_rule') input.policy.release = null;
+    if (change === 'malformed_ack_list') input.acknowledgments = null;
+    if (change === 'malformed_ack_row') input.acknowledgments = [null];
+    if (change === 'malformed_skip_key') input.policy.skippable = [null];
+    if (change === 'malformed_procedure_inputs') input.procedure = [];
     if (change === 'future_lifecycle_observation') input.lifecycle.observedAt = input.clock + vector.value;
     if (change === 'expired_snapshot') {
       input.lifecycle.observedAt = input.clock - 2;
@@ -521,6 +617,21 @@ function standaloneVector(vector) {
   }
   switch (change) {
     case 'unknown_critical_extension': break;
+    case 'optional_extension':
+    case 'unacknowledged_extension': return optionalExtensionVector(vector, bp, dep, input);
+    case 'malformed_core_names': support.coreFields = vector.value; break;
+    case 'malformed_extension_row': support.extensions = {'example.demo.extra': null}; break;
+    case 'bad_extension_promotion':
+    case 'compiled_criticality_conflict': {
+      const registration = {...procedurePair().input.policy.deploymentSupport.extensions[procedureNamespace].registration};
+      if (change === 'bad_extension_promotion') registration.promotedAtRevision = vector.value;
+      else registration.criticality = 'optional';
+      support.extensions = {[procedureNamespace]: {registration, schema: null, predicate: null}};
+      break;
+    }
+    case 'malformed_eligibility_list': support.eligibility.beneficiary = vector.value; break;
+    case 'malformed_eligibility_row': support.eligibility.beneficiary = [vector.value]; break;
+    case 'eligibility_predicate': support.eligibility.beneficiary[0].predicate = vector.predicate; break;
     case 'unsigned_deployment': {
       const {value: document} = value(api.deploymentSnapshot(dep));
       const unsigned = value(api.decodeCheckedDeployment(jcs(withoutSignatures(document))));
@@ -560,21 +671,25 @@ function standaloneVector(vector) {
     }
     case 'duplicate_key':
     case 'malformed_key':
+    case 'mismatched_verification_key':
     case 'wrong_purpose':
     case 'wrong_producer_scope':
     case 'scoped_key_fingerprint':
+    case 'public_key_fingerprint':
     case 'invalid_scoped_key_fingerprint': {
       const {signerScope, keys, required} = input.policy.blueprintSigners;
       const [key] = keys;
       const target = {purpose: 'blueprint', signerScope};
-      if (change === 'scoped_key_fingerprint') {
-        const result = api.signerFingerprint(key);
+      if (change === 'scoped_key_fingerprint' || change === 'public_key_fingerprint') {
+        const {purpose, signerScope: scope, ...publicKey} = key;
+        const result = api.signerFingerprint(change === 'public_key_fingerprint' ? publicKey : key);
         assert.equal(value(result), required[0]);
         return result;
       }
       if (change === 'invalid_scoped_key_fingerprint') return api.signerFingerprint({...key, signerScope: ''});
       if (change === 'duplicate_key') keys.push(key);
       if (change === 'malformed_key') key.key = Buffer.alloc(1);
+      if (change === 'mismatched_verification_key') key.key = input.policy.deploymentSigners.keys[0].key;
       if (change === 'wrong_purpose') target.purpose = 'deployment';
       if (change === 'wrong_producer_scope') target.signerScope = 'example.other';
       return api.verifyArtifactSignatures(bp, target, keys);
@@ -590,6 +705,23 @@ function standaloneVector(vector) {
       return api.verifyCheckedBinding(dep, bp, {...bindings, observations: [{...read, operation: 'example.missing'}, mutation]});
     case 'effect_schema_mismatch':
       return api.verifyCheckedBinding(dep, bp, {...bindings, observations: [read, {...mutation, resultSchema: {type: 'array'}}]});
+    case 'bad_binding_inputs': return api.verifyCheckedBinding(dep, bp, null);
+    case 'bad_time_limits': return api.verifyCheckedBinding(dep, bp, {...bindings, timeLimits: null});
+    case 'malformed_required_operations':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, requiredOperations: null});
+    case 'malformed_observation_list': return api.verifyCheckedBinding(dep, bp, {...bindings, observations: null});
+    case 'malformed_observation_row': return api.verifyCheckedBinding(dep, bp, {...bindings, observations: [null]});
+    case 'malformed_installed_inventory':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, installedBuilds: []});
+    case 'wrong_installed_inventory_fields': {
+      const {observedAt, ...installed} = bindings.installedBuilds;
+      return api.verifyCheckedBinding(dep, bp, {...bindings, installedBuilds: {...installed, extra: true}});
+    }
+    case 'malformed_build_row':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, installedBuilds: {...bindings.installedBuilds, builds: [null]}});
+    case 'undeclared_binding': return api.verifyCheckedBinding(dep, bp, bindings);
+    case 'missing_compatibility_observation':
+      return api.verifyCheckedCompatibility(dep, {observation: null, clock: input.clock, maximumAge: input.policy.timeLimits.observation});
     case 'mixed_revisions':
       return api.verifyCheckedBinding(dep, strictFixture(1).bp, bindings);
     case 'stale_installed_build':
@@ -607,6 +739,8 @@ function standaloneVector(vector) {
       return api.verifyCheckedProcedure(dep, {...procedure, acceptedProfiles: ['bad']});
     case 'duplicate_profiles':
       return api.verifyCheckedProcedure(dep, {...procedure, acceptedProfiles: [...procedure.acceptedProfiles, ...procedure.acceptedProfiles]});
+    case 'scalar_document':
+      return api.verifyCheckedProcedure(dep, {...procedure, documents: {[procedure.attempt]: vector.value}});
     case 'procedure_documents_array':
       return api.verifyCheckedProcedure(dep, {...procedure, documents: []});
     case 'bad_document_key':
@@ -650,12 +784,15 @@ function standaloneVector(vector) {
   return api.negotiateChecked(vector.side === 'deployment' ? dep : bp, support);
 }
 
-const standaloneEntries = new Set(['artifact','binding','call_context','call_outcome','compatibility','lifecycle','negotiation','omission','parity','procedure','replay','signature']);
+const standaloneEntries = new Set(['artifact','binding','call_context','call_outcome','compatibility','inventory','lifecycle','negotiation','omission','parity','procedure','replay','report','schema','signature']);
 const standaloneFailures = [];
 for (const vector of strictVectors.filter(row => standaloneEntries.has(row.entry))) {
   try {
     const result = standaloneVector(vector);
-    if (vector.code) assert.deepEqual(result, {ok: false, error: {code: vector.code, subject: vector.subject}}, vector.name);
+    if (vector.code) {
+      const subject = vector.subject.map(part => part === '@procedure' ? procedureNamespace : part);
+      assert.deepEqual(result, {ok: false, error: {code: vector.code, subject}}, vector.name);
+    }
     else value(result);
   } catch (error) {
     standaloneFailures.push(new Error(vector.name, {cause: error}));

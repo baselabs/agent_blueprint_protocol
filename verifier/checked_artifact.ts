@@ -320,13 +320,16 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
   return prototype === Object.prototype || prototype === null;
 }
 
-export function dataFields(value: unknown, names: readonly string[]): Record<string, unknown> {
+export function dataFields(
+  value: unknown, names: readonly string[], subject: readonly (string | number)[] = [],
+  code: ErrorCode = 'invalid_type',
+): Record<string, unknown> {
   if (!isPlainRecord(value) || Reflect.ownKeys(value).length !== names.length) {
-    throw new SnapshotError('invalid_type');
+    throw new SnapshotError(code, subject);
   }
   return Object.fromEntries(names.map(name => {
     const field = Object.getOwnPropertyDescriptor(value, name);
-    if (!field?.enumerable || !Object.hasOwn(field, 'value')) throw new SnapshotError('invalid_type');
+    if (!field?.enumerable || !Object.hasOwn(field, 'value')) throw new SnapshotError(code, subject);
     return [name, field.value];
   }));
 }

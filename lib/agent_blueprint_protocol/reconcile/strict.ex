@@ -334,9 +334,8 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
     lifecycle = Projection.member(dep.value, "lifecycle")
 
     with {:string, "active"} <- Projection.member(lifecycle, "state"),
-         {:string, time} <- Projection.member(lifecycle, "activated_at"),
-         {:ok, at} <- Binding.wire_time(time, subject) do
-      expect(at <= now, :lifecycle_state_invalid, subject)
+         {:string, time} <- Projection.member(lifecycle, "activated_at") do
+      expect(Binding.wire_time(time) <= now, :lifecycle_state_invalid, subject)
     else
       _ -> error(:lifecycle_state_invalid, subject)
     end
@@ -349,7 +348,7 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
       subject = [Atom.to_string(attrs.purpose), "signatures", "created_at"]
 
       with %Lifecycle.Key{state: :active} <- key,
-           {:ok, created} <- Binding.wire_time(attrs.created_at, subject),
+           created = Binding.wire_time(attrs.created_at),
            true <-
              key.not_before <= created and now <= key.not_after and
                Binding.fresh?(created, now, age) do
@@ -417,14 +416,13 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
   defp maximum_impact(snapshot, threshold) do
     max = Binding.impact_rank(threshold)
 
-    with {:ok, declarations} <- Binding.declarations(snapshot.value),
-         nil <-
-           Enum.find(Enum.sort(declarations), fn {_name, row} ->
-             Binding.impact_rank(row.impact) > max
-           end) do
-      :ok
-    else
-      {:error, _} = failure -> failure
+    # Binding verification has already checked the consistency of these declarations.
+    {:ok, declarations} = Binding.declarations(snapshot.value)
+
+    case Enum.find(Enum.sort(declarations), fn {_name, row} ->
+           Binding.impact_rank(row.impact) > max
+         end) do
+      nil -> :ok
       {operation, _} -> error(:invalid_constraint, ["policy", "maximum_impact", operation])
     end
   end

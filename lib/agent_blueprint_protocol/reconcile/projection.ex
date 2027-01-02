@@ -61,8 +61,6 @@ defmodule AgentBlueprintProtocol.Reconcile.Projection do
     end
   end
 
-  def member(_, _), do: nil
-
   @spec closed?(term(), module()) :: boolean()
   def closed?(value, module) do
     is_struct(value, module) and Enum.sort(Map.keys(value)) == Enum.sort(Map.keys(struct(module)))

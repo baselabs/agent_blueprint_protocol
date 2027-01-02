@@ -489,10 +489,8 @@ defmodule AgentBlueprintProtocol.Negotiation do
   defp content_predicate?(value) do
     case member_of(value, "op") do
       {:string, "and"} ->
-        case member_of(value, "args") do
-          {:array, [_ | _] = conjunction} -> Enum.all?(conjunction, &content_predicate?/1)
-          _ -> false
-        end
+        {:array, conjunction} = member_of(value, "args")
+        Enum.all?(conjunction, &content_predicate?/1)
 
       {:string, op} when op in ~w(eq in lt lte gt gte) ->
         match?({:array, [{:string, "body"}, {:string, _} | _]}, member_of(value, "path"))

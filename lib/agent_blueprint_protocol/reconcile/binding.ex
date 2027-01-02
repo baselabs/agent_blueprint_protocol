@@ -218,8 +218,9 @@ defmodule AgentBlueprintProtocol.Reconcile.Binding do
     {:ok, schema_digest} = Digest.from_tagged(row["schema_digest"])
     subject = ["tool_bindings", binding.name]
 
-    with {:ok, attested} <- wire_time(row["attested_at"], subject ++ ["attested_at"]),
-         :ok <-
+    attested = wire_time(row["attested_at"])
+
+    with :ok <-
            expect(
              fresh?(attested, inputs.clock, inputs.time_limits.attestation),
              :binding_attestation_stale,
@@ -542,12 +543,10 @@ defmodule AgentBlueprintProtocol.Reconcile.Binding do
 
   defp time_limits?(_), do: false
 
-  @spec wire_time(binary(), [binary()]) :: {:ok, integer()} | {:error, Error.t()}
-  def wire_time(value, subject) do
-    case DateTime.from_iso8601(value) do
-      {:ok, datetime, 0} -> {:ok, DateTime.to_unix(datetime, :millisecond)}
-      _ -> error(:invalid_type, subject)
-    end
+  @spec wire_time(binary()) :: integer()
+  def wire_time(value) do
+    {:ok, datetime, 0} = DateTime.from_iso8601(value)
+    DateTime.to_unix(datetime, :millisecond)
   end
 
   @spec fresh?(integer(), integer(), non_neg_integer()) :: boolean()
