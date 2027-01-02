@@ -46,12 +46,8 @@ defmodule AgentBlueprintProtocol.Canonicalization do
   def encode(value, bounds \\ Bounds.maximum()) do
     with {:ok, bounds} <- Bounds.coerce(bounds),
          {:ok, _nodes} <- shape(value, bounds, 0, 0),
-         {:ok, iodata} <- iodata(value, bounds.number_lexeme) do
-      binary = IO.iodata_to_binary(iodata)
-
-      if byte_size(binary) > bounds.bytes,
-        do: {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :bytes}}},
-        else: {:ok, binary}
+         {:ok, iodata, _remaining} <- iodata(value, bounds.number_lexeme, bounds.bytes) do
+      {:ok, IO.iodata_to_binary(iodata)}
     end
   end
 
@@ -176,56 +172,68 @@ defmodule AgentBlueprintProtocol.Canonicalization do
   defp shape_children(_, _, _, _, _),
     do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
-  defp iodata(:null, _limit), do: {:ok, "null"}
-  defp iodata({:boolean, true}, _limit), do: {:ok, "true"}
-  defp iodata({:boolean, false}, _limit), do: {:ok, "false"}
+  defp iodata(:null, _limit, remaining), do: emit("null", remaining)
+  defp iodata({:boolean, true}, _limit, remaining), do: emit("true", remaining)
+  defp iodata({:boolean, false}, _limit, remaining), do: emit("false", remaining)
 
-  defp iodata({:integer, n}, limit) when is_integer(n) do
+  defp iodata({:integer, n}, limit, remaining) do
     if abs(n) > @ijson_max,
       do: {:error, %AgentBlueprintProtocol.Error{code: :integer_magnitude}},
-      else: number_token(Integer.to_string(n), limit)
+      else: number_token(Integer.to_string(n), limit, remaining)
   end
 
-  defp iodata({:float, f}, limit) when is_float(f) do
-    with {:ok, token} <- number(f), do: number_token(token, limit)
+  defp iodata({:float, f}, limit, remaining) do
+    with {:ok, token} <- number(f), do: number_token(token, limit, remaining)
   end
 
-  defp iodata({:string, s}, _limit) when is_binary(s), do: string_iodata(s)
+  defp iodata({:string, s}, _limit, remaining), do: string_iodata(s, remaining)
 
-  defp iodata({:array, items}, limit) do
-    with {:ok, inner} <- sequence(items, limit, []) do
-      {:ok, [?[, inner, ?]]}
+  defp iodata({:array, items}, limit, remaining) do
+    with {:ok, remaining} <- spend(remaining, 2 + max(length(items) - 1, 0)),
+         {:ok, inner, remaining} <- sequence(items, limit, remaining, []) do
+      {:ok, [?[, inner, ?]], remaining}
     end
   end
 
-  defp iodata({:object, members}, limit) do
+  defp iodata({:object, members}, limit, remaining) do
+    count = length(members)
+
     with :ok <- check_names(members),
          {:ok, sorted} <- sort_members(members),
          :ok <- reject_adjacent_duplicates(sorted),
-         {:ok, inner} <- member_sequence(sorted, limit, []) do
-      {:ok, [?{, inner, ?}]}
+         {:ok, remaining} <- spend(remaining, 2 + count + max(count - 1, 0)),
+         {:ok, inner, remaining} <- member_sequence(sorted, limit, remaining, []) do
+      {:ok, [?{, inner, ?}], remaining}
     end
   end
 
-  defp number_token(token, limit) when byte_size(token) <= limit, do: {:ok, token}
+  defp number_token(token, limit, remaining) when byte_size(token) <= limit,
+    do: emit(token, remaining)
 
-  defp number_token(_token, _limit),
+  defp number_token(_token, _limit, _remaining),
     do: {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :number_lexeme}}}
 
-  defp sequence([], _limit, acc), do: {:ok, Enum.reverse(acc)}
+  defp emit(token, remaining) do
+    with {:ok, remaining} <- spend(remaining, byte_size(token)), do: {:ok, token, remaining}
+  end
 
-  defp sequence([item | rest], limit, acc) do
-    with {:ok, element} <- iodata(item, limit) do
-      sequence(rest, limit, [[maybe_comma(acc), element] | acc])
+  defp spend(remaining, bytes) when bytes <= remaining, do: {:ok, remaining - bytes}
+  defp spend(_, _), do: {:error, %AgentBlueprintProtocol.Error{code: {:ceiling, :bytes}}}
+
+  defp sequence([], _limit, remaining, acc), do: {:ok, Enum.reverse(acc), remaining}
+
+  defp sequence([item | rest], limit, remaining, acc) do
+    with {:ok, element, remaining} <- iodata(item, limit, remaining) do
+      sequence(rest, limit, remaining, [[maybe_comma(acc), element] | acc])
     end
   end
 
-  defp member_sequence([], _limit, acc), do: {:ok, Enum.reverse(acc)}
+  defp member_sequence([], _limit, remaining, acc), do: {:ok, Enum.reverse(acc), remaining}
 
-  defp member_sequence([{name, value} | rest], limit, acc) do
-    with {:ok, key} <- string_iodata(name),
-         {:ok, element} <- iodata(value, limit) do
-      member_sequence(rest, limit, [[maybe_comma(acc), key, ?:, element] | acc])
+  defp member_sequence([{name, value} | rest], limit, remaining, acc) do
+    with {:ok, key, remaining} <- string_iodata(name, remaining),
+         {:ok, element, remaining} <- iodata(value, limit, remaining) do
+      member_sequence(rest, limit, remaining, [[maybe_comma(acc), key, ?:, element] | acc])
     end
   end
 
@@ -252,28 +260,41 @@ defmodule AgentBlueprintProtocol.Canonicalization do
 
   # ---- strings (RFC 8785 §3.2.2.2) --------------------------------------------
 
-  defp string_iodata(s) do
-    if String.valid?(s),
-      do: {:ok, [?", escape(s), ?"]},
-      else: {:error, %AgentBlueprintProtocol.Error{code: :invalid_encoding}}
+  defp string_iodata(s, remaining) do
+    with true <- String.valid?(s),
+         {:ok, remaining} <- spend(remaining, byte_size(s) + 2),
+         {:ok, escaped, remaining} <- escape(s, s, 0, remaining, []) do
+      {:ok, [?", escaped, ?"], remaining}
+    else
+      false -> {:error, %AgentBlueprintProtocol.Error{code: :invalid_encoding}}
+      {:error, _} = error -> error
+    end
   end
 
-  defp escape(<<>>), do: []
+  # Charge the raw UTF-8 and quotes up front. Retain raw spans and charge
+  # each escape's additional bytes before adding the escape to the output.
+  defp escape(<<>>, raw, _count, remaining, acc),
+    do: {:ok, Enum.reverse([raw | acc]), remaining}
 
-  defp escape(<<?", rest::binary>>),
-    do: ["\\\"" | escape(rest)]
+  defp escape(<<c, rest::binary>>, raw, count, remaining, acc) when c < 0x20 or c in [?", ?\\] do
+    escaped = escaped_byte(c)
 
-  defp escape(<<?\\, rest::binary>>),
-    do: ["\\\\" | escape(rest)]
+    with {:ok, remaining} <- spend(remaining, byte_size(escaped) - 1) do
+      prefix = binary_part(raw, 0, count)
+      escape(rest, rest, 0, remaining, [escaped, prefix | acc])
+    end
+  end
 
-  defp escape(<<c, rest::binary>>) when c in [?\b, ?\t, ?\n, ?\f, ?\r],
-    do: ["\\" <> @short_escapes[c] | escape(rest)]
+  defp escape(<<_byte, rest::binary>>, raw, count, remaining, acc),
+    do: escape(rest, raw, count + 1, remaining, acc)
 
-  defp escape(<<c, rest::binary>>) when c < 0x20,
-    do: ["\\u" <> hex4(c) | escape(rest)]
+  defp escaped_byte(?"), do: "\\\""
+  defp escaped_byte(?\\), do: "\\\\"
 
-  defp escape(<<c::utf8, rest::binary>>),
-    do: [<<c::utf8>> | escape(rest)]
+  defp escaped_byte(c) when c in [?\b, ?\t, ?\n, ?\f, ?\r],
+    do: "\\" <> @short_escapes[c]
+
+  defp escaped_byte(c), do: "\\u" <> hex4(c)
 
   defp hex4(c) do
     c

@@ -3,11 +3,11 @@
 
 defmodule AgentBlueprintProtocol.Deployment do
   @moduledoc """
-  This module decodes and validates Deployment Manifest artifacts.
+  Checks Deployment Manifest bytes and their link to a Blueprint release.
 
-  Use it when reading a manifest or checking its relation to a Blueprint.
-
-  This module does not authorize operations.
+  Use `decode_checked/2` to retain received bytes. For `verify_checked_binding/3`,
+  the host supplies the required operations, clock and observations. The returned
+  facts identify the checked release and comparisons. Authorization stays separate.
 
   ## Example
 
@@ -29,6 +29,8 @@ defmodule AgentBlueprintProtocol.Deployment do
     Registry,
     Signature
   }
+
+  alias AgentBlueprintProtocol.Reconcile.Binding
 
   @ceiling_tool_bindings 128
   @ceiling_data_bindings 64
@@ -88,6 +90,9 @@ defmodule AgentBlueprintProtocol.Deployment do
 
   @typedoc """
   The public data type for AgentBlueprintProtocol.Deployment.
+
+  **Deprecated as a verification input.** Before the next major version, use a Deployment draft
+  for authoring and a checked Deployment for verification.
   """
   @type t :: %__MODULE__{value: Json.value()}
   @typedoc """
@@ -96,6 +101,83 @@ defmodule AgentBlueprintProtocol.Deployment do
   @type reason :: AgentBlueprintProtocol.Error.t()
 
   # ---- observations -------------------------------------------------------------------
+
+  defmodule BindingInputs do
+    @moduledoc "Host requirements, clock and observations for checked binding. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    alias AgentBlueprintProtocol.Reconcile
+
+    @enforce_keys [:required_operations, :clock, :time_limits, :recovery_profiles]
+    defstruct @enforce_keys ++ [observations: [], installed_builds: nil, recovery: []]
+
+    @type t :: %__MODULE__{
+            required_operations: [binary()],
+            clock: integer(),
+            time_limits: Reconcile.TimeLimits.t(),
+            recovery_profiles: %{optional(binary()) => Digest.t()},
+            observations: [Reconcile.Observation.t()],
+            installed_builds: Reconcile.InstalledBuilds.t() | nil,
+            recovery: [Reconcile.RecoveryObservation.t()]
+          }
+  end
+
+  defmodule OperationBinding do
+    @moduledoc "The checked identities and observations for a declared operation binding. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    alias AgentBlueprintProtocol.Reconcile
+
+    @enforce_keys [
+      :operation,
+      :kind,
+      :impact,
+      :adapter,
+      :descriptor_digest,
+      :schema_digest,
+      :attested_at,
+      :selected,
+      :observation,
+      :schema_linkage,
+      :recovery
+    ]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            operation: binary(),
+            kind: binary(),
+            impact: Reconcile.Policy.impact(),
+            adapter: binary(),
+            descriptor_digest: Digest.t(),
+            schema_digest: Digest.t(),
+            attested_at: integer(),
+            selected: boolean(),
+            observation: Reconcile.Observation.t() | nil,
+            schema_linkage: :verified | :undefined_revision_1 | :skipped,
+            recovery: Reconcile.RecoveryFacts.t() | nil
+          }
+  end
+
+  defmodule BindingFacts do
+    @moduledoc "The exact linked release and operation, build and freshness comparisons. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    alias AgentBlueprintProtocol.Reconcile
+
+    @enforce_keys [:release, :operations, :installed_builds, :skips]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            release: %{
+              blueprint_id: binary(),
+              release_number: pos_integer(),
+              content_digest: Digest.t()
+            },
+            operations: [OperationBinding.t()],
+            installed_builds: [AgentBlueprintProtocol.Compatibility.Observed.identity()] | nil,
+            skips: [Reconcile.Skip.t()]
+          }
+  end
 
   defmodule Observations do
     @moduledoc """
@@ -117,6 +199,9 @@ defmodule AgentBlueprintProtocol.Deployment do
 
     @typedoc """
     The public data type for AgentBlueprintProtocol.Deployment.Observations.
+
+    **Deprecated.** Before the next major version, use binding inputs with a host-required operation
+    set and timestamped observations scoped to the Deployment and adapter.
     """
     @type t :: %__MODULE__{
             now: DateTime.t() | nil,
@@ -133,7 +218,7 @@ defmodule AgentBlueprintProtocol.Deployment do
     `AgentBlueprintProtocol.Deployment.members/1` in
     `AgentBlueprintProtocol.Negotiation.Support.core_fields`.
 
-    Revision 1 is supported. Other integers return `:protocol_revision_unsupported`
+    Revisions 1 and 2 share the same members. Other integers return `:protocol_revision_unsupported`
     with subject `["protocol_revision"]`; non-integers return `:invalid_type`.
 
     ## Example
@@ -143,7 +228,8 @@ defmodule AgentBlueprintProtocol.Deployment do
   """
   @doc since: "1.1.0"
   @spec members(integer()) :: {:ok, [binary()]} | {:error, AgentBlueprintProtocol.Error.t()}
-  def members(1), do: {:ok, table() |> Enum.map(& &1.name) |> Enum.sort()}
+  def members(revision) when revision in [1, 2],
+    do: {:ok, table() |> Enum.map(& &1.name) |> Enum.sort()}
 
   def members(revision) when is_integer(revision) do
     {:error,
@@ -409,7 +495,8 @@ defmodule AgentBlueprintProtocol.Deployment do
   )
   ```
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated: "Use decode_checked/2 for strict imports before the next major version."
   def decode(binary, bounds \\ Bounds.maximum())
 
   def decode(binary, bounds) when is_binary(binary) do
@@ -427,6 +514,103 @@ defmodule AgentBlueprintProtocol.Deployment do
   # symmetrically to the artifact decoders).
   def decode(_binary, _bounds), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
+  defmodule Draft do
+    @moduledoc "An encodable deployment that can still carry a draft content digest. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:value]
+    defstruct [:value]
+
+    @opaque t :: %__MODULE__{value: Json.value()}
+  end
+
+  defmodule Checked do
+    @moduledoc "The immutable byte recipe for a checked deployment. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:bytes, :bounds, :source]
+    defstruct [:bytes, :bounds, :source]
+
+    @opaque t :: %__MODULE__{
+              bytes: binary(),
+              bounds: Bounds.t(),
+              source: :received_bytes | :encoded_draft
+            }
+  end
+
+  @doc "Creates a draft with bounded structure and portability checks."
+  @doc since: "1.7.0"
+  @spec draft(Json.value(), Bounds.t() | map()) ::
+          {:ok, Draft.t()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def draft(value, bounds \\ Bounds.maximum()) do
+    with {:ok, _bytes} <- Canonicalization.encode(value, bounds),
+         {:ok, _artifact} <- from_value(value) do
+      {:ok, %Draft{value: value}}
+    end
+  end
+
+  @doc "Encodes a draft under the supplied parse limits."
+  @doc since: "1.7.0"
+  @spec canonical_bytes(Draft.t(), Bounds.t() | map()) ::
+          {:ok, binary()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def canonical_bytes(%Draft{value: value}, bounds), do: Canonicalization.encode(value, bounds)
+
+  def canonical_bytes(_, _), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  @doc "Verifies received canonical bytes and retains their exact snapshot."
+  @doc since: "1.7.0"
+  @spec decode_checked(binary(), Bounds.t() | map()) ::
+          {:ok, Checked.t()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def decode_checked(bytes, bounds \\ Bounds.maximum()) do
+    checked(bytes, bounds, :received_bytes)
+  end
+
+  @doc "Encodes and checks a draft, recording the byte source as a local encoding."
+  @doc since: "1.7.0"
+  @spec check(Draft.t(), Bounds.t() | map()) ::
+          {:ok, Checked.t()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def check(draft, bounds \\ Bounds.maximum()) do
+    with {:ok, bytes} <- canonical_bytes(draft, bounds) do
+      checked(bytes, bounds, :encoded_draft)
+    end
+  end
+
+  @doc "Reads the verified byte snapshot and its two digest identities."
+  @doc since: "1.7.0"
+  @spec snapshot(term()) ::
+          {:ok, AgentBlueprintProtocol.ArtifactSnapshot.t()}
+          | {:error, AgentBlueprintProtocol.Error.t()}
+  def snapshot(%Checked{bytes: bytes, bounds: bounds, source: source})
+      when source in [:received_bytes, :encoded_draft] do
+    with {:ok, bounds} <- Bounds.coerce(bounds),
+         {:ok, artifact} <- decode(bytes, bounds) do
+      AgentBlueprintProtocol.ArtifactSnapshot.build(
+        :deployment,
+        artifact.value,
+        bytes,
+        bounds,
+        source
+      )
+    end
+  end
+
+  def snapshot(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  defp checked(bytes, bounds, source) do
+    with {:ok, limits} <- Bounds.coerce(bounds),
+         {:ok, artifact} <- decode(bytes, limits),
+         {:ok, _snapshot} <-
+           AgentBlueprintProtocol.ArtifactSnapshot.build(
+             :deployment,
+             artifact.value,
+             bytes,
+             limits,
+             source
+           ) do
+      {:ok, %Checked{bytes: bytes, bounds: limits, source: source}}
+    end
+  end
+
   @spec from_value(Json.value(), map()) :: {:ok, t()} | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
   Validates the tagged value's structure and portability and constructs a draft artifact.
@@ -435,6 +619,10 @@ defmodule AgentBlueprintProtocol.Deployment do
   canonical bytes, and decode those bytes to check the completed artifact.
 
   ## Options
+
+  **Deprecated option.** The next major version removes `:authored_extensions`. Use strict
+  negotiation with registered schema and semantic rules. Portability checks
+  apply to extension bodies.
 
   `:authored_extensions` defaults to `[]`. It is a list of critical namespace strings
   whose bodies have already passed negotiation's schema validation for this same
@@ -557,7 +745,8 @@ defmodule AgentBlueprintProtocol.Deployment do
 
   def digest_covered?(_), do: false
 
-  @spec canonical_bytes(t()) :: {:ok, binary()} | {:error, AgentBlueprintProtocol.Error.t()}
+  @spec canonical_bytes(t() | Checked.t()) ::
+          {:ok, binary()} | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
   Encodes a Deployment as canonical JSON bytes.
 
@@ -577,6 +766,11 @@ defmodule AgentBlueprintProtocol.Deployment do
   """
   @doc since: "1.0.0"
   def canonical_bytes(%__MODULE__{value: value}), do: Canonicalization.encode(value)
+
+  def canonical_bytes(%Checked{} = checked) do
+    with {:ok, snapshot} <- snapshot(checked), do: {:ok, snapshot.bytes}
+  end
+
   def canonical_bytes(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
   @spec content_digest(t()) :: Digest.t() | {:error, AgentBlueprintProtocol.Error.t()}
@@ -719,7 +913,9 @@ defmodule AgentBlueprintProtocol.Deployment do
   AgentBlueprintProtocol.Deployment.binds?(deployment, blueprint)
   ```
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use references_content_digest?/2 for digest-only comparison or verify_checked_binding/3 to verify the linked release before the next major version."
   def binds?(%__MODULE__{} = deployment, %Blueprint{} = blueprint) do
     with {:ok, release} <- bound_release(deployment),
          %Digest{} = expected <- Blueprint.content_digest(blueprint) do
@@ -756,7 +952,9 @@ defmodule AgentBlueprintProtocol.Deployment do
   )
   ```
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use verify_checked_binding/3 with checked bytes and a required operation set before the next major version."
   def verify_binding(%__MODULE__{} = deployment, %Blueprint{} = blueprint, %Observations{} = obs) do
     with {:ok, bindings} <- bound_tool_bindings(deployment),
          {:ok, _} <- canonical_bytes(deployment),
@@ -772,6 +970,38 @@ defmodule AgentBlueprintProtocol.Deployment do
   end
 
   def verify_binding(_, _, _), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  @doc "Checks a pair of checked artifacts against host-required operation coverage and observations."
+  @doc since: "1.7.0"
+  @spec verify_checked_binding(Checked.t(), Blueprint.Checked.t(), BindingInputs.t()) ::
+          {:ok, BindingFacts.t()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def verify_checked_binding(deployment, blueprint, inputs) do
+    with {:ok, dep} <- snapshot(deployment),
+         {:ok, bp} <- Blueprint.snapshot(blueprint),
+         do: Binding.verify(dep, bp, inputs)
+  end
+
+  @doc "Compares only the content digest named by the Deployment."
+  @doc since: "1.7.0"
+  @spec references_content_digest?(Checked.t(), Blueprint.Checked.t()) :: boolean()
+  def references_content_digest?(deployment, blueprint) do
+    with {:ok, dep} <- snapshot(deployment),
+         {:ok, bp} <- Blueprint.snapshot(blueprint),
+         {:ok, release} <- bound_release(%__MODULE__{value: dep.value}) do
+      Digest.equal?(release.content_digest, bp.content_digest)
+    else
+      _ -> false
+    end
+  end
+
+  @doc false
+  @spec checked_release_pair(t(), Blueprint.t()) ::
+          {:ok, map()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def checked_release_pair(deployment, blueprint) do
+    with :ok <- stage_release_digest(deployment, blueprint),
+         :ok <- stage_release_identity(deployment, blueprint),
+         do: bound_release(deployment)
+  end
 
   defp stage_binding_revision(
          %__MODULE__{value: {:object, deployment_members}},
@@ -821,6 +1051,23 @@ defmodule AgentBlueprintProtocol.Deployment do
     else
       _undecidable -> {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
     end
+  end
+
+  @doc false
+  @spec binding_coverage(Blueprint.t(), [binary()]) :: {boolean(), boolean()}
+  def binding_coverage(blueprint, bound_names) do
+    bound = MapSet.new(bound_names)
+    declared = MapSet.union(blueprint_families(blueprint), blueprint_effects(blueprint))
+    families = blueprint_family_kinds(blueprint)
+    effects = blueprint_effect_kinds(blueprint)
+
+    recovery_covered? =
+      Enum.all?(declared, fn name ->
+        MapSet.member?(bound, name) or
+          not mutation?(Map.get(families, name), Map.get(effects, name))
+      end)
+
+    {MapSet.subset?(declared, bound), recovery_covered?}
   end
 
   defp stage_completeness(bindings, blueprint) do

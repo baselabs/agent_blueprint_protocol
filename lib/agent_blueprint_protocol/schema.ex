@@ -493,29 +493,38 @@ defmodule AgentBlueprintProtocol.Schema do
     end
   end
 
-  ## $ref pointers (RFC 6901: split on "/", then per-token ~1 → "/" before
-  ## ~0 → "~", in ONE left-to-right pass; empty tokens address the
-  ## empty-named member)
+  ## $ref pointers (RFC 6901)
 
   defp ref_tokens("#"), do: {:ok, []}
 
-  defp ref_tokens("#" <> rest) do
-    if String.starts_with?(rest, "/") do
-      tokens = tl(String.split(rest, "/"))
-
-      case unescape_tokens(tokens, []) do
-        {:ok, decoded} -> {:ok, Enum.reverse(decoded)}
-        :error -> :not_allowed
-      end
+  defp ref_tokens("#" <> fragment) do
+    with {:ok, "/" <> pointer = decoded} <- decode_fragment(fragment, []),
+         true <- String.valid?(decoded),
+         {:ok, reversed} <- unescape_tokens(String.split(pointer, "/"), []) do
+      {:ok, Enum.reverse(reversed)}
     else
-      # plain-name fragment or other non-pointer form
-      :not_allowed
+      _invalid_fragment -> :not_allowed
     end
   end
 
-  # non-pointer strings (remote URIs, bare relative references) are the
-  # dialect's not-allowed family
   defp ref_tokens(_non_pointer_string), do: :not_allowed
+
+  defp decode_fragment(<<>>, acc), do: {:ok, acc |> Enum.reverse() |> IO.iodata_to_binary()}
+
+  defp decode_fragment(<<?%, high, low, rest::binary>>, acc) do
+    with {:ok, high} <- hex_digit(high),
+         {:ok, low} <- hex_digit(low) do
+      decode_fragment(rest, [high * 16 + low | acc])
+    end
+  end
+
+  defp decode_fragment(<<?%, _::binary>>, _acc), do: :error
+  defp decode_fragment(<<byte, rest::binary>>, acc), do: decode_fragment(rest, [byte | acc])
+
+  defp hex_digit(digit) when digit in ?0..?9, do: {:ok, digit - ?0}
+  defp hex_digit(digit) when digit in ?A..?F, do: {:ok, digit - ?A + 10}
+  defp hex_digit(digit) when digit in ?a..?f, do: {:ok, digit - ?a + 10}
+  defp hex_digit(_), do: :error
 
   defp unescape_tokens([], acc), do: {:ok, acc}
 

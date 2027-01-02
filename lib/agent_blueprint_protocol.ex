@@ -66,6 +66,12 @@ defmodule AgentBlueprintProtocol do
   def decode_deployment(bytes, bounds \\ Bounds.maximum()),
     do: Deployment.decode(bytes, bounds)
 
+  @doc "Imports a checked Blueprint and Deployment under a strict host policy."
+  @doc since: "1.7.0"
+  @spec strict_import(Blueprint.Checked.t(), Deployment.Checked.t(), Reconcile.StrictInputs.t()) ::
+          {:ok, Reconcile.CheckedImport.t()} | failure()
+  defdelegate strict_import(blueprint, deployment, inputs), to: Reconcile
+
   @spec negotiate(
           Blueprint.t() | Deployment.t() | AgentBlueprintProtocol.Json.value(),
           Negotiation.Support.t()
@@ -78,7 +84,9 @@ defmodule AgentBlueprintProtocol do
       iex> with {:ok, blueprint} <- AgentBlueprintProtocol.Blueprint.decode(File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))), support = %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1]), core_fields: MapSet.new([])}, do: match?({:ok, %AgentBlueprintProtocol.Negotiation.Outcome{}}, AgentBlueprintProtocol.negotiate(blueprint, support))
       true
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use Negotiation.negotiate_checked/3 for host-required support and semantics before the next major version."
   def negotiate(artifact, %Negotiation.Support{} = support),
     do: Negotiation.negotiate(artifact, support)
 
@@ -108,6 +116,14 @@ defmodule AgentBlueprintProtocol do
   def intersect(_),
     do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type, subject: ["sources"]}}
 
+  @doc "Compares exact installed build identities from a fresh host observation."
+  @doc since: "1.7.0"
+  @spec verify_checked_compatibility(Deployment.Checked.t(), Compatibility.Inputs.t()) ::
+          {:ok, Compatibility.Facts.t()} | failure()
+  defdelegate verify_checked_compatibility(deployment, inputs),
+    to: Compatibility,
+    as: :verify_checked
+
   @spec verify_compatibility(Deployment.t(), Compatibility.Observed.t()) ::
           {:ok, AgentBlueprintProtocol.Evidence.t()} | failure()
   @doc """
@@ -119,6 +135,7 @@ defmodule AgentBlueprintProtocol do
       true
   """
   @doc since: "1.0.0"
+  @doc deprecated: "Use verify_checked_compatibility/2 before the next major version."
   def verify_compatibility(%Deployment{} = deployment, %Compatibility.Observed{} = observed),
     do: Compatibility.verify(deployment, observed)
 
@@ -137,7 +154,9 @@ defmodule AgentBlueprintProtocol do
       iex> with {:ok, blueprint} <- AgentBlueprintProtocol.Blueprint.decode(File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))), {:ok, deployment} <- AgentBlueprintProtocol.Deployment.decode(File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-deployment.json"))), {:ok, host_bounds} <- AgentBlueprintProtocol.BoundsAlgebra.from_deployment(deployment), inputs = %AgentBlueprintProtocol.Reconcile.Inputs{host_bounds: host_bounds, support: %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1]), core_fields: MapSet.new([])}, keys: [], protected_clamp: :acknowledge, observations: %AgentBlueprintProtocol.Deployment.Observations{}}, do: match?({:ok, %AgentBlueprintProtocol.Evidence{}}, AgentBlueprintProtocol.reconcile(blueprint, deployment, inputs))
       true
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use strict_import/3 with checked artifact bytes and host policy before the next major version."
   def reconcile(
         %Blueprint{} = blueprint,
         %Deployment{} = deployment,
@@ -182,7 +201,13 @@ defmodule AgentBlueprintProtocol do
   @doc since: "1.0.0"
   def federation_mapping, do: Federation.mapping()
 
-  @spec canonical_bytes(Blueprint.t() | Deployment.t() | Federation.t()) ::
+  @spec canonical_bytes(
+          Blueprint.t()
+          | Blueprint.Checked.t()
+          | Deployment.t()
+          | Deployment.Checked.t()
+          | Federation.t()
+        ) ::
           {:ok, binary()} | failure()
   @doc """
   Returns canonical JSON bytes for the supplied artifact.
@@ -194,6 +219,15 @@ defmodule AgentBlueprintProtocol do
   @doc since: "1.0.0"
   def canonical_bytes(%Blueprint{} = blueprint), do: Blueprint.canonical_bytes(blueprint)
   def canonical_bytes(%Deployment{} = deployment), do: Deployment.canonical_bytes(deployment)
+
+  def canonical_bytes(%Blueprint.Checked{} = blueprint) do
+    with {:ok, snapshot} <- Blueprint.snapshot(blueprint), do: {:ok, snapshot.bytes}
+  end
+
+  def canonical_bytes(%Deployment.Checked{} = deployment) do
+    with {:ok, snapshot} <- Deployment.snapshot(deployment), do: {:ok, snapshot.bytes}
+  end
+
   def canonical_bytes(%Federation{} = envelope), do: Federation.canonical_bytes(envelope)
 
   def canonical_bytes(_),

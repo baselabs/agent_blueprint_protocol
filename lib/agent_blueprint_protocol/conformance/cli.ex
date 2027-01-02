@@ -65,9 +65,9 @@ defmodule AgentBlueprintProtocol.Conformance.Cli do
   end
 
   defp emit(corpus, :results) do
-    {:ok, bytes} = Report.results_bytes(corpus)
+    {:ok, bytes, status} = Report.results_with_status(corpus)
     IO.binwrite(bytes)
-    Report.build(corpus, Runner.run(corpus)).exit_status
+    status
   end
 
   defp emit(corpus, :serve) do

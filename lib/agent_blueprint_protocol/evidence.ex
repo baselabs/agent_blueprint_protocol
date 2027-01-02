@@ -42,6 +42,9 @@ defmodule AgentBlueprintProtocol.Evidence do
 
     @typedoc """
     The public data type for AgentBlueprintProtocol.Evidence.Signatures.
+
+    **Deprecated.** Before the next major version, read artifact-bound signature facts that identify
+    the signer scope and the verifying key fingerprint.
     """
     @type t :: %__MODULE__{key_ids: [binary()]}
   end
@@ -66,6 +69,9 @@ defmodule AgentBlueprintProtocol.Evidence do
 
     @typedoc """
     The public data type for AgentBlueprintProtocol.Evidence.Binding.
+
+    **Deprecated.** Before the next major version, use typed per-operation binding facts and
+    their scoped skips in place of the generic `checked` and `not_verified` labels.
     """
     @type t :: %__MODULE__{checked: [atom()], not_verified: [atom()]}
   end
@@ -100,6 +106,10 @@ defmodule AgentBlueprintProtocol.Evidence do
 
   @typedoc """
   A check record. Detail variants may grow, so match known forms and keep a catch-all branch.
+
+  **Deprecated.** Before the next major version, read typed facts and scoped skips from a
+  checked import. Caller-authored check maps and the `verified` and `detail`
+  fields are removed.
   """
   @type check :: %{
           surface: atom(),
@@ -123,7 +133,13 @@ defmodule AgentBlueprintProtocol.Evidence do
           | :lifecycle_state
           | :signature_time_validity
 
-  @typedoc "The public data type for AgentBlueprintProtocol.Evidence."
+  @typedoc """
+  The public data type for AgentBlueprintProtocol.Evidence.
+
+  **Deprecated shape.** Before the next major version, use typed facts and scoped skips from a
+  checked import. Derive any retained-extension display list from typed extension
+  facts in place of `optional_extensions_retained`.
+  """
   @type t :: %__MODULE__{
           protocol_revision: pos_integer() | nil,
           blueprint_digest: Digest.t() | nil,
@@ -159,7 +175,9 @@ defmodule AgentBlueprintProtocol.Evidence do
   )
   ```
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use Reconcile.evidence/2 for checked import evidence before the next major version."
   def build(attrs \\ [])
 
   def build([]), do: {:ok, %__MODULE__{not_verified: @host_owned}}

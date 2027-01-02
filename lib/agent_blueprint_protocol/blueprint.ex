@@ -3,11 +3,11 @@
 
 defmodule AgentBlueprintProtocol.Blueprint do
   @moduledoc """
-  This module decodes and validates Blueprint Core artifacts.
+  Decodes Blueprint Core artifacts and checks their canonical bytes and content digest.
 
-  Use it when reading Blueprint bytes or working with a validated Blueprint value.
-
-  This module does not authorize operations.
+  Use `decode_checked/2` to retain received bytes for strict import. Use `draft/2`
+  and `check/2` for locally authored values. The host can tighten the parser
+  limits. Authorization stays separate.
 
   ## Example
 
@@ -98,6 +98,9 @@ defmodule AgentBlueprintProtocol.Blueprint do
 
   @typedoc """
   The public data type for AgentBlueprintProtocol.Blueprint.
+
+  **Deprecated as a verification input.** Before the next major version, use a Blueprint draft
+  for authoring and a checked Blueprint for verification.
   """
   @type t :: %__MODULE__{value: Json.value()}
   @typedoc """
@@ -113,7 +116,7 @@ defmodule AgentBlueprintProtocol.Blueprint do
     `AgentBlueprintProtocol.Deployment.members/1` in
     `AgentBlueprintProtocol.Negotiation.Support.core_fields`.
 
-    Revision 1 is supported. Other integers return `:protocol_revision_unsupported`
+    Revisions 1 and 2 share the same members. Other integers return `:protocol_revision_unsupported`
     with subject `["protocol_revision"]`; non-integers return `:invalid_type`.
 
     ## Example
@@ -123,7 +126,8 @@ defmodule AgentBlueprintProtocol.Blueprint do
   """
   @doc since: "1.1.0"
   @spec members(integer()) :: {:ok, [binary()]} | {:error, AgentBlueprintProtocol.Error.t()}
-  def members(1), do: {:ok, table() |> Enum.map(& &1.name) |> Enum.sort()}
+  def members(revision) when revision in [1, 2],
+    do: {:ok, table() |> Enum.map(& &1.name) |> Enum.sort()}
 
   def members(revision) when is_integer(revision) do
     {:error,
@@ -320,7 +324,8 @@ defmodule AgentBlueprintProtocol.Blueprint do
   )
   ```
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated: "Use decode_checked/2 for strict imports before the next major version."
   def decode(binary, bounds \\ Bounds.maximum())
 
   def decode(binary, bounds) when is_binary(binary) do
@@ -337,6 +342,103 @@ defmodule AgentBlueprintProtocol.Blueprint do
   # of raising FunctionClauseError (the corpus floor's json surface fix).
   def decode(_binary, _bounds), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
+  defmodule Draft do
+    @moduledoc "An encodable blueprint that can still carry a draft content digest. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:value]
+    defstruct [:value]
+
+    @opaque t :: %__MODULE__{value: Json.value()}
+  end
+
+  defmodule Checked do
+    @moduledoc "The immutable byte recipe for a checked blueprint. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:bytes, :bounds, :source]
+    defstruct [:bytes, :bounds, :source]
+
+    @opaque t :: %__MODULE__{
+              bytes: binary(),
+              bounds: Bounds.t(),
+              source: :received_bytes | :encoded_draft
+            }
+  end
+
+  @doc "Creates a draft with bounded structure and portability checks."
+  @doc since: "1.7.0"
+  @spec draft(Json.value(), Bounds.t() | map()) ::
+          {:ok, Draft.t()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def draft(value, bounds \\ Bounds.maximum()) do
+    with {:ok, _bytes} <- Canonicalization.encode(value, bounds),
+         {:ok, _artifact} <- from_value(value) do
+      {:ok, %Draft{value: value}}
+    end
+  end
+
+  @doc "Encodes a draft under the supplied parse limits."
+  @doc since: "1.7.0"
+  @spec canonical_bytes(Draft.t(), Bounds.t() | map()) ::
+          {:ok, binary()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def canonical_bytes(%Draft{value: value}, bounds), do: Canonicalization.encode(value, bounds)
+
+  def canonical_bytes(_, _), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  @doc "Verifies received canonical bytes and retains their exact snapshot."
+  @doc since: "1.7.0"
+  @spec decode_checked(binary(), Bounds.t() | map()) ::
+          {:ok, Checked.t()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def decode_checked(bytes, bounds \\ Bounds.maximum()) do
+    checked(bytes, bounds, :received_bytes)
+  end
+
+  @doc "Encodes and checks a draft, recording the byte source as a local encoding."
+  @doc since: "1.7.0"
+  @spec check(Draft.t(), Bounds.t() | map()) ::
+          {:ok, Checked.t()} | {:error, AgentBlueprintProtocol.Error.t()}
+  def check(draft, bounds \\ Bounds.maximum()) do
+    with {:ok, bytes} <- canonical_bytes(draft, bounds) do
+      checked(bytes, bounds, :encoded_draft)
+    end
+  end
+
+  @doc "Reads the verified byte snapshot and its two digest identities."
+  @doc since: "1.7.0"
+  @spec snapshot(term()) ::
+          {:ok, AgentBlueprintProtocol.ArtifactSnapshot.t()}
+          | {:error, AgentBlueprintProtocol.Error.t()}
+  def snapshot(%Checked{bytes: bytes, bounds: bounds, source: source})
+      when source in [:received_bytes, :encoded_draft] do
+    with {:ok, bounds} <- Bounds.coerce(bounds),
+         {:ok, artifact} <- decode(bytes, bounds) do
+      AgentBlueprintProtocol.ArtifactSnapshot.build(
+        :blueprint,
+        artifact.value,
+        bytes,
+        bounds,
+        source
+      )
+    end
+  end
+
+  def snapshot(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  defp checked(bytes, bounds, source) do
+    with {:ok, limits} <- Bounds.coerce(bounds),
+         {:ok, artifact} <- decode(bytes, limits),
+         {:ok, _snapshot} <-
+           AgentBlueprintProtocol.ArtifactSnapshot.build(
+             :blueprint,
+             artifact.value,
+             bytes,
+             limits,
+             source
+           ) do
+      {:ok, %Checked{bytes: bytes, bounds: limits, source: source}}
+    end
+  end
+
   @spec from_value(Json.value(), map()) :: {:ok, t()} | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
   Validates the tagged value's structure and portability and constructs a draft artifact.
@@ -345,6 +447,10 @@ defmodule AgentBlueprintProtocol.Blueprint do
   canonical bytes, and decode those bytes to check the completed artifact.
 
   ## Options
+
+  **Deprecated option.** The next major version removes `:authored_extensions`. Use strict
+  negotiation with registered schema and semantic rules. Portability checks
+  apply to extension bodies.
 
   `:authored_extensions` defaults to `[]`. It is a list of critical namespace strings
   whose bodies have already passed negotiation's schema validation for this same
@@ -466,7 +572,8 @@ defmodule AgentBlueprintProtocol.Blueprint do
 
   def digest_covered?(_), do: false
 
-  @spec canonical_bytes(t()) :: {:ok, binary()} | {:error, AgentBlueprintProtocol.Error.t()}
+  @spec canonical_bytes(t() | Checked.t()) ::
+          {:ok, binary()} | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
   Returns canonical JSON bytes for the supplied artifact.
 
@@ -486,6 +593,11 @@ defmodule AgentBlueprintProtocol.Blueprint do
   """
   @doc since: "1.0.0"
   def canonical_bytes(%__MODULE__{value: value}), do: Canonicalization.encode(value)
+
+  def canonical_bytes(%Checked{} = checked) do
+    with {:ok, snapshot} <- snapshot(checked), do: {:ok, snapshot.bytes}
+  end
+
   def canonical_bytes(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
   @spec content_digest(t()) :: Digest.t() | {:error, AgentBlueprintProtocol.Error.t()}

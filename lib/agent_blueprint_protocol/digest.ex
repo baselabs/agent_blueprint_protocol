@@ -44,6 +44,15 @@ defmodule AgentBlueprintProtocol.Digest do
           | :extension_registry
           | :conformance_report
           | :corpus_index
+          | :artifact_snapshot
+          | :signer_fingerprint
+          | :import_policy
+          | :import_input
+          | :binding_schema
+          | :procedure_inventory
+          | :call_argument
+          | :call_input
+          | :call_result
 
   @typedoc """
   The public data type for AgentBlueprintProtocol.Digest.
@@ -63,7 +72,16 @@ defmodule AgentBlueprintProtocol.Digest do
     extension_schema: "agent-blueprint-protocol/extension-schema",
     extension_registry: "agent-blueprint-protocol/extension-registry",
     conformance_report: "agent-blueprint-protocol/conformance-report",
-    corpus_index: "agent-blueprint-protocol/corpus-index"
+    corpus_index: "agent-blueprint-protocol/corpus-index",
+    artifact_snapshot: "agent-blueprint-protocol/artifact-snapshot",
+    signer_fingerprint: "agent-blueprint-protocol/signer-fingerprint",
+    import_policy: "agent-blueprint-protocol/import-policy",
+    import_input: "agent-blueprint-protocol/import-input",
+    binding_schema: "agent-blueprint-protocol/binding-schema",
+    procedure_inventory: "agent-blueprint-protocol/procedure-inventory",
+    call_argument: "agent-blueprint-protocol/call-argument",
+    call_input: "agent-blueprint-protocol/call-input",
+    call_result: "agent-blueprint-protocol/call-result"
   }
 
   @spec of(iodata()) :: t() | {:error, AgentBlueprintProtocol.Error.t()}

@@ -3,14 +3,17 @@
 
 defmodule AgentBlueprintProtocol.Reconcile do
   @moduledoc """
-  This module runs the composed verification pass for a Blueprint and Deployment pair.
+  Checks a Blueprint and Deployment against a host import policy.
 
-  Use it when an application needs one Evidence result for a pair and host inputs.
+  For `strict_import/3`, supply checked artifacts, independent signer pins, a release rule,
+  lifecycle records, a clock, timestamped observations, and any permitted omissions.
+  Read and retain the scope with `scope/1`. Use it to obtain `evidence/2` or check
+  a call before sending and after it returns. Authorization stays separate.
 
-  Signature creation time, lifecycle state, and signing-key and signature time
-  validity remain host-owned and appear in `Evidence.not_verified`.
+  ## Permissive reconciliation
 
-  This module does not authorize operations.
+  The existing `reconcile/3` accepts decoded artifacts and returns `Evidence`.
+  It leaves lifecycle and signature time judgments to the host.
 
   ## Example
 
@@ -57,7 +60,345 @@ defmodule AgentBlueprintProtocol.Reconcile do
   alias AgentBlueprintProtocol.BoundsAlgebra.{BoundSet, ClampEvidence, Result, Sources}
   alias AgentBlueprintProtocol.Deployment.Observations
   alias AgentBlueprintProtocol.Negotiation.Support
+  alias AgentBlueprintProtocol.Reconcile.Strict
   alias AgentBlueprintProtocol.Signature.PublicKey
+
+  defmodule SignerRequirement do
+    @moduledoc "The independent signer scope and verification keys pinned for one artifact. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:signer_scope, :keys, :required, :additional]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            signer_scope: binary(),
+            keys: [AgentBlueprintProtocol.Signature.ScopedKey.t()],
+            required: [Digest.t(), ...],
+            additional: [Digest.t()]
+          }
+  end
+
+  defmodule ReleaseRule do
+    @moduledoc "A minimum release or an exact content pin for one Blueprint and publisher. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:kind, :publisher, :blueprint_id, :release_number]
+    defstruct @enforce_keys ++ [:content_digest]
+
+    @type t :: %__MODULE__{
+            kind: :minimum | :exact,
+            publisher: binary(),
+            blueprint_id: binary(),
+            release_number: pos_integer(),
+            content_digest: Digest.t() | nil
+          }
+  end
+
+  defmodule Skip do
+    @moduledoc "One precisely identified check and why it did not run. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @type key ::
+            {:received_bytes, :blueprint | :deployment}
+            | {:descriptor_observation | :schema_observation | :observation_freshness, binary()}
+            | {:installed_builds, :deployment}
+            | {:optional_extension, :blueprint | :deployment, binary()}
+
+    @enforce_keys [:check, :reason]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            check: key(),
+            reason:
+              :encoded_draft | :missing_observation | :payload_retained | :payload_quarantined
+          }
+  end
+
+  defmodule TimeLimits do
+    @moduledoc "The maximum ages of host snapshots, signed times and observations. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:lifecycle, :signature, :attestation, :observation]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            lifecycle: non_neg_integer(),
+            signature: non_neg_integer(),
+            attestation: non_neg_integer(),
+            observation: non_neg_integer()
+          }
+  end
+
+  defmodule Policy do
+    @moduledoc "Stable host rules for a strict import. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [
+      :name,
+      :blueprint_signers,
+      :deployment_signers,
+      :release,
+      :blueprint_support,
+      :deployment_support,
+      :required_operations,
+      :skippable,
+      :host_bounds,
+      :protected_clamp,
+      :maximum_impact,
+      :time_limits,
+      :recovery_profiles
+    ]
+    defstruct @enforce_keys
+
+    @type impact :: :ordinary | :money | :authority | :secret
+    @type t :: %__MODULE__{
+            name: binary(),
+            blueprint_signers: SignerRequirement.t(),
+            deployment_signers: SignerRequirement.t(),
+            release: ReleaseRule.t(),
+            blueprint_support: Negotiation.StrictSupport.t(),
+            deployment_support: Negotiation.StrictSupport.t(),
+            required_operations: [binary()],
+            skippable: [Skip.key()],
+            host_bounds: BoundSet.t(),
+            protected_clamp: :deny | :acknowledge,
+            maximum_impact: impact(),
+            time_limits: TimeLimits.t(),
+            recovery_profiles: %{optional(binary()) => Digest.t()}
+          }
+  end
+
+  defmodule ArtifactIdentity do
+    @moduledoc "The content, full snapshot and byte source of an artifact. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:content_digest, :snapshot_digest, :source]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            content_digest: Digest.t(),
+            snapshot_digest: Digest.t(),
+            source: :received_bytes | :encoded_draft
+          }
+  end
+
+  defmodule Scope do
+    @moduledoc "The artifact, policy and input identities a host retains after its own import. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:blueprint, :deployment, :policy_digest, :input_digest]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            blueprint: ArtifactIdentity.t(),
+            deployment: ArtifactIdentity.t(),
+            policy_digest: Digest.t(),
+            input_digest: Digest.t()
+          }
+  end
+
+  defmodule Lifecycle do
+    @moduledoc "The host's timed snapshot of artifact and signing-key states. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    defmodule Artifact do
+      @moduledoc "The observed state of one artifact under a signer scope. Authorization stays separate."
+      @moduledoc since: "1.7.0"
+      @enforce_keys [:side, :signer_scope, :digest, :state]
+      defstruct @enforce_keys
+
+      @type t :: %__MODULE__{
+              side: :blueprint | :deployment,
+              signer_scope: binary(),
+              digest: Digest.t(),
+              state: :active | :draft | :retired | :revoked
+            }
+    end
+
+    defmodule Key do
+      @moduledoc "The observed state and inclusive validity interval of a scoped key. Authorization stays separate."
+      @moduledoc since: "1.7.0"
+      @enforce_keys [:purpose, :signer_scope, :fingerprint, :state, :not_before, :not_after]
+      defstruct @enforce_keys
+
+      @type t :: %__MODULE__{
+              purpose: :blueprint | :deployment,
+              signer_scope: binary(),
+              fingerprint: Digest.t(),
+              state: :active | :revoked | :retired,
+              not_before: integer(),
+              not_after: integer()
+            }
+    end
+
+    @enforce_keys [:observed_at, :valid_until, :artifacts, :keys]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            observed_at: integer(),
+            valid_until: integer(),
+            artifacts: [Artifact.t()],
+            keys: [Key.t()]
+          }
+  end
+
+  defmodule LifecycleFacts do
+    @moduledoc "The artifact and key states compared at the supplied clock. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:clock, :observed_at, :valid_until, :artifacts, :keys]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            clock: integer(),
+            observed_at: integer(),
+            valid_until: integer(),
+            artifacts: [Lifecycle.Artifact.t()],
+            keys: [Lifecycle.Key.t()]
+          }
+  end
+
+  defmodule Observation do
+    @moduledoc "A timestamped adapter observation tied to one Deployment binding. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:deployment_digest, :operation, :adapter, :observed_at]
+    defstruct @enforce_keys ++ [:descriptor_digest, :argument_schema, :result_schema]
+
+    @type t :: %__MODULE__{
+            deployment_digest: Digest.t(),
+            operation: binary(),
+            adapter: binary(),
+            observed_at: integer(),
+            descriptor_digest: Digest.t() | nil,
+            argument_schema: AgentBlueprintProtocol.Json.value() | nil,
+            result_schema: AgentBlueprintProtocol.Json.value() | nil
+          }
+  end
+
+  defmodule InstalledBuilds do
+    @moduledoc "The timestamped build identities observed for one Deployment. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:deployment_digest, :observed_at, :builds]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            deployment_digest: Digest.t(),
+            observed_at: integer(),
+            builds: [AgentBlueprintProtocol.Compatibility.build_identity()]
+          }
+  end
+
+  defmodule RecoveryObservation do
+    @moduledoc "A timestamped observation of the recovery interface for one bound mutation. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [
+      :deployment_digest,
+      :operation,
+      :adapter,
+      :effect_owner_adapter,
+      :observed_at,
+      :build,
+      :interface_digest,
+      :status_lookup
+    ]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            deployment_digest: Digest.t(),
+            operation: binary(),
+            adapter: binary(),
+            effect_owner_adapter: binary(),
+            observed_at: integer(),
+            build: AgentBlueprintProtocol.Compatibility.build_identity(),
+            interface_digest: Digest.t(),
+            status_lookup: :observed | :unsupported | :indeterminate
+          }
+  end
+
+  defmodule RecoveryFacts do
+    @moduledoc "The build and effect-owner adapter independently matched for one recovery observation. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [
+      :operation,
+      :observed_at,
+      :effect_owner_adapter,
+      :build,
+      :interface_digest,
+      :effect_owner_check,
+      :build_check
+    ]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            operation: binary(),
+            observed_at: integer(),
+            effect_owner_adapter: binary(),
+            build: AgentBlueprintProtocol.Compatibility.build_identity(),
+            interface_digest: Digest.t(),
+            effect_owner_check: :matched,
+            build_check: :matched
+          }
+  end
+
+  defmodule CheckedImport do
+    @moduledoc "A bounded, replayable strict import recipe. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:blueprint, :deployment, :inputs]
+    defstruct @enforce_keys
+
+    @opaque t :: %__MODULE__{
+              blueprint: Blueprint.Checked.t(),
+              deployment: Deployment.Checked.t(),
+              inputs: AgentBlueprintProtocol.Reconcile.StrictInputs.t()
+            }
+  end
+
+  defmodule ImportEvidence do
+    @moduledoc "The scope, executed checks and acknowledged omissions of a strict import. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [
+      :scope,
+      :signatures,
+      :negotiation,
+      :release,
+      :binding,
+      :procedure,
+      :bounds,
+      :lifecycle,
+      :acknowledgments,
+      :not_verified
+    ]
+    defstruct @enforce_keys
+
+    @type host_fact ::
+            :tenancy
+            | :live_policy
+            | :authority
+            | :effect_ownership
+            | :execution
+            | :billing
+            | :evaluation_truth
+            | :signature_created_at
+
+    @type t :: %__MODULE__{
+            scope: Scope.t(),
+            signatures: [Signature.Verified.t()],
+            negotiation: [Negotiation.StrictOutcome.t()],
+            release: ReleaseRule.t(),
+            binding: Deployment.BindingFacts.t(),
+            procedure: AgentBlueprintProtocol.Procedure.InventoryFacts.t() | nil,
+            bounds: Result.t(),
+            lifecycle: LifecycleFacts.t(),
+            acknowledgments: [Skip.t()],
+            not_verified: [host_fact()]
+          }
+  end
 
   defmodule Inputs do
     @moduledoc """
@@ -77,6 +418,9 @@ defmodule AgentBlueprintProtocol.Reconcile do
 
     @typedoc """
     The public data type for AgentBlueprintProtocol.Reconcile.Inputs.
+
+    **Deprecated shape.** Before the next major version, use strict import inputs that carry
+    the host policy, clock, lifecycle snapshot, and scoped observations.
     """
     @type t :: %__MODULE__{
             host_bounds: BoundSet.t(),
@@ -89,6 +433,239 @@ defmodule AgentBlueprintProtocol.Reconcile do
   end
 
   @postures [:deny, :acknowledge]
+
+  defmodule StrictInputs do
+    @moduledoc "Host policy, clock, lifecycle and observations supplied to strict import. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    defstruct [
+      :policy,
+      :clock,
+      :lifecycle,
+      :installed_builds,
+      :procedure,
+      binding_observations: [],
+      recovery: [],
+      acknowledgments: []
+    ]
+
+    @type t :: %__MODULE__{
+            procedure: AgentBlueprintProtocol.Procedure.InventoryInputs.t() | nil,
+            policy: Policy.t(),
+            clock: non_neg_integer(),
+            lifecycle: Lifecycle.t(),
+            installed_builds: InstalledBuilds.t() | nil,
+            binding_observations: [Observation.t()],
+            recovery: [RecoveryObservation.t()],
+            acknowledgments: [Skip.t()]
+          }
+  end
+
+  @doc "Checks a Blueprint and Deployment under the supplied strict import policy."
+  @doc since: "1.7.0"
+  @spec strict_import(Blueprint.Checked.t(), Deployment.Checked.t(), StrictInputs.t()) ::
+          {:ok, CheckedImport.t()} | {:error, Error.t()}
+  def strict_import(blueprint, deployment, inputs) do
+    with {:ok, _verified} <-
+           Strict.run(blueprint, deployment, inputs) do
+      {:ok, %CheckedImport{blueprint: blueprint, deployment: deployment, inputs: inputs}}
+    end
+  end
+
+  @doc "Reads the scope of a strict import the host just performed."
+  @doc since: "1.7.0"
+  @spec scope(CheckedImport.t()) :: {:ok, Scope.t()} | {:error, Error.t()}
+  def scope(checked) do
+    with {:ok, state} <- Strict.replay(checked),
+         do: {:ok, state.evidence.scope}
+  end
+
+  @doc "Replays the checked import and compares the host's independently held scope."
+  @doc since: "1.7.0"
+  @spec evidence(CheckedImport.t(), Scope.t()) :: {:ok, ImportEvidence.t()} | {:error, Error.t()}
+  def evidence(checked, scope) do
+    with {:ok, state} <- Strict.replay(checked, scope),
+         do: {:ok, state.evidence}
+  end
+
+  defmodule CallContext do
+    @moduledoc "The independently held import scope and current lifecycle observation. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+    @enforce_keys [:scope, :clock, :lifecycle]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{scope: Scope.t(), clock: integer(), lifecycle: Lifecycle.t()}
+  end
+
+  defmodule Call do
+    @moduledoc "One proposed or returned call with exact operation and artifact identities. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [
+      :phase,
+      :id,
+      :blueprint_digest,
+      :deployment_digest,
+      :operation,
+      :kind,
+      :adapter,
+      :descriptor_digest,
+      :schema_digest,
+      :impact,
+      :maximum_impact,
+      :classification,
+      :classification_ceiling,
+      :disclosure_ceiling,
+      :argument_bytes
+    ]
+    defstruct @enforce_keys ++
+                [
+                  :effect_owner_adapter,
+                  :recovery_interface_digest,
+                  :attempt,
+                  :execution_boundary,
+                  :result_bytes,
+                  :result_classification,
+                  :expected_commitment
+                ]
+
+    @type classification :: %{
+            ordinal: :public | :internal | :confidential | :restricted,
+            markers: MapSet.t(:pci | :phi)
+          }
+    @type t :: %__MODULE__{
+            phase: :before_send | :returned,
+            id: binary(),
+            blueprint_digest: Digest.t(),
+            deployment_digest: Digest.t(),
+            operation: binary(),
+            kind: binary(),
+            adapter: binary(),
+            descriptor_digest: Digest.t(),
+            schema_digest: Digest.t(),
+            impact: Policy.impact(),
+            maximum_impact: Policy.impact(),
+            classification: classification(),
+            classification_ceiling: classification(),
+            disclosure_ceiling: :none | :summary | :detail | :full,
+            argument_bytes: binary(),
+            effect_owner_adapter: binary() | nil,
+            recovery_interface_digest: Digest.t() | nil,
+            attempt: binary() | nil,
+            execution_boundary: binary() | nil,
+            result_bytes: binary() | nil,
+            result_classification: classification() | nil,
+            expected_commitment: Digest.t() | nil
+          }
+  end
+
+  defmodule CallFacts do
+    @moduledoc "The checked call phase, schema comparisons and effective obligations. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+    @enforce_keys [
+      :phase,
+      :operation,
+      :maximum_impact,
+      :bounds,
+      :argument_digest,
+      :commitment,
+      :result_digest,
+      :limitations,
+      :recovery
+    ]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            phase: :before_send | :returned,
+            operation: binary(),
+            maximum_impact: Policy.impact(),
+            bounds: BoundSet.t(),
+            argument_digest: Digest.t(),
+            commitment: Digest.t(),
+            result_digest: Digest.t() | nil,
+            limitations: [binary()],
+            recovery: RecoveryFacts.t() | nil
+          }
+  end
+
+  defmodule RunUse do
+    @moduledoc "Current host-observed structure of one run. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+    @enforce_keys [:attempts, :concurrency, :children, :descendants, :depth, :elapsed_ms]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            attempts: non_neg_integer(),
+            concurrency: non_neg_integer(),
+            children: non_neg_integer(),
+            descendants: non_neg_integer(),
+            depth: non_neg_integer(),
+            elapsed_ms: non_neg_integer()
+          }
+  end
+
+  defmodule RunStep do
+    @moduledoc "A proposed structural step and the host's current elapsed time. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+    @enforce_keys [:kind, :elapsed_ms]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            kind: :attempt | :child | :child_attempt,
+            elapsed_ms: non_neg_integer()
+          }
+  end
+
+  defmodule RunFacts do
+    @moduledoc "The six observed and projected values compared with their limits. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+    @enforce_keys [:observed, :projected, :limits]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{observed: RunUse.t(), projected: RunUse.t(), limits: RunUse.t()}
+  end
+
+  defmodule ModelCall do
+    @moduledoc "The model role and per-call token and cost maxima for one call. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+    @enforce_keys [:model_role, :max_tokens, :max_cost]
+    defstruct @enforce_keys
+
+    @type cost :: %{amount: non_neg_integer(), currency: binary()}
+    @type t :: %__MODULE__{model_role: binary(), max_tokens: pos_integer(), max_cost: cost()}
+  end
+
+  defmodule ModelCallFacts do
+    @moduledoc "The model role, compared per-call maxima and policy limits. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+    @enforce_keys [:deployment_digest, :declared, :limits]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            deployment_digest: Digest.t(),
+            declared: ModelCall.t(),
+            limits: ModelCall.t()
+          }
+  end
+
+  @doc "Checks the operation, arguments or result, and current facts for one call."
+  @doc since: "1.7.0"
+  @spec call_check(CheckedImport.t(), CallContext.t(), Call.t()) ::
+          {:ok, CallFacts.t()} | {:error, Error.t()}
+  defdelegate call_check(checked, context, call), to: AgentBlueprintProtocol.Reconcile.Calls
+
+  @doc "Compares one proposed step's six structural dimensions with the imported limits."
+  @doc since: "1.7.0"
+  @spec check_run_limits(CheckedImport.t(), CallContext.t(), RunUse.t(), RunStep.t()) ::
+          {:ok, RunFacts.t()} | {:error, Error.t()}
+  defdelegate check_run_limits(checked, context, observed, step),
+    to: AgentBlueprintProtocol.Reconcile.Calls
+
+  @doc "Checks one call's model role and per-call maxima against the revision 2 model policy."
+  @doc since: "1.7.0"
+  @spec check_model_call(CheckedImport.t(), CallContext.t(), ModelCall.t()) ::
+          {:ok, ModelCallFacts.t()} | {:error, Error.t()}
+  defdelegate check_model_call(checked, context, call), to: AgentBlueprintProtocol.Reconcile.Calls
 
   @spec reconcile(Blueprint.t(), Deployment.t(), Inputs.t()) ::
           {:ok, Evidence.t()} | {:error, Error.t()}
@@ -104,7 +681,9 @@ defmodule AgentBlueprintProtocol.Reconcile do
   )
   ```
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use strict_import/3 to enforce host import policy before the next major version."
   def reconcile(%Blueprint{} = blueprint, %Deployment{} = deployment, %Inputs{} = inputs) do
     with :ok <- check_inputs(inputs) do
       run_stages(blueprint, deployment, inputs)
@@ -560,12 +1139,20 @@ defmodule AgentBlueprintProtocol.Reconcile do
             observations.max_attestation_age_ms != nil
 
         descriptors? = names != [] and Enum.all?(names, &Map.has_key?(observations.observed, &1))
-        checks = [{:binding_staleness, staleness?}, {:binding_descriptors, descriptors?}]
+        {complete?, recovery_covered?} = Deployment.binding_coverage(blueprint, names)
+
+        checks = [
+          {:binding_completeness, complete?},
+          {:effect_recovery, recovery_covered?},
+          {:binding_staleness, staleness?},
+          {:binding_descriptors, descriptors?}
+        ]
+
         checked = for {surface, true} <- checks, do: surface
         skipped = for {surface, false} <- checks, do: surface
 
         detail = %Evidence.Binding{
-          checked: [:release_binding, :binding_completeness, :effect_recovery] ++ checked,
+          checked: [:release_binding | checked],
           not_verified: skipped
         }
 

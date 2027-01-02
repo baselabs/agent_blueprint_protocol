@@ -3,11 +3,12 @@
 
 defmodule AgentBlueprintProtocol.Signature do
   @moduledoc """
-  This module parses signature entries and verifies them with host-supplied public keys.
+  Parses signature entries and verifies them against host-supplied public keys.
 
-  Use it when checking signature evidence attached to an artifact.
-
-  This module does not authorize operations.
+  Use `verify/3` to bind signatures to a checked artifact. The host supplies the
+  expected purpose, independent signer scope and scoped keys. Strict import uses
+  the host clock and lifecycle records to check signature freshness and validity.
+  Authorization stays separate.
 
   ## Complete setup
 
@@ -24,7 +25,16 @@ defmodule AgentBlueprintProtocol.Signature do
   """
   @moduledoc since: "1.0.0"
 
-  alias AgentBlueprintProtocol.{Base64Url, Canonicalization, Digest, Json}
+  alias AgentBlueprintProtocol.{
+    ArtifactSnapshot,
+    Base64Url,
+    Blueprint,
+    Canonicalization,
+    Deployment,
+    Digest,
+    Error,
+    Json
+  }
 
   defmodule PublicKey do
     @moduledoc """
@@ -76,6 +86,9 @@ defmodule AgentBlueprintProtocol.Signature do
 
     @typedoc """
     The public data type for AgentBlueprintProtocol.Signature.Attributes.
+
+    **Deprecated shape.** Before the next major version, use separate parsed attributes and
+    artifact-bound verification facts.
     """
     @type t :: %__MODULE__{
             algorithm: binary(),
@@ -83,6 +96,47 @@ defmodule AgentBlueprintProtocol.Signature do
             created_at: binary(),
             key_id: binary(),
             purpose: purpose()
+          }
+  end
+
+  defmodule Target do
+    @moduledoc "The artifact purpose and independent host signer scope. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:purpose, :signer_scope]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{purpose: :blueprint | :deployment, signer_scope: binary()}
+  end
+
+  defmodule ScopedKey do
+    @moduledoc "An Ed25519 verification key pinned to one artifact purpose and signer scope. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:purpose, :signer_scope, :key_id, :algorithm, :key]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            purpose: :blueprint | :deployment,
+            signer_scope: binary(),
+            key_id: binary(),
+            algorithm: :ed25519,
+            key: <<_::256>>
+          }
+  end
+
+  defmodule Verified do
+    @moduledoc "Parsed attributes and the exact artifact and key verified for a signer scope. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:attributes, :snapshot_digest, :signer_scope, :key_fingerprint]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            attributes: Attributes.t(),
+            snapshot_digest: Digest.t(),
+            signer_scope: binary(),
+            key_fingerprint: Digest.t()
           }
   end
 
@@ -138,11 +192,170 @@ defmodule AgentBlueprintProtocol.Signature do
   ```
   """
   @doc since: "1.0.0"
+  @doc deprecated: "Use verify/3 for artifact-bound verification before the next major version."
   def attributes(entry) do
     with {:ok, parts} <- parts(entry, :signature) do
       {:ok, parts.attributes}
     end
   end
+
+  @doc "Identifies the exact Ed25519 public-key encoding."
+  @doc since: "1.7.0"
+  @spec fingerprint(PublicKey.t() | ScopedKey.t()) :: {:ok, Digest.t()} | {:error, Error.t()}
+  def fingerprint(%module{algorithm: :ed25519, key: <<_::256>> = raw})
+      when module in [PublicKey, ScopedKey] do
+    {:ok, Digest.hash(:signer_fingerprint, ["Ed25519", <<0>>, raw])}
+  end
+
+  def fingerprint(_), do: {:error, %Error{code: :invalid_type}}
+
+  @doc "Verifies every carried signature against a checked artifact and the specified signer scope."
+  @doc since: "1.7.0"
+  @spec verify(Blueprint.Checked.t() | Deployment.Checked.t(), Target.t(), [ScopedKey.t()]) ::
+          {:ok, [Verified.t(), ...]} | {:error, Error.t()}
+  def verify(%Blueprint.Checked{} = artifact, target, keys) do
+    with {:ok, snapshot} <- Blueprint.snapshot(artifact),
+         do: verify_snapshot(snapshot, target, keys)
+  end
+
+  def verify(%Deployment.Checked{} = artifact, target, keys) do
+    with {:ok, snapshot} <- Deployment.snapshot(artifact),
+         do: verify_snapshot(snapshot, target, keys)
+  end
+
+  def verify(_, _, _), do: {:error, %Error{code: :invalid_type}}
+
+  @doc false
+  @spec verify_snapshot(ArtifactSnapshot.t(), Target.t(), [ScopedKey.t()]) ::
+          {:ok, [Verified.t()]} | {:error, Error.t()}
+  def verify_snapshot(
+        %ArtifactSnapshot{kind: purpose, value: {:object, fields}} = snapshot,
+        %Target{purpose: purpose, signer_scope: scope} = target,
+        keys
+      )
+      when map_size(target) == 3 and is_binary(scope) and byte_size(scope) in 1..512 and
+             is_list(keys) and length(keys) <= 64 do
+    with :ok <- scoped_keys(keys),
+         :ok <- producer_scope(purpose, fields, scope),
+         {"signatures", {:array, [_ | _] = entries}} <- List.keyfind(fields, "signatures", 0) do
+      pinned = Enum.filter(keys, &(&1.purpose == purpose and &1.signer_scope == scope))
+      verify_entries(entries, snapshot, scope, pinned)
+    else
+      {:error, _} = failure -> failure
+      _ -> {:error, %Error{code: :signature_not_verified, subject: ["signatures"]}}
+    end
+  end
+
+  def verify_snapshot(%ArtifactSnapshot{}, %Target{}, _),
+    do: {:error, %Error{code: :invalid_type, subject: ["signer_scope"]}}
+
+  def verify_snapshot(_, _, _), do: {:error, %Error{code: :invalid_type}}
+
+  defp scoped_keys(keys) do
+    if Enum.all?(keys, &scoped_key?/1) do
+      if MapSet.size(MapSet.new(keys)) == length(keys),
+        do: :ok,
+        else: {:error, %Error{code: :duplicate_member, subject: ["keys"]}}
+    else
+      {:error, %Error{code: :invalid_type, subject: ["keys"]}}
+    end
+  end
+
+  defp scoped_key?(
+         %ScopedKey{
+           purpose: purpose,
+           signer_scope: scope,
+           key_id: key_id,
+           algorithm: :ed25519,
+           key: <<_::256>>
+         } = key
+       )
+       when map_size(key) == 6 and purpose in [:blueprint, :deployment] and
+              is_binary(scope) and byte_size(scope) in 1..512 and
+              is_binary(key_id) and byte_size(key_id) in 1..512,
+       do: String.valid?(scope) and String.valid?(key_id)
+
+  defp scoped_key?(_), do: false
+
+  defp producer_scope(:deployment, _fields, _scope), do: :ok
+
+  defp producer_scope(:blueprint, fields, scope) do
+    with {"producer", {:object, producer}} <- List.keyfind(fields, "producer", 0),
+         {"identity", {:string, ^scope}} <- List.keyfind(producer, "identity", 0) do
+      :ok
+    else
+      _ -> {:error, %Error{code: :signature_not_verified, subject: ["producer", "identity"]}}
+    end
+  end
+
+  defp verify_entries(entries, snapshot, scope, keys) do
+    entries
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {entry, index}, {:ok, facts} ->
+      case verify_entry(entry, snapshot, scope, keys) do
+        {:ok, verified} ->
+          {:cont, {:ok, [verified | facts]}}
+
+        {:error, %Error{} = error} ->
+          {:halt, {:error, %{error | subject: ["signatures", index | error.subject]}}}
+      end
+    end)
+    |> case do
+      {:ok, facts} -> {:ok, Enum.reverse(facts)}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp verify_entry(entry, snapshot, scope, keys) do
+    with {:ok, parsed} <- parts(entry, :signature),
+         %Attributes{purpose: purpose, content_digest: digest} <- parsed.attributes,
+         true <- purpose == snapshot.kind or {:error, %Error{code: :signature_not_verified}},
+         true <-
+           Digest.equal?(digest, snapshot.content_digest) or
+             {:error, %Error{code: :digest_mismatch}},
+         {:ok, fingerprints} <- verifying_fingerprints(parsed, keys),
+         [fingerprint] <- fingerprints do
+      {:ok,
+       %Verified{
+         attributes: parsed.attributes,
+         snapshot_digest: snapshot.snapshot_digest,
+         signer_scope: scope,
+         key_fingerprint: fingerprint
+       }}
+    else
+      {:error, _} = failure -> failure
+      _ -> {:error, %Error{code: :signature_not_verified}}
+    end
+  end
+
+  defp verifying_fingerprints(parts, keys) do
+    candidates = Enum.filter(keys, &(&1.key_id == parts.key_id))
+    usable = Enum.filter(candidates, &strict_point?(&1.key))
+    input = parts.header_b64 <> "." <> parts.payload
+
+    cond do
+      candidates == [] ->
+        {:error, %Error{code: :signature_key_unsupported}}
+
+      usable == [] ->
+        {:error, %Error{code: :signature_algorithm_unsupported}}
+
+      not strict_signature?(parts.signature) ->
+        {:error, %Error{code: :signature_not_verified}}
+
+      true ->
+        fingerprints =
+          for key <- usable, verifies?(key.key, input, parts.signature) do
+            {:ok, fingerprint} = fingerprint(key)
+            fingerprint
+          end
+
+        {:ok, Enum.uniq(fingerprints)}
+    end
+  end
+
+  defp verifies?(key, input, signature),
+    do: :crypto.verify(:eddsa, :none, input, signature, [key, :ed25519])
 
   @spec verify(Json.value(), [PublicKey.t()]) ::
           {:ok, Attributes.t()} | {:error, AgentBlueprintProtocol.Error.t()}
@@ -160,7 +373,9 @@ defmodule AgentBlueprintProtocol.Signature do
   true = AgentBlueprintProtocol.Digest.to_tagged(attributes.content_digest) == blueprint_digest
   ```
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use verify/3 to verify a checked artifact with an independent signer scope before the next major version."
   def verify(entry, keys) when is_list(keys) do
     with true <- keys_shape?(keys) or {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}},
          {:ok, parts} <- parts(entry, :signature) do
@@ -448,9 +663,7 @@ defmodule AgentBlueprintProtocol.Signature do
       not strict_signature?(parts.signature) ->
         {:error, %AgentBlueprintProtocol.Error{code: :signature_not_verified}}
 
-      Enum.any?(ed25519_keys, fn key ->
-        :crypto.verify(:eddsa, :none, input, parts.signature, [key.key, :ed25519])
-      end) ->
+      Enum.any?(ed25519_keys, &verifies?(&1.key, input, parts.signature)) ->
         {:ok, parts.attributes}
 
       true ->

@@ -24,6 +24,16 @@ defmodule AgentBlueprintProtocol.Compatibility do
 
   alias AgentBlueprintProtocol.{Deployment, Digest, Error, Evidence}
 
+  alias AgentBlueprintProtocol.Reconcile.{Binding, Projection}
+
+  @typedoc "An exact installed build identity compared during verification."
+  @type build_identity :: %{
+          kind: binary(),
+          name: binary(),
+          version: binary(),
+          digest: binary()
+        }
+
   defmodule Observed do
     @moduledoc """
     This struct contains build identities observed by a host.
@@ -45,15 +55,13 @@ defmodule AgentBlueprintProtocol.Compatibility do
     @typedoc """
     One observed build identity.
     """
-    @type identity :: %{
-            kind: binary(),
-            name: binary(),
-            version: binary(),
-            digest: binary()
-          }
+    @type identity :: AgentBlueprintProtocol.Compatibility.build_identity()
 
     @typedoc """
     The public data type for AgentBlueprintProtocol.Compatibility.Observed.
+
+    **Deprecated shape.** Before the next major version, supply a Deployment-bound, timestamped
+    build observation with the exact installed identities.
     """
     @type t :: %__MODULE__{identities: [identity()]}
   end
@@ -102,6 +110,55 @@ defmodule AgentBlueprintProtocol.Compatibility do
 
   # ---- the verification -------------------------------------------------------------
 
+  defmodule Facts do
+    @moduledoc "The checked Deployment digest and compared build identities. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:deployment_digest, :identities]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            deployment_digest: AgentBlueprintProtocol.Digest.t(),
+            identities: [AgentBlueprintProtocol.Compatibility.build_identity()]
+          }
+  end
+
+  defmodule Inputs do
+    @moduledoc "Host clock, maximum age and timestamped Deployment build observation. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:observation, :clock, :maximum_age]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            observation: AgentBlueprintProtocol.Reconcile.InstalledBuilds.t(),
+            clock: integer(),
+            maximum_age: non_neg_integer()
+          }
+  end
+
+  @doc "Compares a checked Deployment with an exact, fresh installed build inventory."
+  @doc since: "1.7.0"
+  @spec verify_checked(Deployment.Checked.t(), Inputs.t()) ::
+          {:ok, Facts.t()} | {:error, Error.t()}
+  def verify_checked(%Deployment.Checked{} = deployment, %Inputs{} = input)
+      when map_size(input) == 4 do
+    with :ok <- Binding.expect(Projection.closed?(input, Inputs), :invalid_type, ["inputs"]),
+         {:ok, snapshot} <- Deployment.snapshot(deployment),
+         {:ok, identities} <-
+           Binding.verify_installed(
+             %Deployment{value: snapshot.value},
+             snapshot.content_digest,
+             input.observation,
+             input.clock,
+             input.maximum_age
+           ) do
+      {:ok, %Facts{deployment_digest: snapshot.content_digest, identities: identities}}
+    end
+  end
+
+  def verify_checked(_, _), do: {:error, %Error{code: :invalid_type}}
+
   @spec verify(Deployment.t(), Observed.t()) :: {:ok, Evidence.t()} | {:error, Error.t()}
   @doc """
   Compares a Deployment’s build identities with those reported by a host.
@@ -119,6 +176,7 @@ defmodule AgentBlueprintProtocol.Compatibility do
   ```
   """
   @doc since: "1.0.0"
+  @doc deprecated: "Use verify_checked/2 before the next major version."
   def verify(%Deployment{} = deployment, %Observed{identities: identities})
       when is_list(identities) do
     with {:ok, _} <- deployment_shape(deployment),

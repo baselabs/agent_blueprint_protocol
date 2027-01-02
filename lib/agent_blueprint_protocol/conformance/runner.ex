@@ -49,6 +49,12 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
 
   alias AgentBlueprintProtocol.Conformance.Corpus
 
+  @byte_projections %{
+    "base64url.decode" => "decoded",
+    "canonicalization.encode" => "encoded",
+    "federation.decode" => "canonical"
+  }
+
   @bounds_keys %{
     "bytes" => :bytes,
     "depth" => :depth,
@@ -83,7 +89,16 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
     "extension_schema" => :extension_schema,
     "extension_registry" => :extension_registry,
     "conformance_report" => :conformance_report,
-    "corpus_index" => :corpus_index
+    "corpus_index" => :corpus_index,
+    "artifact_snapshot" => :artifact_snapshot,
+    "signer_fingerprint" => :signer_fingerprint,
+    "import_policy" => :import_policy,
+    "import_input" => :import_input,
+    "binding_schema" => :binding_schema,
+    "procedure_inventory" => :procedure_inventory,
+    "call_argument" => :call_argument,
+    "call_input" => :call_input,
+    "call_result" => :call_result
   }
 
   @typedoc """
@@ -148,9 +163,12 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
   def execute(case_obj, data, raws)
       when is_map(case_obj) and is_map(data) and not is_struct(data) and is_map(raws) and
              not is_struct(raws) do
-    if case_shape?(case_obj),
-      do: execute_case(case_obj, data, raws),
-      else: {{:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}, false}
+    if case_shape?(case_obj) do
+      {actual, agree, _strict} = execute_case(case_obj, data, raws, false)
+      {actual, agree}
+    else
+      {{:error, %Error{code: :invalid_type}}, false}
+    end
   end
 
   def execute(_, _, _), do: {{:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}, false}
@@ -181,69 +199,68 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
 
   defp plain_list?(_, _), do: false
 
-  defp execute_case(case_obj, data, raws) do
+  defp execute_case(case_obj, data, raws, project?) do
     input = Map.get(case_obj, "input", %{})
     {strict, expected} = Map.pop(Map.get(case_obj, "expected", %{}), "strict_signature")
-    actual = dispatch(case_obj["surface"], input, data, raws)
-    {actual, agrees?(expected, actual) and strict_agrees?(case_obj["surface"], strict, input)}
+    surface = case_obj["surface"]
+    actual = dispatch(surface, input, data, raws)
+
+    strict_actual =
+      if surface == "signature.verify" and (project? or is_boolean(strict)),
+        do: strict_projection(input)
+
+    agree =
+      agrees?(expected, actual, surface) and
+        (is_nil(strict) or (is_boolean(strict) and strict == strict_actual))
+
+    {actual, agree, strict_actual}
   end
 
-  # A signature.verify case may pin the strict signature predicate's
-  # verdict on its 64 signature bytes; any other surface, a non-boolean,
-  # or an entry without 64 decodable signature bytes disagrees.
-  defp strict_agrees?(_surface, nil, _input), do: true
-
-  defp strict_agrees?("signature.verify", want, input) when is_boolean(want) do
+  defp strict_projection(input) do
     with {:ok, entry_text} <- fetch_binary(input, "entry"),
          {:ok, {:object, members}} <- Json.decode(entry_text),
          {"signature", {:string, body}} <- List.keyfind(members, "signature", 0),
          {:ok, <<_::512>> = signature} <- Base64Url.decode(body) do
-      Signature.strict_signature?(signature) == want
+      Signature.strict_signature?(signature)
     else
-      _no_signature_bytes -> false
+      _no_signature_bytes -> nil
     end
   end
-
-  defp strict_agrees?(_surface, _want, _input), do: false
 
   @doc false
   @spec project(map(), map(), map()) :: map()
-  def project(case_obj, data, raws) when is_map(case_obj) and is_map(data) and is_map(raws) do
-    if case_shape?(case_obj), do: project_case(case_obj, data, raws), else: invalid_projection()
-  end
+  def project(case_obj, data, raws), do: elem(project_with_agreement(case_obj, data, raws), 0)
 
-  def project(_, _, _), do: invalid_projection()
+  @doc false
+  @spec project_with_agreement(map(), map(), map()) :: {map(), boolean()}
+  def project_with_agreement(case_obj, data, raws)
+      when is_map(case_obj) and is_map(data) and not is_struct(data) and is_map(raws) and
+             not is_struct(raws) do
+    if case_shape?(case_obj) do
+      {actual, agree, strict} = execute_case(case_obj, data, raws, true)
+      result = project_result(actual, Map.get(case_obj, "surface"))
 
-  defp invalid_projection, do: %{"verdict" => "invalid", "code" => "invalid_type"}
-
-  defp project_case(case_obj, data, raws) do
-    {actual, _agree} = execute(case_obj, data, raws)
-    result = project_result(actual, case_obj["surface"])
-
-    if case_obj["surface"] == "signature.verify" do
-      with entry_text when is_binary(entry_text) <- case_obj["input"]["entry"],
-           {:ok, {:object, members}} <- Json.decode(entry_text),
-           {"signature", {:string, body}} <- List.keyfind(members, "signature", 0),
-           {:ok, <<_::512>> = bytes} <- Base64Url.decode(body) do
-        Map.put(result, "strict_signature", Signature.strict_signature?(bytes))
-      else
-        _ -> result
-      end
+      {if(is_boolean(strict), do: Map.put(result, "strict_signature", strict), else: result),
+       agree}
     else
-      result
+      invalid_projection()
     end
   end
 
-  defp project_result({:ok, fields}, "base64url.decode"),
-    do: %{"verdict" => "valid", "decoded" => Base64Url.encode(fields["decoded"])}
+  def project_with_agreement(_, _, _), do: invalid_projection()
 
-  defp project_result({:ok, fields}, "canonicalization.encode"),
-    do: %{"verdict" => "valid", "encoded" => Base64Url.encode(fields["encoded"])}
+  defp invalid_projection, do: {%{"verdict" => "invalid", "code" => "invalid_type"}, false}
 
-  defp project_result({:ok, %{"canonical" => bytes}}, "federation.decode"),
-    do: %{"verdict" => "valid", "canonical" => Base64Url.encode(bytes)}
+  defp project_result({:ok, fields}, surface) do
+    field = @byte_projections[surface]
 
-  defp project_result({:ok, fields}, _surface), do: Map.put(fields, "verdict", "valid")
+    fields =
+      if Map.has_key?(fields, field),
+        do: Map.update!(fields, field, &Base64Url.encode/1),
+        else: fields
+
+    Map.put(fields, "verdict", "valid")
+  end
 
   defp project_result({:error, %Error{} = error}, surface)
        when surface in ["reconcile", "procedure.verify"],
@@ -394,7 +411,7 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
 
   # --- agreement ---------------------------------------------------------------
 
-  defp agrees?(%{"verdict" => "invalid"} = expected, actual) do
+  defp agrees?(%{"verdict" => "invalid"} = expected, actual, _surface) do
     case actual do
       {:error, reason} ->
         project_code(reason) == expected["code"] and
@@ -405,7 +422,7 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
     end
   end
 
-  defp agrees?(%{"verdict" => "valid"} = expected, actual) do
+  defp agrees?(%{"verdict" => "valid"} = expected, actual, surface) do
     projections = Map.delete(expected, "verdict")
 
     # A verdict-only valid expectation agrees with ANY ok-map; the vacuous
@@ -415,32 +432,33 @@ defmodule AgentBlueprintProtocol.Conformance.Runner do
     if map_size(projections) == 0 do
       false
     else
-      valid_projections_agree?(projections, actual)
+      valid_projections_agree?(projections, actual, @byte_projections[surface])
     end
   end
 
-  defp agrees?(_expected, _actual), do: false
+  defp agrees?(_expected, _actual, _surface), do: false
 
-  defp valid_projections_agree?(projections, {:ok, projection}) when is_map(projection) do
+  defp valid_projections_agree?(projections, {:ok, projection}, byte_field)
+       when is_map(projection) do
     Enum.all?(projections, fn {key, want} ->
-      compare(want, Map.get(projection, key, :no_projection))
+      compare(want, Map.get(projection, key, :no_projection), key == byte_field)
     end)
   end
 
-  defp valid_projections_agree?(_projections, _actual), do: false
+  defp valid_projections_agree?(_projections, _actual, _byte_field), do: false
 
   # Typed failures project to one code string, including the ceiling family.
   defp project_code(%Error{} = error), do: project_code(error.code)
   defp project_code({:ceiling, key}), do: "ceiling:" <> Atom.to_string(key)
   defp project_code(code) when is_atom(code), do: Atom.to_string(code)
 
-  defp compare(_want, :no_projection), do: false
+  defp compare(_want, :no_projection, _byte_field?), do: false
 
-  defp compare(want, got) when is_binary(want) and is_binary(got) do
+  defp compare(want, got, true) when is_binary(want) and is_binary(got) do
     want == got or byte_fallback(want, got)
   end
 
-  defp compare(want, got), do: want == got
+  defp compare(want, got, _byte_field?), do: want == got
 
   defp byte_fallback(want, got) do
     case Base.url_decode64(want, padding: false) do

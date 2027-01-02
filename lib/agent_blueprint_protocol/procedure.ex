@@ -3,11 +3,12 @@
 
 defmodule AgentBlueprintProtocol.Procedure do
   @moduledoc """
-  The procedure binding stage for per-attempt deployment and returned-run imports.
-  A denial halts the import. Equality is conditional on host observations; it is
-  not execution authority or proof of the observer, service or evidence source.
-  This module does not authorize operations.
-  Roles and profiles are host data. Validity is digest-covered and host-owned.
+  Checks the Procedure extension and its host-supplied inventory for one import.
+
+  Use `namespace/0` to obtain the registered extension name. For `verify_checked/2`,
+  supply a checked Deployment, accepted profiles, and the independently expected
+  attempt, execution boundary and phase. The host owns the trust decisions about
+  the observer, service and evidence source. Authorization stays separate.
   """
   @moduledoc since: "1.5.0"
   alias AgentBlueprintProtocol.{
@@ -55,6 +56,12 @@ defmodule AgentBlueprintProtocol.Procedure do
       documents: %{}
     ]
 
+    @typedoc """
+    Host inputs for a Procedure import.
+
+    **Deprecated shape.** Before the next major version, supply a typed inventory and the host's
+    independently expected Deployment, attempt, boundary, and import point.
+    """
     @type t :: %__MODULE__{
             inventory: map(),
             accepted_profiles: [binary()],
@@ -64,6 +71,277 @@ defmodule AgentBlueprintProtocol.Procedure do
             children: [Deployment.t() | binary()],
             documents: %{binary() => Json.value()}
           }
+  end
+
+  @doc """
+  Returns the registered name of the critical Procedure extension.
+
+      iex> AgentBlueprintProtocol.Procedure.namespace()
+      "io.github.baselabs/procedure"
+  """
+  @doc since: "1.7.0"
+  @spec namespace() :: binary()
+  def namespace, do: @namespace
+
+  defmodule Inventory do
+    @moduledoc "Timed host inventory scoped to one Procedure attempt, boundary and phase. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:manifest_digest, :attempt, :execution_boundary, :phase, :builds, :instances]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            manifest_digest: binary(),
+            attempt: binary(),
+            execution_boundary: binary(),
+            phase: :before_send | :returned,
+            builds: [Compatibility.build_identity()],
+            instances: [Json.value()]
+          }
+  end
+
+  defmodule InventoryInputs do
+    @moduledoc "A scoped inventory and the host context expected for the Procedure check. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:inventory, :attempt, :execution_boundary, :phase, :accepted_profiles]
+    defstruct @enforce_keys ++ [children: [], documents: %{}]
+
+    @type t :: %__MODULE__{
+            inventory: Inventory.t(),
+            attempt: binary(),
+            execution_boundary: binary(),
+            phase: :before_send | :returned,
+            accepted_profiles: [binary()],
+            children: [binary()],
+            documents: %{binary() => Json.value()}
+          }
+  end
+
+  defmodule InventoryFacts do
+    @moduledoc "The Procedure inventory identity and the context actually compared. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:commitment, :manifest_digest, :attempt, :execution_boundary, :phase, :facts]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            commitment: Digest.t(),
+            manifest_digest: binary(),
+            attempt: binary(),
+            execution_boundary: binary(),
+            phase: :before_send | :returned,
+            facts: AgentBlueprintProtocol.Procedure.Facts.t()
+          }
+  end
+
+  defmodule InstanceFact do
+    @moduledoc "The Procedure comparisons made for one instance. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:id, :basis, :assurance, :validity, :checked]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            id: binary(),
+            basis: binary(),
+            assurance: :measured | :attested | :configured | :observed | :asserted,
+            validity: %{binary() => binary()} | nil,
+            checked: [:declaration | :documents | :pairing | :relations]
+          }
+  end
+
+  defmodule ChildFact do
+    @moduledoc "A checked Procedure composition member. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:parent_digest, :id, :deployment_digest]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{parent_digest: binary(), id: binary(), deployment_digest: binary()}
+  end
+
+  defmodule Facts do
+    @moduledoc "The profile, instance, child and installed build comparisons. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:profile_digest, :instances, :children, :builds, :not_verified]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            profile_digest: binary(),
+            instances: [AgentBlueprintProtocol.Procedure.InstanceFact.t()],
+            children: [AgentBlueprintProtocol.Procedure.ChildFact.t()],
+            builds: [AgentBlueprintProtocol.Compatibility.build_identity()],
+            not_verified: [
+              :identity_validity
+              | :observer_trust
+              | :measurement_freshness
+              | :evidence_authenticity
+              | :holder_assertion_truth
+              | :configuration_execution
+              | :service_implementation
+            ]
+          }
+  end
+
+  alias AgentBlueprintProtocol.Reconcile.{Binding, Projection}
+
+  @doc "Identifies the exact Procedure inventory and its attempt, boundary and phase."
+  @doc since: "1.7.0"
+  @spec inventory_commitment(Inventory.t()) :: {:ok, Digest.t()} | {:error, Error.t()}
+  def inventory_commitment(%Inventory{} = inventory) do
+    with :ok <- checked_inventory_shape(inventory),
+         do: Projection.digest(:procedure_inventory, inventory)
+  end
+
+  def inventory_commitment(_), do: error(:invalid_type, ["inventory"])
+
+  @doc "Verifies a Procedure from checked Deployment bytes and an independently expected context."
+  @doc since: "1.7.0"
+  @spec verify_checked(Deployment.Checked.t(), InventoryInputs.t()) ::
+          {:ok, InventoryFacts.t()} | {:error, Error.t()}
+  def verify_checked(deployment, %InventoryInputs{} = inputs) do
+    with {:ok, snapshot} <- Deployment.snapshot(deployment),
+         do: verify_inventory(snapshot, inputs)
+  end
+
+  def verify_checked(_, _), do: error(:invalid_type, ["inputs"])
+
+  @doc false
+  @spec verify_inventory(AgentBlueprintProtocol.ArtifactSnapshot.t(), InventoryInputs.t()) ::
+          {:ok, InventoryFacts.t()} | {:error, Error.t()}
+  def verify_inventory(snapshot, %InventoryInputs{inventory: %Inventory{} = inventory} = inputs) do
+    deployment = %Deployment{value: snapshot.value}
+
+    with {:ok, commitment} <- inventory_commitment(inventory),
+         :ok <- ensure(Projection.closed?(inputs, InventoryInputs), :invalid_type, ["inputs"]),
+         :ok <-
+           ensure(
+             inventory.manifest_digest == Digest.to_tagged(snapshot.content_digest),
+             :binding_incomplete,
+             ["inventory", "manifest_digest"]
+           ),
+         :ok <- compare_inventory_context(inputs, inventory),
+         {:ok, _} <- body_of(deployment),
+         :ok <- check_inventory_inputs(inputs),
+         {:ok, observed} <- verify(deployment, procedure_inputs(inputs)),
+         :ok <-
+           ensure(
+             Enum.count(observed.checks, &(&1.surface == :compatibility)) ==
+               length(inventory.builds),
+             :invalid_constraint,
+             ["inventory", "builds"]
+           ) do
+      {:ok,
+       %InventoryFacts{
+         commitment: commitment,
+         manifest_digest: inventory.manifest_digest,
+         attempt: inventory.attempt,
+         execution_boundary: inventory.execution_boundary,
+         phase: inventory.phase,
+         facts: inventory_facts(observed.checks, inventory.builds)
+       }}
+    end
+  end
+
+  def verify_inventory(_, _), do: error(:invalid_type, ["inventory"])
+
+  defp inventory_facts([binding | checks], builds) do
+    instances =
+      for %{subject: ["instances", id], detail: row} <- checks do
+        %InstanceFact{
+          id: id,
+          basis: row.basis,
+          assurance: row.assurance,
+          validity: row.validity,
+          checked: row.checked
+        }
+      end
+
+    children =
+      for %{subject: ["composition", parent_digest, id], detail: row} <- checks do
+        %ChildFact{parent_digest: parent_digest, id: id, deployment_digest: row.deployment_digest}
+      end
+
+    %Facts{
+      profile_digest: binding.detail.profile_digest,
+      instances: instances,
+      children: children,
+      builds: builds,
+      not_verified: @not_verified
+    }
+  end
+
+  defp checked_inventory_shape(%Inventory{} = inventory) do
+    valid =
+      Projection.closed?(inventory, Inventory) and
+        digest?(inventory.manifest_digest) and digest?(inventory.attempt) and
+        digest?(inventory.execution_boundary) and inventory.phase in [:before_send, :returned] and
+        Projection.list_within?(inventory.builds, 128) and
+        Enum.all?(inventory.builds, &Binding.build?/1) and
+        Projection.list_within?(inventory.instances, 1024) and
+        Enum.all?(inventory.instances, &match?({:object, _}, &1))
+
+    ensure(valid, :invalid_type, ["inventory"])
+  end
+
+  defp compare_inventory_context(inputs, inventory) do
+    Enum.find_value([:attempt, :execution_boundary, :phase], :ok, fn field ->
+      if Map.fetch!(inputs, field) != Map.fetch!(inventory, field) do
+        error(:binding_incomplete, ["inventory", Atom.to_string(field)])
+      end
+    end)
+  end
+
+  @doc false
+  @spec check_inventory_inputs(InventoryInputs.t()) :: :ok | {:error, Error.t()}
+  def check_inventory_inputs(%InventoryInputs{children: children} = inputs)
+      when is_list(children) and length(children) <= 255 do
+    valid =
+      Projection.closed?(inputs, InventoryInputs) and bounded_children?(children) and
+        accepted_profiles?(inputs.accepted_profiles) and
+        valid_inventory_documents?(inputs.documents)
+
+    ensure(valid, :invalid_type, ["inputs"])
+  end
+
+  def check_inventory_inputs(_), do: error(:invalid_type, ["inputs", "children"])
+
+  defp bounded_children?(children) do
+    max = Bounds.maximum().bytes
+
+    Enum.all?(children, &(is_binary(&1) and byte_size(&1) <= max)) and
+      length(Enum.uniq(children)) == length(children) and
+      Enum.reduce(children, 0, &(byte_size(&1) + &2)) <= 32_000_000
+  end
+
+  defp accepted_profiles?(profiles) do
+    is_list(profiles) and length(profiles) <= 256 and Enum.all?(profiles, &digest?/1) and
+      length(Enum.uniq(profiles)) == length(profiles)
+  end
+
+  defp valid_inventory_documents?(documents) do
+    is_map(documents) and not is_struct(documents) and map_size(documents) <= 1024
+  end
+
+  defp procedure_inputs(inputs) do
+    inventory = inputs.inventory
+
+    %Inputs{
+      inventory: %{
+        "manifest_digest" => inventory.manifest_digest,
+        "attempt" => inventory.attempt,
+        "builds" => inventory.builds,
+        "instances" => Enum.map(inventory.instances, &Projection.plain/1)
+      },
+      accepted_profiles: inputs.accepted_profiles,
+      attempt: inputs.attempt,
+      execution_boundary: inputs.execution_boundary,
+      import_point: inputs.phase,
+      children: inputs.children,
+      documents: inputs.documents
+    }
   end
 
   @doc "The shipped procedure schema. Hosts supply it through negotiation support."
@@ -107,7 +385,9 @@ defmodule AgentBlueprintProtocol.Procedure do
   def document_commitment(_), do: error(:invalid_type, ["document"])
 
   @doc "Verify procedure bindings as part of an import; a denial halts that import."
-  @doc since: "1.5.0"
+  @doc since: "1.5.0",
+       deprecated:
+         "Use verify_checked/2 with the expected inventory context before the next major version."
   @spec verify(Deployment.t(), Inputs.t()) :: {:ok, Evidence.t()} | {:error, Error.t()}
   def verify(%Deployment{} = deployment, %Inputs{} = inputs) do
     with :ok <- input_shape(inputs),

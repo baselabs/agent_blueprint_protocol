@@ -154,6 +154,9 @@ defmodule AgentBlueprintProtocol.Negotiation do
 
     @typedoc """
     The public data type for AgentBlueprintProtocol.Negotiation.Support.
+
+    **Deprecated shape.** Before the next major version, use per-side revision and core support,
+    required namespaces, and registered schema and semantic rules.
     """
     @type t :: %__MODULE__{
             revisions: MapSet.t(integer()),
@@ -190,6 +193,9 @@ defmodule AgentBlueprintProtocol.Negotiation do
 
     @typedoc """
     The negotiation result. Notice values may grow, so match known names and keep a catch-all branch.
+
+    **Deprecated shape.** Before the next major version, read typed facts by artifact side and
+    namespace. Derive any `optional_retained` display list from their disposition.
     """
     @type t :: %__MODULE__{
             protocol_revision: integer(),
@@ -201,6 +207,522 @@ defmodule AgentBlueprintProtocol.Negotiation do
           }
   end
 
+  defmodule SemanticRule do
+    @moduledoc "A host-pinned schema and predicate for a declared kind. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:kind, :schema, :predicate]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{kind: binary(), schema: Json.value(), predicate: Json.value()}
+  end
+
+  defmodule ExtensionRule do
+    @moduledoc "A host extension registration with its schema and semantic predicate. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:registration, :schema, :predicate]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            registration: ExtensionRegistry.t(),
+            schema: Json.value() | nil,
+            predicate: Json.value() | nil
+          }
+  end
+
+  defmodule StrictSupport do
+    @moduledoc "Side-specific support and required rules for strict negotiation. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:revisions, :core_fields, :required_core_fields, :required_extensions]
+    defstruct @enforce_keys ++ [extensions: %{}, eligibility: %{}]
+
+    @type eligibility_field :: :owner | :beneficiary | :runtime_principal
+    @type t :: %__MODULE__{
+            revisions: [1 | 2],
+            core_fields: [binary()],
+            required_core_fields: [binary()],
+            required_extensions: [binary()],
+            extensions: %{optional(binary()) => ExtensionRule.t()},
+            eligibility: %{optional(eligibility_field()) => [SemanticRule.t()]}
+          }
+  end
+
+  defmodule ExtensionFact do
+    @moduledoc "The lifecycle, comparisons and disposition for one extension on one side. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [
+      :side,
+      :namespace,
+      :lifecycle,
+      :schema_digest,
+      :semantic_rule,
+      :disposition,
+      :notices
+    ]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            side: :blueprint | :deployment,
+            namespace: binary(),
+            lifecycle: ExtensionRegistry.state() | :unregistered,
+            schema_digest: binary() | nil,
+            semantic_rule: AgentBlueprintProtocol.Digest.t() | :procedure | nil,
+            disposition: :checked | :retained | :quarantined,
+            notices: [
+              :extension_deprecated | :extension_retired | :extension_unknown_optional_retained
+            ]
+          }
+  end
+
+  defmodule EligibilityFact do
+    @moduledoc "The declared eligibility kind and exact rule that was checked. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:field, :kind, :rule_digest]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            field: StrictSupport.eligibility_field(),
+            kind: binary(),
+            rule_digest: AgentBlueprintProtocol.Digest.t()
+          }
+  end
+
+  defmodule StrictOutcome do
+    @moduledoc "The core fields, extension facts and eligibility comparisons for one artifact. Authorization stays separate."
+    @moduledoc since: "1.7.0"
+
+    @enforce_keys [:side, :revision, :core_fields, :extensions, :eligibility, :procedure]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            side: :blueprint | :deployment,
+            revision: 1 | 2,
+            core_fields: [binary()],
+            extensions: [ExtensionFact.t()],
+            eligibility: [EligibilityFact.t()],
+            procedure: AgentBlueprintProtocol.Procedure.InventoryFacts.t() | nil
+          }
+  end
+
+  alias AgentBlueprintProtocol.{ArtifactSnapshot, Error, Predicate, Procedure}
+  alias AgentBlueprintProtocol.Reconcile.Projection
+
+  @mandatory %{
+    blueprint:
+      ~w(blueprint_id release_number producer capability_requirements effect_intents ceilings classification_ceiling),
+    deployment:
+      ~w(blueprint_release build_identities eligibility effect_owner lifecycle tool_bindings host_bounds model_policy)
+  }
+
+  @doc "Checks the host's required support and semantic rules over a checked artifact."
+  @doc since: "1.7.0"
+  @spec negotiate_checked(
+          Blueprint.Checked.t() | Deployment.Checked.t(),
+          StrictSupport.t(),
+          Procedure.InventoryInputs.t() | nil
+        ) :: {:ok, StrictOutcome.t()} | {:error, Error.t()}
+  def negotiate_checked(%Blueprint.Checked{} = blueprint, support, procedure) do
+    with {:ok, snapshot} <- Blueprint.snapshot(blueprint),
+         do: negotiate_snapshot(snapshot, support, procedure)
+  end
+
+  def negotiate_checked(%Deployment.Checked{} = deployment, support, procedure) do
+    with {:ok, snapshot} <- Deployment.snapshot(deployment),
+         do: negotiate_snapshot(snapshot, support, procedure)
+  end
+
+  def negotiate_checked(_, _, _), do: strict_error(:invalid_type, [])
+
+  @doc false
+  @spec negotiate_snapshot(
+          ArtifactSnapshot.t(),
+          StrictSupport.t(),
+          Procedure.InventoryInputs.t() | nil
+        ) ::
+          {:ok, StrictOutcome.t()} | {:error, Error.t()}
+  def negotiate_snapshot(%ArtifactSnapshot{} = snapshot, %StrictSupport{} = support, procedure) do
+    value = snapshot.value
+
+    with :ok <- strict_support_shape(support),
+         :ok <- require_revision(snapshot, support),
+         {:ok, core_fields} <- strict_core_fields(snapshot, support),
+         {:object, regions} <- member_of(value, "extensions"),
+         :ok <- procedure_carrier_check(value, regions),
+         :ok <- reserved_semantics_check(regions),
+         :ok <- required_extensions_present(regions, support),
+         {:ok, extensions, procedure_facts} <-
+           strict_extensions(snapshot, regions, support, procedure),
+         {:ok, eligibility} <- strict_eligibility(snapshot, support) do
+      {:ok,
+       %StrictOutcome{
+         side: snapshot.kind,
+         revision: snapshot.revision,
+         core_fields: core_fields,
+         extensions: extensions,
+         eligibility: eligibility,
+         procedure: procedure_facts
+       }}
+    end
+  end
+
+  def negotiate_snapshot(_, _, _), do: strict_error(:invalid_type, ["support"])
+
+  @doc false
+  @spec strict_support_shape(term()) :: :ok | {:error, Error.t()}
+  def strict_support_shape(%StrictSupport{} = support) when map_size(support) == 7 do
+    with true <- Projection.closed?(support, StrictSupport),
+         true <-
+           Projection.list_within?(support.revisions, 2) and
+             unique?(support.revisions) and Enum.all?(support.revisions, &(&1 in [1, 2])),
+         true <-
+           names?(support.core_fields) and names?(support.required_core_fields) and
+             names?(support.required_extensions),
+         true <-
+           is_map(support.extensions) and not is_struct(support.extensions) and
+             map_size(support.extensions) <= 128,
+         true <-
+           is_map(support.eligibility) and not is_struct(support.eligibility) and
+             map_size(support.eligibility) <= 3,
+         :ok <- extension_rules_shape(support.extensions),
+         :ok <- eligibility_rules_shape(support.eligibility) do
+      :ok
+    else
+      {:error, _} = failure -> failure
+      _ -> strict_error(:invalid_type, ["support"])
+    end
+  end
+
+  def strict_support_shape(_), do: strict_error(:invalid_type, ["support"])
+
+  defp names?(names) when is_list(names) and length(names) <= 128,
+    do: unique?(names) and Enum.all?(names, &bounded_name?/1)
+
+  defp names?(_), do: false
+
+  defp bounded_name?(name),
+    do: is_binary(name) and byte_size(name) in 1..512 and String.valid?(name)
+
+  defp unique?(list), do: MapSet.size(MapSet.new(list)) == length(list)
+
+  defp extension_rules_shape(rules) do
+    Enum.find_value(Enum.sort(rules), :ok, fn
+      {ns, %ExtensionRule{registration: %ExtensionRegistry{namespace: ns} = row} = rule} ->
+        with true <- Projection.closed?(rule, ExtensionRule) and registration?(row),
+             :ok <- exact_registration(row),
+             true <- extension_terms?(rule) do
+          nil
+        else
+          {:error, _} = failure -> failure
+          _ -> strict_error(:invalid_type, ["support", "extensions"])
+        end
+
+      _ ->
+        strict_error(:invalid_type, ["support", "extensions"])
+    end)
+  end
+
+  defp registration?(row) do
+    Projection.closed?(row, ExtensionRegistry) and bounded_name?(row.namespace) and
+      bounded_name?(row.owner) and row.criticality in [:critical, :optional] and
+      row.state in [:reserved, :active, :deprecated, :retired] and
+      (is_nil(row.schema_digest) or match?({:ok, _}, Digest.from_tagged(row.schema_digest))) and
+      federation_registration?(row)
+  end
+
+  defp federation_registration?(row) do
+    (is_nil(row.a2a_uri) or bounded_name?(row.a2a_uri)) and
+      (is_nil(row.promoted_at_revision) or
+         (is_integer(row.promoted_at_revision) and
+            row.promoted_at_revision in 1..9_007_199_254_740_991))
+  end
+
+  defp exact_registration(row) do
+    subject = ["support", "extensions", row.namespace]
+
+    case ExtensionRegistry.entry(row.namespace) do
+      {:ok, compiled} when compiled.criticality != row.criticality ->
+        strict_error(:extension_criticality_conflict, subject)
+
+      {:ok, compiled} when compiled.schema_digest != row.schema_digest ->
+        strict_error(:extension_schema_digest_mismatch, subject)
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp extension_terms?(%ExtensionRule{schema: nil, predicate: nil}), do: true
+
+  defp extension_terms?(%ExtensionRule{schema: schema, predicate: predicate}),
+    do: rule_terms?(schema, predicate)
+
+  defp eligibility_rules_shape(rules) do
+    Enum.find_value(Enum.sort(rules), :ok, fn {field, entries} ->
+      if field not in [:owner, :beneficiary, :runtime_principal] or
+           not Projection.list_within?(entries, 128) or
+           not Enum.all?(entries, &valid_eligibility_rule?/1) or
+           not unique?(Enum.map(entries, & &1.kind)) do
+        strict_error(:invalid_type, ["support", "eligibility"])
+      end
+    end)
+  end
+
+  defp valid_eligibility_rule?(
+         %SemanticRule{kind: kind, schema: schema, predicate: predicate} = row
+       ),
+       do:
+         map_size(row) == 4 and bounded_name?(kind) and predicate != nil and
+           rule_terms?(schema, predicate)
+
+  defp valid_eligibility_rule?(_), do: false
+
+  defp rule_terms?(schema, predicate) do
+    match?({:ok, _}, Schema.parse(schema, Schema.dialect())) and
+      (is_nil(predicate) or
+         (Predicate.validate(predicate, ["body"]) == :ok and content_predicate?(predicate)))
+  end
+
+  defp content_predicate?(value) do
+    case member_of(value, "op") do
+      {:string, "and"} ->
+        case member_of(value, "args") do
+          {:array, [_ | _] = conjunction} -> Enum.all?(conjunction, &content_predicate?/1)
+          _ -> false
+        end
+
+      {:string, op} when op in ~w(eq in lt lte gt gte) ->
+        match?({:array, [{:string, "body"}, {:string, _} | _]}, member_of(value, "path"))
+
+      _ ->
+        false
+    end
+  end
+
+  defp require_revision(snapshot, support) do
+    if snapshot.revision in support.revisions,
+      do: :ok,
+      else: strict_error(:protocol_revision_unsupported, ["protocol_revision"])
+  end
+
+  defp strict_core_fields(snapshot, support) do
+    value = snapshot.value
+    {core, evidence} = @vocabularies[1][snapshot.kind]
+
+    fields =
+      (@mandatory[snapshot.kind] ++ support.required_core_fields ++ required_fields_of(value))
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    result =
+      Enum.find_value(fields, :ok, fn name ->
+        cond do
+          name in evidence ->
+            strict_error(:required_core_field_not_digest_covered, ["required_core_fields"])
+
+          name not in core or name not in support.core_fields or is_nil(member_of(value, name)) ->
+            strict_error(:required_core_field_unsupported, ["required_core_fields"])
+
+          true ->
+            nil
+        end
+      end)
+
+    with :ok <- result, do: {:ok, fields}
+  end
+
+  defp required_extensions_present(regions, support) do
+    available = region_namespaces(regions, "critical") ++ region_namespaces(regions, "optional")
+
+    case Enum.find(Enum.sort(support.required_extensions), &(&1 not in available)) do
+      nil -> :ok
+      ns -> strict_error(:missing_required_field, ["extensions", ns])
+    end
+  end
+
+  defp strict_extensions(snapshot, regions, posture, procedure) do
+    rows = Map.new(posture.extensions, fn {ns, rule} -> {ns, rule.registration} end)
+
+    schemas =
+      for {ns, rule} <- posture.extensions,
+          not is_nil(rule.schema),
+          into: %{},
+          do: {ns, rule.schema}
+
+    support = %Support{registry: rows, schemas: schemas}
+
+    entries =
+      for kind <- ~w(critical optional),
+          ns <- Enum.sort(region_namespaces(regions, kind)),
+          do: {kind, ns}
+
+    result =
+      Enum.reduce_while(entries, {:ok, [], nil}, fn {kind, ns}, {:ok, facts, proc} ->
+        body = region_body(regions, kind, ns)
+
+        case strict_extension(snapshot, body, kind, ns, support, posture, procedure) do
+          {:ok, fact, detail} ->
+            {:cont, {:ok, [fact | facts], detail || proc}}
+
+          {:error, %Error{} = error} ->
+            {:halt, {:error, %{error | subject: ["extensions", kind, ns | error.subject]}}}
+        end
+      end)
+
+    with {:ok, facts, proc} <- result,
+         true <-
+           is_nil(proc) == is_nil(procedure) or strict_error(:binding_incomplete, ["procedure"]) do
+      {:ok, Enum.reverse(facts), proc}
+    end
+  end
+
+  defp strict_extension(snapshot, body, "critical", ns, support, posture, procedure) do
+    with {:ok, registration} <- resolve_entry(ns, support),
+         :ok <- critical_state_check(registration),
+         :ok <- criticality_check(registration, :critical),
+         :ok <- critical_body_check(registration, body, support, ns),
+         {:ok, semantic, proc} <- extension_semantics(snapshot, body, ns, posture, procedure) do
+      {:ok,
+       extension_fact(
+         snapshot.kind,
+         ns,
+         registration,
+         registration.schema_digest,
+         semantic,
+         :checked
+       ), proc}
+    else
+      :error -> strict_error(:extension_unknown_critical, [])
+      {:error, _} = failure -> failure
+    end
+  end
+
+  defp strict_extension(snapshot, body, "optional", ns, support, posture, _procedure) do
+    must_check? = ns in posture.required_extensions
+    rule = Map.get(posture.extensions, ns)
+
+    case {resolve_entry(ns, support), optional_judgment(ns, support)} do
+      {{:ok, _entry}, {:error, _} = failure} ->
+        failure
+
+      {{:ok, entry}, _status} ->
+        verify_optional(snapshot.kind, ns, entry, body, support, rule, must_check?)
+
+      {:error, {:quarantine}} when not must_check? ->
+        {:ok, extension_fact(snapshot.kind, ns, nil, nil, nil, :quarantined), nil}
+
+      _ ->
+        strict_error(:extension_schema_unavailable, [])
+    end
+  end
+
+  defp verify_optional(side, ns, entry, body, support, rule, must_check?) do
+    checked_schema? =
+      entry.state in [:active, :deprecated] and
+        match?(%ExtensionRule{schema: schema} when not is_nil(schema), rule)
+
+    with {:ok, schema_digest} <- optional_schema(checked_schema?, entry, body, support, ns),
+         {:ok, semantic} <- optional_semantics(checked_schema?, rule, body),
+         true <-
+           not must_check? or not is_nil(semantic) or
+             strict_error(:extension_schema_unavailable, []) do
+      disposition = if semantic, do: :checked, else: :retained
+      {:ok, extension_fact(side, ns, entry, schema_digest, semantic, disposition), nil}
+    end
+  end
+
+  defp optional_schema(false, _, _, _, _), do: {:ok, nil}
+
+  defp optional_schema(true, entry, body, support, ns) do
+    with :ok <- critical_body_check(entry, body, support, ns), do: {:ok, entry.schema_digest}
+  end
+
+  defp optional_semantics(true, %ExtensionRule{predicate: predicate} = rule, body)
+       when not is_nil(predicate), do: apply_semantic_rule(rule, body)
+
+  defp optional_semantics(_, _, _), do: {:ok, nil}
+
+  defp extension_semantics(snapshot, body, ns, posture, procedure) do
+    rule = Map.get(posture.extensions, ns)
+
+    cond do
+      ns == Procedure.namespace() and snapshot.kind == :deployment ->
+        with {:ok, facts} <- Procedure.verify_inventory(snapshot, procedure),
+             do: {:ok, :procedure, facts}
+
+      not is_nil(rule) and not is_nil(rule.predicate) ->
+        with {:ok, digest} <- apply_semantic_rule(rule, body), do: {:ok, digest, nil}
+
+      true ->
+        strict_error(:extension_unknown_critical, [])
+    end
+  end
+
+  defp extension_fact(side, ns, registration, schema, semantic, disposition) do
+    state = if registration, do: registration.state, else: :unregistered
+
+    notices =
+      case state do
+        :deprecated -> [:extension_deprecated]
+        :retired -> [:extension_retired]
+        state when state in [:unregistered, :reserved] -> [:extension_unknown_optional_retained]
+        _ -> []
+      end
+
+    %ExtensionFact{
+      side: side,
+      namespace: ns,
+      lifecycle: state,
+      schema_digest: schema,
+      semantic_rule: semantic,
+      disposition: disposition,
+      notices: notices
+    }
+  end
+
+  defp strict_eligibility(%ArtifactSnapshot{kind: :blueprint}, _), do: {:ok, []}
+
+  defp strict_eligibility(snapshot, support) do
+    eligibility = member_of(snapshot.value, "eligibility")
+
+    Enum.reduce_while([:beneficiary, :owner, :runtime_principal], {:ok, []}, fn field,
+                                                                                {:ok, facts} ->
+      subject = ["eligibility", Atom.to_string(field)]
+      body = member_of(eligibility, Atom.to_string(field))
+
+      with {:string, kind} <- member_of(body, "kind"),
+           %SemanticRule{} = rule <-
+             Enum.find(Map.get(support.eligibility, field, []), &(&1.kind == kind)),
+           :ok <- Schema.validate_instance(rule.schema, body, Schema.dialect()),
+           {:ok, digest} <- apply_semantic_rule(rule, body) do
+        {:cont, {:ok, [%EligibilityFact{field: field, kind: kind, rule_digest: digest} | facts]}}
+      else
+        {:error, %Error{} = error} ->
+          {:halt, {:error, %{error | subject: subject ++ error.subject}}}
+
+        _ ->
+          {:halt, strict_error(:invalid_constraint, subject ++ ["kind"])}
+      end
+    end)
+    |> case do
+      {:ok, facts} -> {:ok, Enum.reverse(facts)}
+      failure -> failure
+    end
+  end
+
+  defp apply_semantic_rule(rule, body) do
+    case Predicate.evaluate(rule.predicate, %{"body" => body}) do
+      {:ok, true} -> Projection.digest(:import_policy, rule)
+      {:ok, false} -> strict_error(:invalid_constraint, ["semantic_rule"])
+      failure -> failure
+    end
+  end
+
+  defp strict_error(code, subject), do: {:error, %Error{code: code, subject: subject}}
+
   @spec negotiate(Blueprint.t() | Deployment.t() | Json.value(), Support.t()) ::
           {:ok, Outcome.t()} | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
@@ -210,7 +732,9 @@ defmodule AgentBlueprintProtocol.Negotiation do
       iex> with {:ok, blueprint} <- AgentBlueprintProtocol.Blueprint.decode(File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples/echo-blueprint.json"))), support = %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1]), core_fields: MapSet.new([])}, do: match?({:ok, %AgentBlueprintProtocol.Negotiation.Outcome{}}, AgentBlueprintProtocol.Negotiation.negotiate(blueprint, support))
       true
   """
-  @doc since: "1.0.0"
+  @doc since: "1.0.0",
+       deprecated:
+         "Use negotiate_checked/3 for host-required support and semantics before the next major version."
   def negotiate(%Blueprint{} = blueprint, support),
     do: negotiate(Blueprint.to_value(blueprint), support)
 

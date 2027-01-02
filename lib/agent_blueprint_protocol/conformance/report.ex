@@ -48,6 +48,7 @@ defmodule AgentBlueprintProtocol.Conformance.Report do
           t() | {:error, AgentBlueprintProtocol.Error.t()}
   @doc """
   Summarizes the outcomes for each case in a loaded corpus.
+  A report requires exactly one result for every case in its corpus file.
 
   ## Example
 
@@ -66,27 +67,47 @@ defmodule AgentBlueprintProtocol.Conformance.Report do
   ```
   """
   @doc since: "1.0.0"
-  def build(%Corpus{}, results) when is_list(results) do
-    if results_ok?(results),
-      do: build_results(results),
-      else: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+  def build(%Corpus{cases: cases}, results) do
+    with {:ok, expected} <- case_groups(cases, %{}),
+         true <- results_cover?(results, expected) do
+      build_results(results)
+    else
+      _ -> {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+    end
   end
 
   def build(_, _), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
-  defp results_ok?([]), do: true
+  defp case_groups([], groups), do: {:ok, groups}
 
-  defp results_ok?([{path, rows} | rest]) when is_binary(path),
-    do: rows_ok?(rows) and results_ok?(rest)
+  defp case_groups([{path, cases} | rest], groups) when is_binary(path) and is_list(cases) do
+    ids = for %{"id" => id} <- cases, is_binary(id), do: id
+    group = MapSet.new(ids)
 
-  defp results_ok?(_), do: false
+    if MapSet.size(group) == length(cases) and not Map.has_key?(groups, path),
+      do: case_groups(rest, Map.put(groups, path, group)),
+      else: :error
+  end
 
-  defp rows_ok?([]), do: true
+  defp case_groups(_, _), do: :error
 
-  defp rows_ok?([%{case_id: id, agree: agree} | rest]) when is_binary(id) and is_boolean(agree),
-    do: rows_ok?(rest)
+  defp results_cover?([], expected), do: map_size(expected) == 0
 
-  defp rows_ok?(_), do: false
+  defp results_cover?([{path, rows} | rest], expected) do
+    case Map.pop(expected, path) do
+      {nil, _} -> false
+      {ids, remaining} -> rows_cover?(rows, ids) and results_cover?(rest, remaining)
+    end
+  end
+
+  defp results_cover?(_, _), do: false
+
+  defp rows_cover?([], ids), do: MapSet.size(ids) == 0
+
+  defp rows_cover?([%{case_id: id, agree: agree} | rest], ids) when is_boolean(agree),
+    do: MapSet.member?(ids, id) and rows_cover?(rest, MapSet.delete(ids, id))
+
+  defp rows_cover?(_, _), do: false
 
   defp build_results(results) do
     all = results |> Enum.flat_map(&elem(&1, 1))
@@ -141,14 +162,24 @@ defmodule AgentBlueprintProtocol.Conformance.Report do
   @doc false
   @spec results_bytes(Corpus.t()) :: {:ok, binary()} | {:error, AgentBlueprintProtocol.Error.t()}
   def results_bytes(%Corpus{} = corpus) do
-    rows =
-      for {_path, cases} <- corpus.cases, row <- cases do
-        %{
-          "id" => row["id"],
-          "surface" => row["surface"],
-          "result" => Runner.project(row, corpus.data, corpus.raws)
-        }
-      end
+    with {:ok, bytes, _status} <- results_with_status(corpus), do: {:ok, bytes}
+  end
+
+  def results_bytes(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+
+  @doc false
+  @spec results_with_status(Corpus.t()) ::
+          {:ok, binary(), 0 | 1} | {:error, AgentBlueprintProtocol.Error.t()}
+  def results_with_status(%Corpus{cases: files} = corpus) when is_list(files) do
+    cases = Enum.flat_map(files, &elem(&1, 1))
+
+    {rows, agreement} =
+      Enum.map_reduce(cases, true, fn row, agreement ->
+        {result, agree} = Runner.project_with_agreement(row, corpus.data, corpus.raws)
+
+        {%{"id" => row["id"], "surface" => row["surface"], "result" => result},
+         agreement and agree}
+      end)
 
     document = %{
       "format" => "agent-blueprint-protocol-conformance-results",
@@ -157,10 +188,12 @@ defmodule AgentBlueprintProtocol.Conformance.Report do
       "results" => Enum.sort_by(rows, & &1["id"])
     }
 
-    Canonicalization.encode(tagged(document))
+    with {:ok, bytes} <- Canonicalization.encode(tagged(document)) do
+      {:ok, bytes, if(agreement and rows != [], do: 0, else: 1)}
+    end
   end
 
-  def results_bytes(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
+  def results_with_status(_), do: {:error, %AgentBlueprintProtocol.Error{code: :invalid_type}}
 
   defp tagged(nil), do: :null
   defp tagged(value) when is_boolean(value), do: {:boolean, value}
