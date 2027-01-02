@@ -149,7 +149,7 @@ defmodule AgentBlueprintProtocol.Federation do
 
     The location strings name native fields or explain where a native
     equivalent is missing. The verdict identifies a native match, a partial
-    counterpart, or a value carried in the extension.
+    counterpart, or a value carried in the extension. Authorization stays separate.
 
     ```elixir
     [%{logical_field: "task_identity", verdict: :native} = row | _] =

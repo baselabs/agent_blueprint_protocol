@@ -611,7 +611,7 @@ defmodule AgentBlueprintProtocol.Negotiation do
       {{:ok, entry}, _status} ->
         verify_optional(snapshot.kind, ns, entry, body, support, rule, must_check?)
 
-      {:error, {:quarantine}} when not must_check? ->
+      {:error, judgment} when judgment == {:quarantine} and not must_check? ->
         {:ok, extension_fact(snapshot.kind, ns, nil, nil, nil, :quarantined), nil}
 
       _ ->

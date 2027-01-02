@@ -63,18 +63,18 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
          :ok <- Binding.inputs_shape(binding_inputs),
          :ok <- lifecycle_shape(lifecycle),
          :ok <- acknowledgments_shape(inputs.acknowledgments),
-         {:ok, bp} <- side(Blueprint.snapshot(blueprint), :blueprint),
-         {:ok, dep} <- side(Deployment.snapshot(deployment), :deployment),
+         {:ok, bp} <- side(Blueprint.snapshot(blueprint), "blueprint"),
+         {:ok, dep} <- side(Deployment.snapshot(deployment), "deployment"),
          {:ok, scope} <- identity(bp, dep, inputs, binding_inputs),
          {:ok, signatures} <- signatures(bp, dep, policy),
          {:ok, lifecycle_facts} <- lifecycle(bp, dep, policy, signatures, lifecycle, inputs.clock),
          {:ok, release} <- release(bp, policy.release, policy.blueprint_signers.signer_scope),
          {:ok, bp_posture} <-
-           side(Negotiation.negotiate_snapshot(bp, policy.blueprint_support, nil), :blueprint),
+           side(Negotiation.negotiate_snapshot(bp, policy.blueprint_support, nil), "blueprint"),
          {:ok, dep_posture} <-
            side(
              Negotiation.negotiate_snapshot(dep, policy.deployment_support, inputs.procedure),
-             :deployment
+             "deployment"
            ),
          {:ok, binding} <- Binding.verify(dep, bp, binding_inputs),
          {:ok, bounds} <- bounds(bp, dep, policy),
@@ -219,8 +219,8 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
   defp release_shape(_), do: error(:invalid_type, ["policy", "release"])
 
   defp signatures(bp, dep, policy) do
-    with {:ok, bp_sigs} <- side(verify_pins(bp, policy.blueprint_signers), :blueprint),
-         {:ok, dep_sigs} <- side(verify_pins(dep, policy.deployment_signers), :deployment) do
+    with {:ok, bp_sigs} <- side(verify_pins(bp, policy.blueprint_signers), "blueprint"),
+         {:ok, dep_sigs} <- side(verify_pins(dep, policy.deployment_signers), "deployment") do
       {:ok, bp_sigs ++ dep_sigs}
     end
   end
@@ -638,7 +638,7 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
   end
 
   defp side({:error, %Error{} = error}, side),
-    do: {:error, %{error | subject: [Atom.to_string(side) | error.subject]}}
+    do: {:error, %{error | subject: [side | error.subject]}}
 
   defp side(success, _), do: success
   defp unique?(entries), do: MapSet.size(MapSet.new(entries)) == length(entries)

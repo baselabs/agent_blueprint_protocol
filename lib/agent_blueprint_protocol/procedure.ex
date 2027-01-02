@@ -312,7 +312,7 @@ defmodule AgentBlueprintProtocol.Procedure do
   @doc false
   @spec inventory_documents(InventoryInputs.t(), integer()) ::
           {:ok, %{binary() => binary()}, non_neg_integer()} | {:error, Error.t()}
-  def inventory_documents(inputs, limit) do
+  def inventory_documents(%InventoryInputs{} = inputs, limit) do
     child_size = Enum.reduce(inputs.children, 0, &(byte_size(&1) + &2))
 
     with :ok <- ensure(child_size <= limit, {:ceiling, :bytes}, ["inputs"]) do
@@ -323,6 +323,8 @@ defmodule AgentBlueprintProtocol.Procedure do
       )
     end
   end
+
+  def inventory_documents(_, _), do: error(:invalid_type, ["inputs"])
 
   defp inventory_document({key, document}, {:ok, acc, size}, limit) do
     with {:ok, bytes} <- Projection.bytes(document),

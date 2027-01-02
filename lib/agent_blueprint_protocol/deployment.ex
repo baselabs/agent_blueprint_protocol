@@ -1053,7 +1053,8 @@ defmodule AgentBlueprintProtocol.Deployment do
 
   @doc false
   @spec binding_coverage(Blueprint.t(), [binary()]) :: {boolean(), boolean()}
-  def binding_coverage(blueprint, bound_names) do
+  def binding_coverage(%Blueprint{value: {:object, _}} = blueprint, bound_names)
+      when is_list(bound_names) do
     bound = MapSet.new(bound_names)
     declared = MapSet.union(blueprint_families(blueprint), blueprint_effects(blueprint))
     families = blueprint_family_kinds(blueprint)
@@ -1067,6 +1068,8 @@ defmodule AgentBlueprintProtocol.Deployment do
 
     {MapSet.subset?(declared, bound), recovery_covered?}
   end
+
+  def binding_coverage(_, _), do: {false, false}
 
   defp stage_completeness(bindings, blueprint) do
     known = MapSet.union(blueprint_families(blueprint), blueprint_effects(blueprint))

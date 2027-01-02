@@ -1038,8 +1038,8 @@ raised, the subject it names, and the host action it demands):
 The parameterized family `ceiling:<key>` covers the eight decoder
 limit names. Error codes describe protocol denials.
 
-Notices are non-error outcomes. A retained optional retired namespace
-uses the same `extension_retired` spelling as the critical denial.
+Non-error notices are outcomes outside the error vocabulary. A retained
+optional retired namespace uses the same `extension_retired` spelling as the critical denial.
 
 | Notice | Meaning |
 |---|---|

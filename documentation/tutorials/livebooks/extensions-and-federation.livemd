@@ -205,6 +205,8 @@ alias AgentBlueprintProtocol.Federation
 The carriers above are tagged JSON objects. Convert them to ordinary JSON for a selected reading excerpt; the omitted extension members remain present in the complete carrier. The Elixir codecs create and consume these values. The npm package root exports `fromA2aCarrier`, `toA2aCarrier`, `fromMcpCarrier`, and `toMcpCarrier` for the same carrier conversions. Use `verifyCommitment` to verify a terminal receipt.
 
 ```elixir
+alias AgentBlueprintProtocol.Canonicalization
+
 {:ok, a2a_json} = Canonicalization.encode(a2a_carrier)
 {:ok, mcp_json} = Canonicalization.encode(mcp_carrier)
 a2a_plain = JSON.decode!(a2a_json)
@@ -387,7 +389,7 @@ conflict_result =
         %{
           task_identity: task,
           terminal_state: state,
-          terminal_commitment: Digest.to_tagged(digest),
+          terminal_commitment: AgentBlueprintProtocol.Digest.to_tagged(digest),
           verified_issuer: issuer
         }
 
