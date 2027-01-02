@@ -1,23 +1,18 @@
 # Agent Blueprint Protocol: specification
 
-Status: normative protocol 1.0. This document is
-the normative specification of the Agent Blueprint Protocol. The
-reference implementation and its conformance corpus (digest
-`sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI`, 748 cases) are
-certified against this document at every release through the release
-identity chain: the specification digest, the package version, and the
-corpus and registry digests are pinned together per release, and the
-release-candidate check asserts the chain from live state. Where this
-document and the implementation disagree, one of them is defective and
-the release does not ship until the chain is reconciled.
+This specification defines artifacts, verification rules, and conformance
+for implementers of Agent Blueprint Protocol and hosts that consume its
+results.
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
-"SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
-"OPTIONAL" in this document are to be interpreted as described in
-BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
-capitals, as shown here. Keywords apply to what a conforming
-implementation (the Conformance clause) is required to do; prose that
-describes the reference implementation without stating a requirement is
+Status: normative protocol 1.0.
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD
+NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be
+interpreted as described in BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in
+all capitals, as shown here.
+
+Keywords apply to what a conforming implementation (the Conformance clause) is required to
+do; prose that describes the reference implementation without stating a requirement is
 informative.
 
 **The protocol is non-authorizing.** It validates structure, canonical
@@ -29,7 +24,7 @@ evidence, never a decision.
 
 ## 1. Scope, non-goals, and terminology
 
-Two language-neutral artifacts:
+Two release artifacts carry content digests:
 
 - **Blueprint Core**: stable identity, typed ports, logical capability
   requirements, bounds, evidence commitments, registered extensions.
@@ -37,18 +32,20 @@ Two language-neutral artifacts:
   authority, effect, evaluation, and exact-build bindings for one
   Blueprint release digest.
 
+The **Federation TaskEnvelope** carries task identity, state and references
+to the release digests. Native task fields and extension metadata carry
+the envelope as defined in the federation profile (§11).
+
 Deliberately out of scope (host-owned): runtime kernel, live authority
 and grants, effect admission/replay/recovery, product schemas, transport
 clients, billing, evaluation truth. The reference implementation is an inert library (§16).
 
 ### Terminology
 
-- **Artifact**: a Blueprint or Deployment Manifest value together with
-  its exact canonical bytes; the artifact's identity is its content
-  digest, the digest of the artifact's digest-covered members over
-  those canonical bytes (the digest section defines the exact input;
-  the digest member itself, signatures, and attestations are
-  excluded).
+- **Artifact**: a Blueprint, Deployment Manifest, or Federation TaskEnvelope
+  value with its exact canonical bytes. A Blueprint or Deployment Manifest
+  has a content digest over its covered members. The digest member,
+  signatures, and attestations are excluded from that input.
 - **Host**: the consuming runtime. Every non-establishment obligation
   in this protocol belongs to a host, and a green result never
   transfers one to the package.
@@ -60,9 +57,9 @@ clients, billing, evaluation truth. The reference implementation is an inert lib
 - **Quarantine**: retain byte-exactly without validating or executing:
   an unknown optional extension's payload round-trips, is typed as
   unscanned, and confers no portability claim.
-- **Clamp**: the effective narrowing of an operational bound, emitted
-  with evidence whenever effective differs from requested; protected
-  bounds deny instead of clamping.
+- **Clamp**: a record of effective narrowing. Operational narrowing emits
+  evidence. Protected narrowing denies by default and emits evidence when
+  the host explicitly acknowledges it.
 - **Ceiling vs bound**: operational bounds are magnitude limits that
   narrow pointwise; protected ceilings are ordinal-lattice positions
   (classification, disclosure, effect impact, authority, approval) that
@@ -127,18 +124,17 @@ JSON example in this specification is a corpus case):
 
 ### Member grammar: Blueprint Core (18 members)
 
-Cardinality `1` members are required; `0..1` members are optional.
-The failure precedence is the pinned closed-world order: unknown
-member → missing required → type → constraint → cardinality →
-nested → cross-field hooks. Every sub-member listed inside an
-object/array type is required unless marked `(opt)`. The machine-
-readable grammar artifacts (CDDL under `spec/grammar/`, with the
-derived JSON Schema beside them) are bound to these tables by the
-grammar-derivation gate: root member sets and required flags are
-cross-read against the compiled registries, and the corpus goldens
-validate under the derived schemas. The derived schemas close the
-artifact root; sub-object closure and cross-member hooks remain the
-reference implementation's to enforce.
+Cardinality `1` members are required; `0..1` members are optional. The failure precedence
+is the pinned closed-world order: unknown member → missing required → type → constraint →
+cardinality → nested → cross-field hooks. Every sub-member listed inside an object/array
+type is required unless marked `(opt)`.
+
+The machine-readable grammar artifacts (CDDL under `spec/grammar/`, with the derived JSON
+Schema beside them) are bound to these tables by the grammar-derivation gate: root member
+sets and required flags are cross-read against the compiled registries, and the corpus
+goldens validate under the derived schemas. The derived schemas close the artifact root;
+sub-object closure and cross-member hooks remain the reference implementation's to
+enforce.
 
 | Member | Card. | Type | Constraints |
 |---|---|---|---|
@@ -163,18 +159,17 @@ reference implementation's to enforce.
 
 ### Member grammar: Deployment Manifest (19 members)
 
-Cardinality `1` members are required; `0..1` members are optional.
-The failure precedence is the pinned closed-world order: unknown
-member → missing required → type → constraint → cardinality →
-nested → cross-field hooks. Every sub-member listed inside an
-object/array type is required unless marked `(opt)`. The machine-
-readable grammar artifacts (CDDL under `spec/grammar/`, with the
-derived JSON Schema beside them) are bound to these tables by the
-grammar-derivation gate: root member sets and required flags are
-cross-read against the compiled registries, and the corpus goldens
-validate under the derived schemas. The derived schemas close the
-artifact root; sub-object closure and cross-member hooks remain the
-reference implementation's to enforce.
+Cardinality `1` members are required; `0..1` members are optional. The failure precedence
+is the pinned closed-world order: unknown member → missing required → type → constraint →
+cardinality → nested → cross-field hooks. Every sub-member listed inside an object/array
+type is required unless marked `(opt)`.
+
+The machine-readable grammar artifacts (CDDL under `spec/grammar/`, with the derived JSON
+Schema beside them) are bound to these tables by the grammar-derivation gate: root member
+sets and required flags are cross-read against the compiled registries, and the corpus
+goldens validate under the derived schemas. The derived schemas close the artifact root;
+sub-object closure and cross-member hooks remain the reference implementation's to
+enforce.
 
 | Member | Card. | Type | Constraints |
 |---|---|---|---|
@@ -236,6 +231,7 @@ calendar-valid RFC 3339 profile: exactly `YYYY-MM-DDTHH:MM:SSZ`, four-digit
 year, uppercase `T` and `Z`, whole seconds, no offset, fraction, leap second,
 or zone annotation. Verifiers check the timestamp format and never judge
 its time.
+
 Signature `created_at` is authenticated and never compared to a clock by
 signature verification or reconcile. The signature algorithm cases and
 `reconcile-partial-observations` exercise these distinctions.
@@ -258,6 +254,7 @@ value. An override MUST be a positive integer no larger than the maximum.
 A ceiling failure is `ceiling:<name>`. The `bounds.new`, `json.decode`, and
 `canonicalization.encode` exact-bound and maximum-plus-one cases certify
 these rules. Every string is valid Unicode; no normalization is performed.
+
 Equality compares code points exactly. String ordering uses code-point
 order (equivalently UTF-8 byte order for valid scalar values), while JCS
 object-key sorting uses UTF-16 code units as required by RFC 8785.
@@ -346,6 +343,7 @@ An entry has exactly `protected` (the header object), `signed_attributes`
 (the attributes object), and `signature` (unpadded base64url of 64 bytes).
 The protected member is an object on this wire, not a compact-JWS string;
 the compact form derives its protected segment from that object’s JCS bytes.
+
 The `signature.verify` algorithm cases pin this shape.
 
 - Format: RFC 7515 compact + RFC 7797 `b64=false` unencoded detached
@@ -423,6 +421,7 @@ A second `signatures` entry naming the same `key_id` as an earlier entry
 in the same Blueprint or Deployment denies `invalid_constraint` during
 structure validation. A successful standalone signature verification
 returns its verified signed attributes, including purpose and content digest.
+
 `created_at` is signed and format-checked as a valid RFC 3339 Z-form
 whole-second timestamp; standalone signature verification and reconcile
 never judge its time.
@@ -435,6 +434,7 @@ revision 1. A consumer's support MUST declare an explicit revision SET
 `protocol_revision_unsupported`, above-max and below-min alike, both
 fail-closed. Host support cannot enable an unimplemented revision. Required
 fields use the implemented vocabulary for the artifact's declared revision.
+
 Binding requires the revision-1 Blueprint and revision-1 Deployment pair.
 Other pairs require a pairing rule in a future protocol revision.
 
@@ -457,56 +457,23 @@ also satisfy the lowercase, at-least-two-prefix-label rules (protocol §8)):
 | reserved | deny `extension_unknown_critical` | retained verbatim; typed notice |
 | active, criticality matches | supported | retained and executable |
 | active, criticality mismatch | deny `extension_criticality_conflict` | deny `extension_criticality_conflict` |
-| deprecated | supported + typed notice | supported + typed notice |
-| retired | deny `extension_retired` | retained verbatim; typed notice |
+| deprecated, criticality matches | supported + `extension_deprecated` notice | retained + `extension_deprecated` notice |
+| deprecated, criticality mismatch | deny `extension_criticality_conflict` | deny `extension_criticality_conflict` |
+| retired | deny `extension_retired` | retained verbatim with `extension_retired` notice |
 
 An unknown optional extension MUST round-trip byte-exactly (`decode →
-to_value → encode` is a fixed point, property-tested). Lifecycle
+to_value → encode` is a fixed point). Lifecycle
 asymmetry: optional→critical promotion requires a revision increment;
 demotion does not. A retired namespace MUST never be reused.
 
 ### Verification semantics and census (normative)
 
-Two independent identities govern a verifier release. **Census** is the
-record of what the release certifies: the conformance corpus digest and
-the extension-registry digest. Census growth, meaning added corpus cases and
-added or widened registry entries, MUST NOT alter verdicts for inputs
-certified under a released census at the same verification-semantics version. **Verification semantics** is the
-release's computational meaning for previously-certified inputs:
-canonicalization, digest computation, decode verdicts, bounds
-computation, negotiation outcomes, and signature verification behavior.
-A security correction or registry change that moves a verdict is a
-verification-semantics change. A release that changes verification
-semantics MUST name it by incrementing the release's semantics version (the reference
-implementation carries it in its release manifest), and its release
-history MUST record the increment and prior-census equivalence or
-divergence; a release whose semantics version is
-unchanged MUST produce, for every input certified under a prior census
-of the same semantics version, the same verdict that prior release
-produced. A registry change that alters negotiation outcomes for
-previously-certified artifacts (for example a newly registered
-critical namespace flipping `extension_unknown_critical` denials to
-supported) is a verification-semantics change; registry census growth
-that moves no previously-certified artifact's verdict is not. The two
-axes are independent of `protocol_revision`, which governs what
-artifacts may say; one event may move more than one axis.
-
-Verification-semantics version 2 replaces version 1 for structured failures, non-vacuous evidence, verified signed
-attributes, duplicate-signer rejection, the accepted algorithm alias,
-federation namespace deprecation, and periods in detached signature key
-identifiers. Protocol revision remains 1. The release
-history records the increment; prior-census equivalence remains a per-case
-projection claim, not a claim that the public APIs are unchanged.
-Verification-semantics version 3 removes the five
-product example registrations from the shipped registry. Hosts supply their own
-registrations for those namespaces. Earlier censuses that relied on those
-compiled entries diverge by the registry difference, as declared in the release
-manifest and certified by replay. Protocol revision remains 1.
-Verification-semantics version 4 makes the validity periods of the signing
-key and the signature host-owned: reconcile lists `signature_time_validity`
-in `not_verified` and never judges it. Reconcile outcomes certified under
-earlier censuses differ by that entry, and the release manifest declares
-the affected censuses not equivalent. Protocol revision remains 1.
+Two independent identities govern a verifier release. **Census** is the record of what the release certifies: the conformance corpus digest and the extension-registry digest. Census growth, meaning added corpus cases and added or widened registry entries, MUST NOT alter verdicts
+for inputs certified under a released census at the same verification-semantics version. **Verification semantics** is the release's computational meaning for previously-certified inputs: canonicalization, digest computation, decode verdicts, bounds computation, negotiation
+outcomes, and signature verification behavior. A security correction or registry change that moves a verdict is a verification-semantics change. A release that changes verification semantics MUST name it by incrementing the release's semantics version (the reference
+implementation carries it in its release manifest), and its release history MUST record the increment and prior-census equivalence or divergence; a release whose semantics version is unchanged MUST produce, for every input certified under a prior census of the same semantics
+version, the same verdict that prior release produced. A registry change that alters negotiation outcomes for previously-certified artifacts (for example a newly registered critical namespace flipping `extension_unknown_critical` denials to supported) is a verification-semantics
+change; registry census growth that moves no previously-certified artifact's verdict is not. The two axes are independent of `protocol_revision`, which governs what artifacts may say; one event may move more than one axis.
 
 Released identities are immutable: a published digest, corpus, registry,
 manifest, or release-history row is never mutated in place; a correction
@@ -516,13 +483,12 @@ replay), never over the input space at large.
 
 ## 8. Extension registry
 
-Namespace form: reverse-DNS-plus-path (`com.example.vendor/record`),
-lowercase, one `/`, length-ceilinged, and not parseable as an absolute
-URI with a network authority (a namespace can never double as an
-endpoint). Registry content is release-governed data. The reference implementation
-compiles it into both libraries; that packaging choice is informative. The governance-canonical SOURCE is the specification
-tree's registry document (`spec/registry/registry.json`), bound to both
-compiled twins and the corpus index by the registry equality gate. The shipped protocol registrations are:
+Namespace form: reverse-DNS-plus-path (`com.example.vendor/record`), lowercase, one `/`, length-ceilinged, and
+not parseable as an absolute URI with a network authority (a namespace can never double as an endpoint).
+Registry content is release-governed data. The reference implementation compiles it into both libraries; that
+packaging choice is informative. The governance-canonical SOURCE is the specification tree's registry document
+(`spec/registry/registry.json`), bound to both compiled twins and the corpus index by the registry equality
+gate. The shipped protocol registrations are:
 
 | Namespace | Owner | Criticality | State |
 |---|---|---|---|
@@ -535,20 +501,17 @@ A2A declaration URI
 `https://baselabs.github.io/agent_blueprint_protocol/extensions/federation`.
 It pins the same schema as `com.example/federation`. Verifiers accept both
 namespaces and both carriage keys; producers SHOULD use the active one.
+
 The deprecated namespace remains supported with `extension_deprecated`
 and is never retired in the 1.x line. A carrier containing both supported
 keys denies `federation_mapping_conflict`.
 
-Registration of a namespace carried as an MCP `_meta` key MUST satisfy
-[MCP revision 2026-07-28's key grammar](https://modelcontextprotocol.io/specification/2026-07-28/basic#_meta):
-this registry requires at least two prefix labels, each starting with a
-lowercase letter, ending with a lowercase letter or digit, and containing
-only lowercase letters, digits, or hyphens; the nonempty name starts and
-ends with a lowercase letter or digit and permits lowercase letters,
-digits, hyphens, underscores, and dots inside. These lowercase and
-two-label restrictions are stricter than the MCP grammar. Prefixes whose second label is `mcp` or `modelcontextprotocol`
-are reserved. The registry applies these rules at registration, without
-narrowing revision 1 artifact decoding.
+Registration of a namespace carried as an MCP `_meta` key MUST satisfy [MCP revision 2026-07-28's key
+grammar](https://modelcontextprotocol.io/specification/2026-07-28/basic#_meta): this registry requires at least two prefix labels, each
+starting with a lowercase letter, ending with a lowercase letter or digit, and containing only lowercase letters, digits, or hyphens; the
+nonempty name starts and ends with a lowercase letter or digit and permits lowercase letters, digits, hyphens, underscores, and dots inside.
+These lowercase and two-label restrictions are stricter than the MCP grammar. Prefixes whose second label is `mcp` or `modelcontextprotocol`
+are reserved. The registry applies these rules at registration, without narrowing revision 1 artifact decoding.
 
 The shipped registry contains the protocol-owned federation and procedure registrations.
 Hosts supply product and third-party registrations through negotiation support:
@@ -556,24 +519,26 @@ a namespace-keyed registry with criticality, lifecycle state, and schema digest,
 plus the schema documents they hold. An unshipped third-party namespace
 uses that host entry. Namespaces beginning with `io.github.baselabs/` or
 `io.github.baselabs.` require a compiled registration.
+
 For a compiled entry, a host can supply lifecycle state but MUST NOT change its
 criticality or schema pin. Both implementations expose this registration surface.
 
-Critical-extension bodies validate only against a host-supplied schema
-whose digest matches the registry's `schema_digest`; a missing schema
-denies `extension_schema_unavailable`, a mismatched digest denies
-`extension_schema_digest_mismatch`. Entry changes are owner-made,
-changelog-recorded, and ADR-recorded. The registry's own digest is
-bound into the corpus index but not into artifact digests: an artifact
-must remain verifiable against a registry that legitimately gained
-entries after it was produced; hosts wanting pinning SHOULD use
-`build_identities`.
+Critical-extension bodies validate only against a host-supplied schema whose digest
+matches the registry's `schema_digest`; a missing schema denies
+`extension_schema_unavailable`, a mismatched digest denies
+`extension_schema_digest_mismatch`. Entry changes are owner-made, changelog-recorded, and
+ADR-recorded.
+
+The registry's own digest is bound into the corpus index but not into artifact digests: an
+artifact must remain verifiable against a registry that legitimately gained entries after
+it was produced; hosts wanting pinning SHOULD use `build_identities`.
 
 ### Procedure identity namespace
 
 `io.github.baselabs/procedure` is owned by Agent Blueprint Protocol. It is
 critical and active, with `promoted_at_revision: null`. Its schema pin is
 the extension-schema digest of `spec/grammar/derived/procedure.schema.json`.
+
 The CDDL grammar in `spec/grammar/procedure.cddl` defines the closed body. The typed
 decoder applies unknown member, missing member, type, constraint, cardinality,
 nested and cross-field checks in that order. This body always receives the
@@ -590,6 +555,7 @@ cardinalities, total configuration schemas, exact version fields, coverage and
 relations. The host accepts profiles by their plain SHA-256 over JCS digest.
 The protocol ships no roles or profiles. Instance ids and (role, identity)
 pairs are unique. Build references resolve to revision 1 `build_identities`.
+
 Relations resolve to declared instances and form an acyclic graph. `covers`
 never exempts a covered instance from attribution and transitive comparison.
 Every declared instance of a covered role requires a `part_of` bind to an
@@ -599,34 +565,34 @@ toward its cardinality.
 
 Host documents have a mandatory `type` and a 256-bit nonce, spelled as 64
 lowercase hexadecimal characters or 43 canonical unpadded base64url characters.
+
 Configuration, enrollment, contract, environment and principal enrollment use
 respectively the types `agent-blueprint-protocol/procedure-configuration`,
 `agent-blueprint-protocol/procedure-enrollment`,
 `agent-blueprint-protocol/procedure-contract`,
 `agent-blueprint-protocol/procedure-environment` and
 `agent-blueprint-protocol/procedure-principal-enrollment`.
-A contract document describes a service's interface, and an enrollment document records a principal's or a service's enrollment with the host; neither is an agreement between parties, and ABP evaluates neither.
-Their commitments are plain SHA-256 over JCS. Every committed document is supplied, keyed by its
-recomputed digest. Decimal fields use fixed-scale integers. Digest and instance
-references are instance `binds` relations, never document strings. The bounded
-schema dialect remains unchanged. After local `$ref` resolution, configuration
-schema roots are closed objects with `type: object`,
-`additionalProperties: false` and every property required.
-All nested object schemas also close their objects and require every member.
-`exact` members satisfy the revision 1 exact-version predicate.
 
-Verification is an import binding stage, available standalone and in reconcile.
-In order it checks input shape, the Deployment digest, critical namespace
-presence, the typed body and portability, profile validity and acceptance,
-declaration conformance, committed documents with their schemas and exactness,
-unchanged revision 1 build compatibility over `inventory.builds`, child
-Deployment decoding with their digests, profiles and graph bounds, inventory
-binding to the manifest and attempt, and exact instance pairing.
-Reconcile requires procedure inputs whenever the namespace is critical and
-runs the procedure stage during binding. A denial halts the import.
+A contract document describes a service's interface, and an enrollment document records a principal's or a service's enrollment with the host;
+neither is an agreement between parties, and ABP evaluates neither. Their commitments are plain SHA-256 over JCS. Every committed document is
+supplied, keyed by its recomputed digest. Decimal fields use fixed-scale integers. Digest and instance references are instance `binds` relations,
+never document strings. The bounded schema dialect remains unchanged. After local `$ref` resolution, configuration schema roots are closed objects
+with `type: object`, `additionalProperties: false` and every property required. All nested object schemas also close their objects and require
+every member. `exact` members satisfy the revision 1 exact-version predicate.
+
+Verification is an import binding stage, available standalone and in reconcile. In order
+it checks input shape, the Deployment digest, critical namespace presence, the typed body
+and portability, profile validity and acceptance, declaration conformance, committed
+documents with their schemas and exactness, unchanged revision 1 build compatibility over
+`inventory.builds`, child Deployment decoding with their digests, profiles and graph
+bounds, inventory binding to the manifest and attempt, and exact instance pairing.
+
+Reconcile requires procedure inputs whenever the namespace is critical and runs the
+procedure stage during binding. A denial halts the import.
 
 The inventory carries `builds`, `instances`, `manifest_digest` and `attempt`.
 `instances` contains observations in the declaration's instance shape.
+
 The verifier pairs each declaration by instance id and compares identity,
 provenance and relations. It compares the inventory's `manifest_digest` to
 the recomputed Deployment digest and its `attempt` to the supplied attempt
@@ -637,6 +603,7 @@ Every pairing failure, absent child or document, copied inventory, extra or
 ambiguous observation denies `binding_incomplete`. Declaration faults,
 document schema or exactness failures, cycles and graph-limit violations deny
 `invalid_constraint`; role-count failures deny `invalid_cardinality`.
+
 Document faults name the document member in the subject. Pairing denials
 append the first differing member path in UTF-8 byte order, using member
 names. Structural and digest syntax failures retain their existing codes. A
@@ -654,6 +621,7 @@ roles per role, 64 ordered composition members, depth 8 including the root,
 Host inputs admit at most 255 children, 1,024 documents and 256 accepted profiles.
 Exceeding these input-shape limits denies `invalid_type`. Unreferenced children
 are ignored; referenced children are decoded and validated once per digest.
+
 Composition hashes literal child references, constructed child-first. Shared
 children are allowed; a digest repeated on a path denies.
 
@@ -662,6 +630,7 @@ host rebuilds documents using reported values and the same nonce. Evidence
 records the profile digest, attempt commitment, execution-boundary commitment,
 import point, per-instance basis and assurance, validity statements and member digests.
 Validity is decoded and digest-covered without comparison to a clock.
+
 `identity_validity`, `observer_trust`, `measurement_freshness`,
 `evidence_authenticity`, `holder_assertion_truth`, `configuration_execution` and
 `service_implementation` remain unverified. Evidence contains no document contents.
@@ -691,10 +660,10 @@ tighten-only decoder limits):
   declaring `secret` with deployment and host values `ordinary` produces
   effective `secret`, no clamp, even under the deny posture.
 
-Laws (property-tested): meet is idempotent, commutative, associative;
-effective bounds MUST NOT widen host policy (the effective value does not widen the host value universally); a clamp is emitted iff effective ≠ requested on an
-operational field. `model_policy` and `data_bindings` are not
-intersection inputs.
+The meet is idempotent, commutative, and associative. Effective bounds
+MUST NOT widen host policy. Operational narrowing and acknowledged
+protected narrowing MUST emit clamp evidence. `model_policy` and
+`data_bindings` are outside the intersection.
 
 ### Monetary units
 
@@ -725,6 +694,7 @@ the maximum:
 Only classification carries `pci` and `phi` markers in the algebra input
 `{ordinal,markers}`; their effective set is the union, sorted in projections.
 Artifact Blueprint and Deployment classification members remain strings.
+
 Federation result classification is a closed object with `level` (one
 classification ordinal) and `markers` (an array of distinct `pci` / `phi`
 strings, possibly empty). Markers do not form new
@@ -743,30 +713,25 @@ A predicate is a closed object with `op` and exactly its operands:
 | `in` | `path`, JSON-array `values` (may be empty) |
 | `present`, `absent` | `path` |
 
-The ceiling is 256 nodes, counted depth first on entry, including the root.
-At entry the node-ceiling and object/duplicate checks precede operator
-presence and type, known operator, unknown member, missing operand, operand
-shape/cardinality, then path root. Unknown strings, including JavaScript
-prototype-property names, deny `predicate_op_unknown`. Validation requires
-the first path segment to name a declared port. Evaluation resolves later
-segments as object members or canonical nonnegative decimal array indices
-(`0` or a nonzero digit followed by digits). Missing paths make presence
-false and absence true; value operators deny `predicate_path_unresolved`.
-Equality and membership compare numbers mathematically and objects without
-regard to member order. JSON operands (`path`, `value`, and `values`) and
-supplied ports MUST be valid bounded JSON values before path resolution.
-For host-constructed predicates, the predicate tree follows the predicate
-node ceiling. Received artifacts still follow the decoder ceilings.
-Ordering requires two numbers or two strings. Other pairs deny unresolved.
-`and` and `or` evaluate operands in order and
-return the first error even if another operand fixes the boolean result.
-Corpus references: every operator on `predicate`, `predicate-exact`,
-`predicate-overflow`, and `predicate-constructor`.
+The ceiling is 256 nodes, counted depth first on entry, including the root. At entry the
+node-ceiling and object/duplicate checks precede operator presence and type, known
+operator, unknown member, missing operand, operand shape/cardinality, then path root.
+Unknown strings, including JavaScript prototype-property names, deny
+`predicate_op_unknown`. Validation requires the first path segment to name a declared
+port.
+
+Evaluation resolves later segments as object members or canonical nonnegative decimal array indices (`0` or a nonzero digit followed by digits). Missing paths make
+presence false and absence true; value operators deny `predicate_path_unresolved`. Equality and membership compare numbers mathematically and objects without regard to
+member order. JSON operands (`path`, `value`, and `values`) and supplied ports MUST be valid bounded JSON values before path resolution. For host-constructed
+predicates, the predicate tree follows the predicate node ceiling. Received artifacts still follow the decoder ceilings. Ordering requires two numbers or two strings.
+Other pairs deny unresolved. `and` and `or` evaluate operands in order and return the first error even if another operand fixes the boolean result. Corpus references:
+every operator on `predicate`, `predicate-exact`, `predicate-overflow`, and `predicate-constructor`.
 
 The bounded JSON Schema 2020-12 dialect permits exactly `$ref`, `$defs`,
 `type`, `enum`, `const`, `minimum`, `maximum`, `minLength`, `maxLength`,
 `minItems`, `maxItems`, `required`, `properties`, `items`,
 `additionalProperties`, and `oneOf`. Boolean schemas are permitted.
+
 References are document-local JSON Pointers; unresolved references and
 cycles deny. The complexity meter is bounded at 512 and counts visited
 nodes, keywords, branches, and four times maximum path depth. String lengths
@@ -782,6 +747,7 @@ content digest (digest equality only; no fuzzy match).
 MUST be identity-exact or deny: a range expression, missing entry, or
 duplicate denies (`compatibility_identity_inexact`,
 `compatibility_entry_missing`, `compatibility_duplicate_entry`).
+
 Binding verification is a pinned deny-ordered check including
 attestation freshness (`binding_attestation_stale`) and
 descriptor-digest equality (`binding_descriptor_mismatch`: the tool
@@ -802,14 +768,15 @@ semantic correspondence; the following placement rules define carriage.
 | `checkpoint_status` or `terminal_state` | reconstructed from `status.state` through the A2A state codec | reconstructed from `status` through the MCP state codec |
 | Every other present envelope member | `metadata["https://baselabs.github.io/agent_blueprint_protocol/extensions/federation"]` body | `_meta["io.github.baselabs/federation"]` body |
 
-The deprecated A2A key is `https://example.com/extensions/federation`;
-the deprecated MCP key is `com.example/federation`. A carrier MUST contain
-exactly one supported federation key. Both supported keys together, or any
-of the four native logical member names inside its extension body, MUST
-deny `federation_mapping_conflict`. To encode a carrier, `recovery_handle`
-MUST equal `task_identity`, and an observed checkpoint or terminal state
-MUST be present. A missing observed state denies `invalid_constraint`;
-a different recovery handle denies `federation_mapping_conflict`.
+The deprecated A2A key is `https://example.com/extensions/federation`; the deprecated MCP
+key is `com.example/federation`. A carrier MUST contain exactly one supported federation
+key. Both supported keys together, or any of the four native logical member names inside
+its extension body, MUST deny `federation_mapping_conflict`. To encode a carrier,
+`recovery_handle` MUST equal `task_identity`, and an observed checkpoint or terminal state
+MUST be present.
+
+A missing observed state denies `invalid_constraint`; a different recovery handle denies
+`federation_mapping_conflict`.
 
 The complete carrier MUST fit the decoder ceilings before projection,
 including unrelated metadata. Before envelope verification, the decoder combines the body with the
@@ -817,61 +784,59 @@ native identifier twice (as `task_identity` and `recovery_handle`) and the
 mapped state. Terminal states populate `terminal_state`; all other mapped
 states populate `checkpoint_status`. It then validates the reconstructed
 closed envelope, including bounds, portability, and cross-member hooks.
+
 `parent_execution_reference`, `input_commitment`, `time_policy`, and
 `checkpoint_request` remain in the body despite their partial native
 correspondences. MCP `ttlMs` never supplies `time_policy`. Carrier cases on
 `federation.decode` certify carriage-key selection and rejection of native
 members in the extension body in both implementations.
 
-State codecs MUST be
-lossy-aware: A2A `SUBMITTED`/`REJECTED`/`AUTH_REQUIRED` deny crossing into MCP,
-`UNSPECIFIED` is unmapped (`federation_state_unmappable`);
-cancellation MUST remain a request, never a terminal receipt. A
-Terminal Commitment digests task identity, terminal state, result
-digest, result classification, compatibility ref, authority-proof
-refs, and checkpoint-history commitment; ANY divergence between
-receipts for one task identity MUST deny
-`federation_terminal_conflict`, not just state divergence. Each supplied
-prior fact MUST contain a valid task identity, terminal state, and commitment
-digest. A malformed prior fact denies with `invalid_type`.
-Receipt verification applies the complete envelope grammar and portability
-checks before verifying the signature, including for in-memory envelopes.
-`Federation.verify_commitment` compares issuer/subject/audience
-against the receiving context (`audience_mismatch`). A flat key pool
-establishes signature validity under the supplied keys, and an issuer pin
-compares the signed claim. A verified issuer is returned only when a key
-from that issuer's scoped pool verified the signature. AgentCard
-signing carries a protobuf field-presence pre-normalization on top of
-JCS (documented in the mapping so adapters do not inherit silent
-verification failure). Correlation grants nothing.
+State codecs MUST be lossy-aware: A2A `SUBMITTED`/`REJECTED`/`AUTH_REQUIRED` deny crossing
+into MCP, `UNSPECIFIED` is unmapped (`federation_state_unmappable`); cancellation MUST
+remain a request, never a terminal receipt.
+
+A Terminal Commitment digests task identity, terminal state, result digest, result
+classification, compatibility ref, authority-proof refs, and checkpoint-history
+commitment; ANY divergence between receipts for one task identity MUST deny
+`federation_terminal_conflict`, not just state divergence. Each supplied prior fact MUST
+contain a valid task identity, terminal state, and commitment digest. A malformed prior
+fact denies with `invalid_type`.
+
+Receipt verification applies the complete envelope grammar and portability checks before verifying the
+signature, including for in-memory envelopes. `Federation.verify_commitment` compares issuer/subject/audience
+against the receiving context (`audience_mismatch`). A flat key pool establishes signature validity under the
+supplied keys, and an issuer pin compares the signed claim. A verified issuer is returned only when a key
+from that issuer's scoped pool verified the signature. Discovery signatures are outside the TaskEnvelope
+mapping. Correlation grants nothing.
 
 ### Terminal Commitment bytes
 
-The commitment input is a JSON object with exactly `task_identity`,
-`terminal_state`, `result_digest`, `result_classification_ceiling`,
-`compatibility_reference`, `authority_proof_references`, and
-`checkpoint_history_commitment`. The result and history digests come from
-`evidence_receipt`; the other values come from the envelope. JCS orders the
-object keys as `authority_proof_references`, `checkpoint_history_commitment`,
-`compatibility_reference`, `result_classification_ceiling`, `result_digest`,
-`task_identity`, `terminal_state`. Array-valued components retain their wire
-order and are encoded as JSON arrays, never joined strings or sorted sets.
-The hash preimage is UTF-8 `agent-blueprint-protocol/federation-envelope`,
-one zero octet, then UTF-8 JCS of that object. Corpus reference:
-the terminal-equivocation cases on `federation.verify_commitment`.
+The commitment input is a JSON object with exactly `task_identity`, `terminal_state`,
+`result_digest`, `result_classification_ceiling`, `compatibility_reference`,
+`authority_proof_references`, and `checkpoint_history_commitment`. The result and history
+digests come from `evidence_receipt`; the other values come from the envelope.
+
+JCS orders the object keys as `authority_proof_references`,
+`checkpoint_history_commitment`, `compatibility_reference`,
+`result_classification_ceiling`, `result_digest`, `task_identity`, `terminal_state`.
+
+Array-valued components retain their wire order and are encoded as JSON arrays, never
+joined strings or sorted sets. The hash preimage is UTF-8
+`agent-blueprint-protocol/federation-envelope`, one zero octet, then UTF-8 JCS of that
+object. Corpus reference: the terminal-equivocation cases on
+`federation.verify_commitment`.
 
 ### Mapping content identity
 
-The mapping identity is the tagged SHA-256 digest of the RFC 8785
-canonical JSON array of the 23 federation mapping rows in ascending
-`index` order. Each row has exactly five members. `index` is an integer
-from 1 to 23. `logical_field`, `a2a_location`, `mcp_location`, and
-`verdict` are strings. The location strings are the mapping table's
-literal values, including citations and punctuation. The verdict is
-`native`, `partial`, or `extension`. The hash preimage starts with the
-canonical array's opening bracket and ends with its closing bracket.
-The mapping rows for this profile produce
-`sha-256:4MYCdBdV__u-TTsGPJ5QdpHq_irb4PxhHRBdm64jjPg`.
+The mapping identity is the tagged SHA-256 digest of the RFC 8785 canonical JSON array of
+the 23 federation mapping rows in ascending `index` order. Each row has exactly five
+members. `index` is an integer from 1 to 23. `logical_field`, `a2a_location`,
+`mcp_location`, and `verdict` are strings. The location strings are the mapping table's
+literal values, including citations and punctuation.
+
+The verdict is `native`, `partial`, or `extension`. The hash preimage starts with the
+canonical array's opening bracket and ends with its closing bracket. The mapping rows for
+this profile produce `sha-256:4MYCdBdV__u-TTsGPJ5QdpHq_irb4PxhHRBdm64jjPg`.
 
 A producer MAY put that tagged digest in the `identity` of an existing
 `compatibility_reference` entry under a producer-selected name.
@@ -879,6 +844,7 @@ A receiver MAY supply a mapping identity pin to commitment verification.
 After signature, binding, terminal commitment, and issuer, subject, and
 audience comparisons succeed, the verifier MUST check that at least one
 signed compatibility entry has an `identity` string equal to the pin.
+
 If no entry matches, it MUST deny with `compatibility_entry_missing`
 and subject `["compatibility_reference"]`. An omitted or null pin skips
 this comparison. Receipt conflict and freshness checks follow it.
@@ -886,17 +852,16 @@ The match establishes only a signed reference to mapping content.
 
 ### Member grammar: Federation TaskEnvelope (23 members)
 
-The reconstructed envelope is a closed world: one member per logical
-field. The carrier placement above supplies its native members and
-extension body before this grammar is applied. Cardinality `1` members are required;
-`0..1` members are optional (absent; there is no null form). The
-machine-readable grammar ships as the CDDL artifact under
-`spec/grammar/` with the derived JSON Schema beside it. Cross-
-member hooks: `checkpoint_status` MUST NOT coexist with `terminal_state`
-(`invalid_constraint`), and the terminal hooks bind
-`terminal_state`/`evidence_receipt` presence together. The receipt's
-`terminal_commitment` is the domain-separated digest of the seven
-Terminal-Commitment components.
+The reconstructed envelope is a closed world: one member per logical field. The carrier
+placement above supplies its native members and extension body before this grammar is
+applied. Cardinality `1` members are required; `0..1` members are optional (absent; there
+is no null form). The machine-readable grammar ships as the CDDL artifact under
+`spec/grammar/` with the derived JSON Schema beside it.
+
+Cross- member hooks: `checkpoint_status` MUST NOT coexist with `terminal_state`
+(`invalid_constraint`), and the terminal hooks bind `terminal_state`/`evidence_receipt`
+presence together. The receipt's `terminal_commitment` is the domain-separated digest of
+the seven Terminal-Commitment components.
 
 | Member | Card. | Wire form |
 |---|---|---|
@@ -930,28 +895,26 @@ A denial has a closed `code` and a `subject` member path. The ceiling
 family names one of the eight decoder limits as `ceiling:<key>`. Subjects
 contain schema-defined member names and array indices where known, never
 unknown names or input values; an unavailable path is an empty array.
-Denials carry no input values or free-text detail. The reference API
-represents this record as described in protocol §16. An
-implementation MUST NOT emit an undeclared code, and every code it
-declares MUST be reachable (enforced two-directionally by a build
-gate).
+Denials carry no input values or free-text detail. An implementation
+MUST use the declared codes, and each declared code MUST be reachable.
+
 The 74 codes of this release, with semantics (when the code is
 raised, the subject it names, and the host action it demands):
 
 | Code | Raised when | Subject | Host action |
 |---|---|---|---|
-| `attestation_malformed` | an attestation envelope fails its structural parse | attestations | reject the artifact |
+| `attestation_malformed` | an artifact supplies a nonempty attestations array in revision 1 | attestations | omit the member or use an empty array |
 | `audience_mismatch` | a federation receipt's issuer/subject/audience does not match the receiving context | federation envelope | reject the receipt |
-| `base64url_invalid` | a base64url lexeme carries a non-alphabet character | offending member | reject the artifact |
+| `base64url_invalid` | an unpadded base64url lexeme has a non-alphabet character or is not a canonical encoding, including one alphabet character on its own | offending member | reject the artifact |
 | `base64url_padded` | a base64url value arrives padded | offending member | reject the artifact |
-| `binding_attestation_stale` | a tool-binding attestation is older than the pinned freshness window | tool_bindings | reject the import as stale |
+| `binding_attestation_stale` | a tool-binding timestamp is later than the host clock or older than the supplied freshness window | tool_bindings | reject the import as stale |
 | `binding_descriptor_mismatch` | a bound tool's descriptor digest differs from the observed descriptor | tool_bindings | halt the binding (rug-pull guard) |
 | `binding_incomplete` | the binding check set is incomplete where completeness is required | bind surface | halt the import (reconcile denies) |
 | `bound_source_missing` | an intersection input names a bound source that is absent | bounds sources | reject the intersection call |
 | `bound_unit_mismatch` | two bounds meet with incompatible units | bounds | reject the intersection call |
 | `bound_unknown` | a bounds-algebra BoundSet names a member outside its closed 13-name vocabulary | bounds set | reject the artifact |
 | `bound_value_invalid` | a bound value fails its shape or range check | bounds | reject the artifact |
-| `compatibility_duplicate_entry` | build_identities carries a duplicate identity | build_identities | reject the manifest |
+| `compatibility_duplicate_entry` | build_identities carries a duplicate identity, or two observations match the same declared build | build_identities | deny compatibility |
 | `compatibility_entry_missing` | verification requires an identity with no matching entry | build_identities or compatibility_reference | deny compatibility |
 | `compatibility_identity_inexact` | a build identity is a range or fuzzy form | build_identities | reject the manifest |
 | `corpus_applicability_incomplete` | the corpus applicability floor has uncovered cells | corpus index | operator: fix the corpus; never a wire condition |
@@ -971,11 +934,11 @@ raised, the subject it names, and the host action it demands):
 | `extension_duplicate` | one namespace appears twice in extensions | extensions | reject the artifact |
 | `extension_namespace_invalid` | a namespace fails the reverse-DNS-plus-path form | extensions | reject the artifact |
 | `extension_payload_forbidden` | a payload appears where the registry forbids one | extensions | reject the artifact |
-| `extension_retired` | a retired namespace is declared | extensions | reject the artifact |
+| `extension_retired` | a retired namespace is declared critical | extensions | reject the artifact |
 | `extension_schema_digest_mismatch` | the digest of a host-supplied critical-extension schema differs from the registered schema pin; this is not an artifact-body digest comparison | extensions | reject the artifact |
 | `extension_schema_unavailable` | no host schema is supplied for a digest-pinned critical body | extensions | reject the artifact |
 | `extension_unknown_critical` | an unregistered or reserved namespace is declared critical | extensions | reject the artifact |
-| `federation_mapping_conflict` | a state has no consistent mapping on the target transport | federation codec | reject the crossing |
+| `federation_mapping_conflict` | carrier field placement or native identities conflict | federation codec | reject the crossing |
 | `federation_state_unmappable` | a state is unmappable (e.g. A2A UNSPECIFIED) | federation codec | reject the crossing |
 | `federation_terminal_conflict` | two receipts for one task identity diverge in any commitment component | federation envelope | reject the later receipt |
 | `forbidden_portable_value` | a value shape trips the portability denylist | offending member | reject the artifact |
@@ -1013,13 +976,12 @@ raised, the subject it names, and the host action it demands):
 | `signature_not_verified` | the cryptographic verification fails, or R or S breaks the strict encoding rule (§6) | signatures | halt the import (reconcile denies) |
 | `trailing_bytes` | bytes follow the JSON value | bytes | reject the artifact |
 | `unknown_bound` | a decoder-limit override names no field of Bounds (distinct from the algebra bound set) | decoder limits | reject the artifact |
-| `unknown_member` | a member is outside the closed world | the member | reject the artifact |
-Plus the parameterized ceiling family `ceiling:<key>` over the eight
-decoder limit names. No authorization vocabulary exists in any
-identifier: no `unauthorized` in either polarity (source-scanned
-gate).
+| `unknown_member` | a member is outside the closed world | its known parent path, or `[]` at the root | reject the artifact |
+The parameterized family `ceiling:<key>` covers the eight decoder
+limit names. Error codes describe protocol denials.
 
-Non-error notices (not members of the error-code union):
+Notices are non-error outcomes. A retained optional retired namespace
+uses the same `extension_retired` spelling as the critical denial.
 
 | Notice | Meaning |
 |---|---|
@@ -1037,16 +999,12 @@ or receiving identity pins retain their existing absent-input meaning.
 
 ## 13. Evidence and reconcile
 
-`reconcile(blueprint, deployment, inputs)` is the one call per import:
-canonical → digest → negotiation → structure → portability →
-signatures → bind → bounds, in that pinned order. Its result is an
-evidence record of per-surface checks, effective bounds, clamp evidence,
-and `not_verified`, which MUST be non-empty BY CONSTRUCTION, always
-naming at least the seven host-owned surfaces this protocol structurally
-cannot establish: `tenancy`, `live_policy`, `authority`,
-`effect_ownership`, `execution`, `billing`, `evaluation_truth`. A
-caller SHOULD NOT read an Evidence record and conclude "everything is
-fine": the record itself names what it did not check.
+`reconcile(blueprint, deployment, inputs)` is the one call per import: canonical → digest → negotiation → structure →
+portability → signatures → bind → bounds, in that pinned order. Its result is an evidence record of per-surface checks,
+effective bounds, clamp evidence, and `not_verified`, which MUST be non-empty BY CONSTRUCTION, always naming at least the
+seven host-owned surfaces this protocol structurally cannot establish: `tenancy`, `live_policy`, `authority`,
+`effect_ownership`, `execution`, `billing`, `evaluation_truth`. A caller SHOULD NOT read an Evidence record and conclude
+"everything is fine": the record itself names what it did not check.
 
 A check MAY state `verified: true` only after at least one verification
 ran and passed. Zero signatures yields `verified: false` with typed detail
@@ -1060,15 +1018,18 @@ check is false unless every binding has a matching descriptor observation
 and the verifier checks freshness using both `now` and a maximum
 attestation age. A future-date check alone does not establish staleness
 verification. An invalid supplied clock MUST deny with `invalid_type`.
+
 Clock comparison preserves the four-digit year. Text binding observations
 may use a known numeric offset with hours 00 to 23 and minutes 00 to 59.
 Those skipped surfaces and every false check surface join `not_verified`.
 Canonical checks on structs establish encodability. Equality to received
 bytes requires those bytes.
+
 The cases `reconcile-descriptors-absent`, `reconcile-descriptors-partial`,
 and `reconcile-descriptor-other-operation` exercise descriptor coverage.
 `signature_created_at`, `lifecycle_state`, and `signature_time_validity` MUST
 appear in `not_verified`, in that order after the other host-owned facts.
+
 The signature timestamp is signed and format-checked but never judged;
 lifecycle state is shape-checked and never judged. The validity periods of
 the signing key and the signature are host-owned and MUST NOT be judged by
@@ -1083,48 +1044,46 @@ denies `invalid_constraint`.
 
 ## 14. Portability
 
-Portable artifacts MUST NOT contain secrets, private keys, live grants,
-tenant identifiers, raw endpoints, database primary keys, or backend
-engine identifiers, enforced structurally (member-name and value-shape
-denylists over the open regions, at any depth, name-spelling-normalized)
-and red-cased per class in the corpus. A portability pass is not
-sufficiency; the guard is necessary, not sufficient: opaque
-quarantined extension bodies are typed as unscanned, and portability
-claims attach only to schema-validated content. Concrete provider/model
-names, credentials, engine ids, and endpoints resolve host-side and are
-unrepresentable in self-fulfilling artifacts.
+Portable artifacts MUST NOT contain secrets, private keys, live grants, tenant
+identifiers, raw endpoints, database primary keys, or backend engine identifiers, enforced
+structurally (member-name and value-shape denylists over the open regions, at any depth,
+name-spelling-normalized) and red-cased per class in the corpus.
+
+A portability pass is not sufficiency; the guard is necessary, not sufficient: opaque
+quarantined extension bodies are typed as unscanned, and portability claims attach only to
+schema-validated content. Concrete provider/model names, credentials, engine ids, and
+endpoints resolve host-side and are unrepresentable in self-fulfilling artifacts.
 
 ## 15. Conformance
 
-The package ships a portable conformance corpus (`priv/conformance/`):
-748 cases covering every required cell of the 19-surface × 31-class
-applicability floor, full-registry golden artifacts, RFC 8785 number
-vectors, and deterministic Ed25519 fixtures, at corpus digest
-`sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI`. Corpus identity
-is the digest of the domain-separated index, versioned by digest, not
-by name. The loader is pure over an in-memory path-to-bytes map and verifies
-per-file hashes, exact file set (both directions), counts, id-uniqueness,
-and applicability totality; the report refuses a vacuous green. Each shipped
-CLI states on stderr whether the loaded corpus digest equals the
-release-certified corpus digest in the release metadata. Other corpora,
-including prior-release corpora, may run; their agreement does not establish
-a pass on the release-certified corpus. This label is separate from the
-canonical stdout report.
+The package ships a portable conformance corpus (`priv/conformance/`): 748 cases covering
+every required cell of the 19-surface × 31-class applicability floor, full-registry golden
+artifacts, RFC 8785 number vectors, and deterministic Ed25519 fixtures, at corpus digest
+`sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI`. Corpus identity is the digest of
+the domain-separated index, versioned by digest, not by name.
 
-A repo-side second-language verifier (`verifier/`,
-TypeScript on Node ≥ 24, `node:` builtins only, never in the Hex
-archive) independently recomputes every corpus verdict and integrity
-check with its own scanner, canonicalizer, and `node:crypto` Ed25519
-path; the release gate requires its report to be byte-identical to the
-Elixir escript's over both the repo corpus and the built archive's
-corpus. Mutation gates break the implementation at pinned
-points, including each reconcile stage and its order, and require the corpus to go red on each; a vacuous case set
-is a build failure. A `signature.verify` case whose signature decodes
-to 64 bytes also pins `expected.strict_signature`, the strict
-signature rule's verdict on those bytes (§6), and an implementation
-agrees with the case only when its own rule gives the same verdict, so
-the corpus sees each clause of the rule even where a cryptographic
-backend already rejects the same bytes.
+The loader is pure over an in-memory path-to-bytes map and verifies per-file hashes, exact
+file set (both directions), counts, id-uniqueness, and applicability totality; the report
+refuses a vacuous green. Each shipped CLI states on stderr whether the loaded corpus
+digest equals the release-certified corpus digest in the release metadata. Other corpora,
+including prior-release corpora, may run; their agreement does not establish a pass on the
+release-certified corpus. This label is separate from the canonical stdout report.
+
+A repo-side second-language verifier (`verifier/`, TypeScript on Node ≥ 24, `node:`
+builtins only, never in the Hex archive) independently recomputes every corpus verdict and
+integrity check with its own scanner, canonicalizer, and `node:crypto` Ed25519 path; the
+release gate requires its report to be byte-identical to the Elixir escript's over both
+the repo corpus and the built archive's corpus.
+
+Mutation gates break the implementation at pinned points, including each reconcile stage
+and its order, and require the corpus to go red on each; a vacuous case set is a build
+failure.
+
+A `signature.verify` case whose signature decodes to 64 bytes also pins
+`expected.strict_signature`, the strict signature rule's verdict on those bytes (§6), and
+an implementation agrees with the case only when its own rule gives the same verdict, so
+the corpus sees each clause of the rule even where a cryptographic backend already rejects
+the same bytes.
 
 ### Conforming implementations (normative)
 
@@ -1134,6 +1093,7 @@ document for the release-certified corpus is byte-identical to the
 certified results document at `spec/conformance/certified-results.json` shipped
 with that release. The [runner contract](conformance/runner.md) specifies
 the case format, dispatch, projections, integrity checks, and summary.
+
 The [execution protocol](conformance/execution.md) lets an external harness
 drive and judge an implementation without supplying expected answers.
 Skipping cases or applicable surfaces is not conformance. The aggregate
@@ -1148,111 +1108,71 @@ separate claim of producer behavior.
 
 ## 16. The shipped surface (informative: the reference implementation)
 
-The facade (`AgentBlueprintProtocol`) delegates and never implements;
-every public function carries a `@spec` (build-gated), every public module a
-boundary-stating moduledoc; implementation modules and helpers are hidden:
-
-| Function | Contract |
-|---|---|
-| `decode_blueprint/1,2` | bounded, canonical-first Blueprint decode |
-| `decode_deployment/1,2` | bounded, canonical-first Deployment decode |
-| `decode_federation_envelope/1,2` | bounded TaskEnvelope decode |
-| `canonical_bytes/1` | the artifact's canonical JCS bytes |
-| `negotiate/2` | revision/required-field/extension evolution gate |
-| `intersect/1` | bounds meet over blueprint/deployment/host sources |
-| `verify_compatibility/2` | identity-exact build compatibility |
-| `reconcile/3` | the one composed non-authorizing pass per import |
-| `federation_mapping/0` | the 23-row A2A/MCP mapping as data |
-
-Layered under it: the bytes layer (`Json`, `Canonicalization`,
-`Base64Url`, `Digest`, `Bounds`), the artifacts (`Blueprint`,
-`Deployment`, `Schema` as the bounded 2020-12 dialect + instance validator,
-`Predicate`, `Portability`), the algebra (`BoundsAlgebra`,
-`Negotiation`, `Compatibility`, `Signature`, `Federation`, `Error`,
-`Evidence`, `Reconcile`, `ExtensionRegistry`), and the conformance
-tooling (`Conformance.Corpus/Runner/Report`; CLI implementation modules are internal).
-The module tree is strictly downward (bytes → algebra → artifacts →
-conformance); the engine knows tables, never domains.
-
-### Producer surface
-
-Hosts that render artifacts produce them through the per-artifact
-constructors, never through facade-level minting: compose the tagged JSON value with a well-formed provisional digest. Construct a draft with the artifact's `from_value/2`, compute `content_digest/1`, convert it with `Digest.to_tagged/1`, and replace the value's `content_digest` or `deployment_digest` member. Canonically encode the updated value and decode those bytes to validate the completed artifact. Sign the completed digest and recreate any signatures affected by the edit. Supply `:authored_extensions` from negotiation of that same value for critical namespaces whose bodies were validated against a digest-pinned schema; the constructor checks membership in this artifact's critical region. The round-trip property (decode → `to_value/1` →
-encode is a fixed point) is the byte-exactness guarantee a producer
-relies on. The conformance CLI emits a separate corpus-certification label on stderr
-without changing the canonical stdout report (§15). The facade stays a verification facade: it delegates and
-never implements, and no facade-level producer functions grow (the
-accepted producer-surface decision record).
+The reference implementation exposes decoding, negotiation, comparison,
+bounds intersection, signature verification and reconciliation as library
+operations. The CLI reports conformance separately from import evidence.
 
 ### The blueprint card (informative: a derived projection)
 
-A "blueprint card" is a DERIVED, non-normative projection of a
-Blueprint for discovery and display contexts: a small member set
-(typically the identity, producer, classification ceiling, a capability
-summary, and the content digest) extracted from VERIFIED artifact
-bytes. Three rules govern it. The full artifact remains the only
-source of truth; a card asserts nothing the artifact does not, and
-carries the content digest precisely so any reader can bind the
-summary back to the exact verified bytes. A card is never a conforming
-implementation surface: partial conformance is not conformance (the
-conformance clause), and nothing in this protocol verifies a card as a
-standalone artifact. Consumers either re-derive a card from bytes they
-verified themselves or treat one they received as unverified display
-data, the same posture as any other pre-verification summary.
+A "blueprint card" is a DERIVED, non-normative projection of a Blueprint for discovery and
+display contexts: a small member set (typically the identity, producer, classification
+ceiling, a capability summary, and the content digest) extracted from VERIFIED artifact
+bytes. Three rules govern it.
+
+The full artifact remains the only source of truth; a card asserts nothing the artifact
+does not, and carries the content digest precisely so any reader can bind the summary back
+to the exact verified bytes. A card is never a conforming implementation surface: partial
+conformance is not conformance (the conformance clause), and nothing in this protocol
+verifies a card as a standalone artifact.
+
+Consumers either re-derive a card from bytes they verified themselves or treat one they
+received as unverified display data, the same posture as any other pre-verification
+summary.
 
 ### The release-identity manifest (informative: the reference implementation)
 
-The reference implementation ships
-`priv/release-metadata.json` (mirrored byte-identically inside its npm
-kit) as the machine-readable release identity. It is a versioned public
-contract of the REFERENCE IMPLEMENTATION, not a conformance
-requirement: a third-party conformer publishes its own identity
-statement satisfying the conformance clause (§15). Within a
-`manifest_version`, evolution is additive-only: fields are added,
-never removed, retyped, or resemanticized; a breaking shape change bumps
-`manifest_version` and is itself a release. The fields at manifest
-version 2: the format tag, the manifest version, the package name and
-version, the `verification_semantics_version` (§7's axis), the
-`digest_identity` label naming the closed digest scheme (RFC 8785 JCS
-canonical bytes; SHA-256; domain-separated preimages; tagged unpadded
-base64url, unchanged across every release to date), the wire
-`protocol_revisions_supported`, `prior_census_verdicts` (the certified
-compatibility matrix: per prior census digest,
-`equivalent`: per-case verdict agreement, certified by replay; or
-`diverged_by_registry_census`: divergences explained by registry
-differences; or `not_equivalent`, an authored semantics-break claim), the
-specification, corpus, and registry digests, the corpus index hash, the
-verifier runtime floor, the verifier-kit identity (name, registry,
-version), and the archive-authorization stance. The companion
-`priv/release-history.json` carries one append-only row per manifest-era
-release: the retroactive mapping a consumer binds when upgrading
-between pins.
+The reference implementation ships `priv/release-metadata.json` (mirrored byte-identically
+inside its npm kit) as the machine-readable release identity. It is a versioned public
+contract of the REFERENCE IMPLEMENTATION, not a conformance requirement: a third-party
+conformer publishes its own identity statement satisfying the conformance clause (§15).
+
+Within a `manifest_version`, evolution is additive-only: fields are added, never removed,
+retyped, or resemanticized; a breaking shape change bumps `manifest_version` and is itself
+a release.
+
+The fields at manifest version 2: the format tag, the manifest version, the package name and version, the `verification_semantics_version` (§7's axis), the `digest_identity` label naming
+the closed digest scheme (RFC 8785 JCS canonical bytes; SHA-256; domain-separated preimages; tagged unpadded base64url, unchanged across every release to date), the wire
+`protocol_revisions_supported`, `prior_census_verdicts` (the certified compatibility matrix: per prior census digest, `equivalent`: per-case verdict agreement, certified by replay; or
+`diverged_by_registry_census`: divergences explained by registry differences; or `not_equivalent`, an authored semantics-break claim), the specification, corpus, and registry digests,
+the corpus index hash, the verifier runtime floor, the verifier-kit identity (name, registry, version), and the archive-authorization stance. The companion `priv/release-history.json`
+carries one append-only row per manifest-era release: the retroactive mapping a consumer binds when upgrading between pins.
 
 ### Installed package contents identity (normative for the reference releases)
 
-For every reference release whose specification includes this section,
-the published `release-manifest.json` MUST contain the release metadata and a `package_checksums` object with one
-tagged SHA-256 digest each under `hex` and `npm`. Each checksum MUST be
-derived from the corresponding published archive. The Hex file set is
-the payload of `contents.tar.gz`. The npm file set is the payload below
-the tarball's `package/` directory. Archive headers, file metadata and
-directory entries are outside the checksum.
+For every reference release whose specification includes this section, the published
+`release-manifest.json` MUST contain the release metadata and a `package_checksums` object
+with one tagged SHA-256 digest each under `hex` and `npm`. Each checksum MUST be derived
+from the corresponding published archive. The Hex file set is the payload of
+`contents.tar.gz`. The npm file set is the payload below the tarball's `package/`
+directory.
 
-The preimage starts with the UTF-8 bytes of
-`agent-blueprint-protocol/package-contents`, a zero byte, the ASCII
-distribution name (`hex` or `npm`), and a zero byte. Append the same
-file frames used for the specification digest. Each frame is the path
-byte length as an unsigned 64-bit big-endian integer, the UTF-8 path,
-the file byte length in the same integer encoding, and the exact file
-bytes. Paths are relative to the installation root, use `/` separators
-without a leading slash, and sort lexicographically by unsigned UTF-8
-bytes. Path components MUST be valid UTF-8 without backslashes. The
-result is `sha-256:` followed by unpadded base64url.
+Archive headers, file metadata and directory entries are outside the checksum.
+
+The preimage starts with the UTF-8 bytes of `agent-blueprint-protocol/package-contents`, a
+zero byte, the ASCII distribution name (`hex` or `npm`), and a zero byte. Append the same
+file frames used for the specification digest. Each frame is the path byte length as an
+unsigned 64-bit big-endian integer, the UTF-8 path, the file byte length in the same
+integer encoding, and the exact file bytes.
+
+Paths are relative to the installation root, use `/` separators without a leading slash,
+and sort lexicographically by unsigned UTF-8 bytes. Path components MUST be valid UTF-8
+without backslashes. The result is `sha-256:` followed by unpadded base64url.
 
 The checksum MUST omit `priv/release-metadata.json` and
 `priv/release-history.json` for Hex, and `dist/release-metadata.json`
 and `dist/release-history.json` for npm. From an installed Hex root,
 also omit the installer records `.hex` and `hex_metadata.config`.
+
 All other regular files, including dotfiles, MUST participate. An
 unreadable tree or a non-directory entry other than a regular file
 MUST fail verification. The verification result MUST report
@@ -1265,10 +1185,8 @@ verification semantics and does not compare package checksums.
 
 ## 17. Security considerations (normative)
 
-The threat model is not invented for this section: every threat below is
-exercised by the conformance corpus as a named red class, and the gate
-in the reference implementation reds a threat row that cites a class the
-corpus does not carry.
+The table names protocol threats, their conformance case classes, and
+the corresponding mitigations.
 
 | Threat | Vector | Corpus class | Mitigation |
 |---|---|---|---|
@@ -1294,55 +1212,55 @@ silent pass.
 
 ## 18. Privacy considerations (normative)
 
-The portability guard is the protocol's data-minimization profile,
-stated as a normative constraint set: portable artifacts MUST NOT carry
-secrets, private keys, live grants, tenant identifiers, raw endpoints,
-database primary keys, or backend engine identifiers, enforced
-structurally at any depth (member-name and value-shape denylists,
+The portability guard is the protocol's data-minimization profile, stated as a normative
+constraint set: portable artifacts MUST NOT carry secrets, private keys, live grants,
+tenant identifiers, raw endpoints, database primary keys, or backend engine identifiers,
+enforced structurally at any depth (member-name and value-shape denylists,
 name-spelling-normalized) and exercised per class by the corpus
-(`forbidden_portable_value`). The honest limits are part of the
-contract: identifier-shaped values with the UUID grammar are exempt
-by shape, so the guard is structural, not semantic; a tenant
-identifier encoded as a UUID is not caught by the value-shape arm; quarantined extension bodies are typed as unscanned
-(`extension_unknown_optional_roundtrip` carries the round-trip
-obligation), and portability claims attach only to schema-validated
-content; a producer MUST NOT present a portability pass as a privacy
-guarantee. Federation identity members (`issuer`, `subject`,
-`audience`, `identity_mapping_evidence`) are correlation material only:
-an authority-shaped claim in the evidence block denies
-`nonportable_content`, and possession of a key is never an identity
-claim.
+(`forbidden_portable_value`).
+
+The honest limits are part of the contract: identifier-shaped values with the UUID grammar
+are exempt by shape, so the guard is structural, not semantic; a tenant identifier encoded
+as a UUID is not caught by the value-shape arm; quarantined extension bodies are typed as
+unscanned (`extension_unknown_optional_roundtrip` carries the round-trip obligation), and
+portability claims attach only to schema-validated content; a producer MUST NOT present a
+portability pass as a privacy guarantee.
+
+Federation identity members (`issuer`, `subject`, `audience`, `identity_mapping_evidence`)
+are correlation material only: an authority-shaped claim in the evidence block denies
+`nonportable_content`, and possession of a key is never an identity claim.
 
 ## 19. Positioning: protocol neighbors (informative)
 
-The Agent Blueprint Protocol does not compete with the transport and
-discovery protocols; it completes them. AI Catalog owns discovery,
-verifiable identity, and attestation; A2A owns agent-to-agent tasks;
-MCP owns tools and data. ABP owns the portable CONTRACT layer: the
-artifact that says what an agent is, what it may do (bounds, ceilings),
-what it must prove (evidence), and how a host verifies all of it
-fail-closed without granting authority. A blueprint rides IN A2A task
-metadata and MCP `_meta` (the federation profile proves the carriage);
-a Trust-Manifest-style discovery record can reference a blueprint by
-digest without either protocol subsuming the other. AI Catalog and ABP both
-use detached JWS over JCS. Catalog requires the protected `typ` marker and
-forbids the protected `b64` header, so their signatures are not interchangeable.
+AI Catalog and Agentic Resource Discovery address discovery. A2A defines
+task exchange, and MCP defines access to tools and data. A discovery entry
+can reference a Blueprint digest. The Federation TaskEnvelope carries
+Blueprint and Manifest digest references across native task fields and
+extension metadata.
+
+AI Catalog hashes retrieved bytes for URL artifacts and JCS bytes for inline
+data. Agent Blueprint Protocol content digests use domain separation.
+Both use detached JWS over JCS. Catalog requires a protected `typ` marker
+and forbids the protected `b64` header. Agent Blueprint Protocol signatures
+use `b64=false`. Each format has its own signature verification inputs.
 
 SCITT is IETF work on transparent supply-chain statements; ABP detects
 receipt divergence only against locally held prior receipts and is not a
 transparency service. OASF is an open schema framework for
 agent metadata; ABP's artifact and evidence contracts have a different scope.
+
 WIMSE is IETF work on workload identity across systems; ABP accepts supplied
 keys and never establishes a workload identity. AuthZEN is OpenID Foundation
 work on authorization interoperability; ABP produces non-authorizing evidence.
-AP2 is an open agent payments protocol; ABP's money bound is a magnitude
-constraint and carries no payment authority. The IETF agentproto working group,
-chartered under `charter-ietf-agentproto-01` (approved October 8, 2026), works on
-dialog management for agent interactions, with
-`draft-ietf-agentproto-usecases-requirements-00` (November 20, 2026) as its first
-adopted document. ABP defines a portable contract and evidence layer that is
-independent of dialog management. These are positioning statements,
-not mappings or conformance claims about those projects.
+
+AP2 is an open agent payments protocol; ABP's money bound is a magnitude constraint and
+carries no payment authority. The IETF agentproto working group, chartered under
+`charter-ietf-agentproto-01` (approved October 8, 2026), works on dialog management for
+agent interactions, with `draft-ietf-agentproto-usecases-requirements-00` (November 20,
+2026) as its first adopted document. ABP defines a portable contract and evidence layer
+that is independent of dialog management.
+
+These are positioning statements, not mappings or conformance claims about those projects.
 
 ## 20. Registry considerations
 
@@ -1377,14 +1295,15 @@ contracts of existing calls:
 Within the major, the error-code set and each code's meaning MUST remain
 unchanged. `ErrorCode` is closed for all of 1.x. A new mechanism MUST reuse
 an existing code whose meaning fits; otherwise it waits for the next major.
-Inputs certified under a released census MUST keep their verdicts at the
-same verification-semantics version. A security correction or registry
-change that moves a verdict MUST increment that version and declare it
-in the release history, recording prior-census equivalence or divergence
-as specified in section 7. Artifact member sets and signed-byte formats
-for existing revisions, and the format of every released results document,
-claim, and corpus, MUST remain unchanged. New inputs under a new revision
-do not reinterpret earlier revisions.
+
+Inputs certified under a released census MUST keep their verdicts at the same
+verification-semantics version. A security correction or registry change that moves a
+verdict MUST increment that version and declare it in the release history, recording
+prior-census equivalence or divergence as specified in section 7. Artifact member sets and
+signed-byte formats for existing revisions, and the format of every released results
+document, claim, and corpus, MUST remain unchanged.
+
+New inputs under a new revision do not reinterpret earlier revisions.
 
 The reference distributions retain Node 24, Elixir 1.19, OTP majors 27,
 28, and 29, and TypeScript 5.0.2 as their runtime and compiler floors
@@ -1392,14 +1311,15 @@ throughout 1.x. Added Node, OTP, and Elixir versions expand support; they
 never raise those floors. The contributor OTP gate is separate from the
 shipped library requirements.
 
-Consumer compatibility follows the declared open and closed surfaces:
-error codes support exhaustive handling; notices, evidence surfaces, check
-kinds, detail variants, and returned signature algorithm and purpose names
-are open. Consumers look up known names and retain a default branch; an
-unknown entry establishes no familiar fact. Elixir struct matches select
-only fields used. Release-manifest readers ignore unknown additive members
-but never an unknown equivalence claim. Any unknown nonzero harness exit
-is failure. These rules add no host authorization or execution requirement.
+Consumer compatibility follows the declared open and closed surfaces: error codes support
+exhaustive handling; notices, evidence surfaces, check kinds, detail variants, and
+returned signature algorithm and purpose names are open. Consumers look up known names and
+retain a default branch; an unknown entry establishes no familiar fact. Elixir struct
+matches select only fields used. Release-manifest readers ignore unknown additive members
+but never an unknown equivalence claim.
+
+Any unknown nonzero harness exit is failure. These rules add no host authorization or
+execution requirement.
 
 ## 21. References
 

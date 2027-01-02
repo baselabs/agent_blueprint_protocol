@@ -1,18 +1,24 @@
 # 0001: compiled-in extension registry
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
+Protocol implementers use one compiled registry for protocol-owned extension identities.
+
+Status: Accepted
+
 ## Decision
 
-The release ships only the protocol's federation registrations:
+The initial compiled registry lists two federation registrations.
 `io.github.baselabs/federation` is critical and active;
 `com.example/federation` is critical and deprecated. Both pin the protocol's
 federation schema. The deprecated spelling remains supported throughout 1.x.
 Product and third-party registrations are supplied by the host through
 negotiation support, with the schema documents the host holds.
+
+The compiled registry also carries the active critical procedure
+registration. See [procedure identity](0022-procedure-identity.md) for
+the later decision.
 
 `spec/registry/registry.json` is the canonical source for shipped entries.
 Elixir and TypeScript compile equivalent data into their libraries. Runtime

@@ -137,7 +137,11 @@ defmodule AgentBlueprintProtocol.Evidence do
 
   @spec build(keyword() | map()) :: {:ok, t()} | {:error, Error.t()}
   @doc """
-  Creates an Evidence value from validated check results and facts.
+  Constructs an Evidence value from caller-supplied fields.
+
+  The struct alone establishes no verification provenance. Read evidence
+  returned by a verification call for the inputs you checked. See
+  [reading evidence](../../documentation/how-to/reading-evidence.md).
 
   ## Example
 

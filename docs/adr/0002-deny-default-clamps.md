@@ -1,19 +1,22 @@
 # 0002: deny-default protected-bound clamps
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
 
+Host integrators choose whether to acknowledge narrowing of a protected bound.
+
+Status: Accepted
+
 ## Context
 
-The bounds algebra meets three sources (Blueprint declared, Deployment
-host-side, host live policy). Operational bounds narrow freely with
-evidence. Protected bounds (classification and disclosure ceilings,
-authority/approval/effect-impact traits) encode obligations. An
-"acknowledge and narrow" default would let a portable artifact or a
-deployment silently under-state an obligation; the privilege-escalation
-direction is exactly the quiet failure.
+The bounds algebra meets three sources (Blueprint declared, Deployment host-side, host
+live policy). Operational bounds narrow freely with evidence. Protected bounds
+(classification and disclosure ceilings, authority/approval/effect-impact traits) encode
+obligations.
+
+An "acknowledge and narrow" default would let a portable artifact or a deployment silently
+under-state an obligation; the privilege-escalation direction is exactly the quiet
+failure.
 
 ## Decision
 

@@ -1,5 +1,8 @@
 # Registry operations process
 
+Registry maintainers and host implementers use this process to register
+extensions and manage their lifecycle.
+
 The shipped registry contains the protocol-owned federation and procedure registrations.
 `registry.json` is its canonical source; the compiled Elixir and TypeScript
 forms are bound to it by the registry equality check. Product and third-party
@@ -46,14 +49,15 @@ The registry carries published facts, never authority.
 
 A namespace carried as an MCP `_meta` key follows the grammar in
 [MCP revision 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic#_meta).
-This registry requires at least two prefix labels. Each begins with a
-lowercase letter, ends with a lowercase letter or digit, and permits
-lowercase letters, digits, and hyphens inside. The nonempty name begins and
-ends with a lowercase letter or digit; its interior also permits lowercase
-letters, digits, hyphens, underscores, and dots. These lowercase and
-two-label restrictions are stricter than the MCP grammar. A prefix whose second label is `mcp` or `modelcontextprotocol` is
-reserved. The registry equality gate checks registrations; artifact
-decoding retains its revision 1 namespace grammar.
+
+This registry requires at least two prefix labels. Each begins with a lowercase letter,
+ends with a lowercase letter or digit, and permits lowercase letters, digits, and hyphens
+inside. The nonempty name begins and ends with a lowercase letter or digit; its interior
+also permits lowercase letters, digits, hyphens, underscores, and dots. These lowercase
+and two-label restrictions are stricter than the MCP grammar. A prefix whose second label
+is `mcp` or `modelcontextprotocol` is reserved.
+
+Artifact decoding retains its revision 1 namespace grammar.
 
 ## Federation namespace
 

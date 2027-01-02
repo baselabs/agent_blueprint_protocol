@@ -67,19 +67,9 @@ defmodule AgentBlueprintProtocol.Reconcile do
 
     This module does not authorize operations.
 
-    ## Example
-
-    ```elixir
-    {:ok, host_bounds} = AgentBlueprintProtocol.BoundsAlgebra.BoundSet.new(%{max_tokens: 1000})
-    support = %AgentBlueprintProtocol.Negotiation.Support{revisions: MapSet.new([1]), core_fields: MapSet.new([])}
-    %AgentBlueprintProtocol.Reconcile.Inputs{
-      host_bounds: host_bounds,
-      support: support,
-      keys: [],
-      protected_clamp: :acknowledge,
-      observations: %AgentBlueprintProtocol.Deployment.Observations{}
-    }
-    ```
+    Supply all thirteen bounds in the host set. The
+    [host integration guide](../../documentation/how-to/host-integration.md)
+    shows the full input construction and when to supply procedure inputs.
     """
     @moduledoc since: "1.0.0"
 

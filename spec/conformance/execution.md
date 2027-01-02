@@ -19,6 +19,7 @@ Subsequent requests have exactly `{id, surface, input}`. They never carry
 [runner contract](runner.md). An adapter resolves sidecars and schema files
 from the corpus it identified at handshake. Requests arrive sorted by case
 id. The adapter MUST emit exactly one `{id, result}` line in request order.
+
 `result` is the complete projection specified by the runner contract, never
 a boolean comparison with an answer supplied by the harness. Requests can
 be pipelined. EOF on stdin ends the run; the adapter MUST drain its responses

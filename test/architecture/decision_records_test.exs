@@ -46,7 +46,8 @@ defmodule AgentBlueprintProtocol.Architecture.DecisionRecordsTest do
       prefix = number |> Integer.to_string() |> String.pad_leading(4, "0")
       assert String.starts_with?(Path.basename(path), prefix <> "-"), path
       source = File.read!(path)
-      assert Regex.match?(~r/\A# #{prefix}: [^\n]+\n\nStatus: [^\n]+\n/, source), path
+      assert Regex.match?(~r/\A# #{prefix}: [^\n]+\n/, source), path
+      assert Regex.match?(~r/^Status: [^\n]+$/m, source), path
       assert length(Regex.scan(~r/^Status:/m, source)) == 1, path
     end
   end

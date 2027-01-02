@@ -456,7 +456,8 @@ defmodule AgentBlueprintProtocol.Blueprint do
   ## Example
 
   ```elixir
-  AgentBlueprintProtocol.Blueprint.digest_covered?("model_policy")
+  AgentBlueprintProtocol.Blueprint.digest_covered?("blueprint_id") == true
+  AgentBlueprintProtocol.Blueprint.digest_covered?("signatures") == false
   ```
   """
   @doc since: "1.0.0"

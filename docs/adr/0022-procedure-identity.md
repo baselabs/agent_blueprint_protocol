@@ -1,9 +1,11 @@
 # 0022: Procedure identity as a critical extension
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Host developers use a critical Manifest extension to check procedure identity.
+
+Status: Accepted
 
 ## Decision
 
@@ -34,5 +36,6 @@ documents use `invalid_constraint` where a more specific structural code
 does not apply. A child Deployment with a wrong digest uses `digest_mismatch`.
 The `compatibility_*` results from this stage retain their revision 1 triggers
 and subjects for comparing observed builds with `build_identities`.
+
 The new conformance cases extend the census under core revision 1 and retain
 the closed error vocabulary and prior certified verdicts.

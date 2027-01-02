@@ -1,9 +1,11 @@
 # 0019: runtime boundary
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Host developers embed an inert verifier with caller-owned inputs.
+
+Status: Accepted
 
 ## Context
 
@@ -22,9 +24,9 @@ The package is an inert verification library:
   development and test and is not loaded at runtime. Canonicalization,
   digests, JSON decoding and signature verification are implemented in the
   package over `:crypto`.
-- No library module touches the filesystem. The conformance command line
-  (the escript and its main module) is the one exception: it reads the corpus
-  directory a user names.
+- File reads are caller-directed. The conformance command reads the named
+  corpus directory. `PackageContents.verify/3` reads the named installed
+  package root, as described in [package contents identity](0023-package-contents-identity.md).
 - It verifies and never signs. No function accepts private key material and
   no structure holds it.
 - The caller owns every input the decision depends on: the bytes, the
@@ -36,7 +38,8 @@ rules over the compiled code, so an aliased or indirect call cannot hide.
 
 ## Consequences
 
-- A host can call any public function from any process without starting the
-  package or granting it file or network access.
+- A host can call the library without starting an application or granting it
+  network access. Grant read access to the selected tree for package contents
+  verification.
 - Producing and signing artifacts is host work, described in the
   [producer surface](0008-producer-surface.md) record.

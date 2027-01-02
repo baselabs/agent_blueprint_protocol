@@ -1,9 +1,11 @@
 # 0003: detached JWS signature envelope
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Verifier implementers use detached JWS to check artifact signatures with trusted keys.
+
+Status: Accepted
 
 ## Context
 
@@ -20,22 +22,15 @@ unencoded detached payload. Payload = JCS(signed_attributes) carrying
 protected header `{alg: Ed25519, kid, crit: ["b64"], b64: false}`:
 A2A §8.4-aligned, verifiable by stock JOSE libraries.
 
-Ed25519 only. The normative algorithm succession rule is protocol §6. The package verifies only:
-never signs, never accepts a private key on any public function
-(three-way architecture gate: banned parameter names, banned
-`:crypto.sign` call sites, plus a beam census that resolves every remote
-call with aliases expanded; no spelling hides). No key discovery, no
-fetch, no trust selection: hosts supply trusted keys.
+The package verifies Ed25519 using caller-supplied trusted public keys.
+Protocol section 6 defines algorithm succession.
 
 ## Consequences
 
 Because `content_digest` is inside the signed attributes and the digest
 covers revision, identity, extensions, and required fields, signatures
 cannot be lifted across artifacts, revisions, or purposes; `key_id`
-blocks key substitution. Small-order Ed25519 keys reject. The sign-path
-ban makes the package structurally unusable as a signing oracle. Red
-proofs: the verify-only gate reds on each banned form (parameter,
-source call, beam census).
+blocks key substitution. Verifiers reject small-order Ed25519 keys.
 
 ## Identifier compatibility
 

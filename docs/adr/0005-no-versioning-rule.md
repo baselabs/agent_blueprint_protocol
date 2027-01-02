@@ -1,23 +1,25 @@
 # 0005: no version tokens in identifiers
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Protocol implementers keep version tokens out of stable identifiers.
+
+Status: Accepted
 
 ## npm distribution axis
 
 The npm kit (the verifier's compiled distribution; published as
 `@agent-blueprint-protocol/verifier`) carries its own package semver. That is a FIFTH
-permitted version axis under one binding: the kit version MUST equal
-the Hex package version at every release (a single release line, two
-registries). Enforced mechanically by the version-sync gate in the
-agreement script: the npm metadata's `version` == `mix.exs` `@version`,
-seeded-red on a one-side bump. Dist-tags exist only as npm registry
-plumbing (`latest`); they name no durable identity. The kit's machine
-identity remains the embedded corpus digest, asserted equal to the
-release-certified digest, versioned by digest, never by name, like
-every other axis in this inventory.
+permitted version axis under one binding: the kit version MUST equal the Hex package
+version at every release (a single release line, two registries). Enforced mechanically by
+the version-sync gate in the agreement script: the npm metadata's `version` == `mix.exs`
+`@version`, seeded-red on a one-side bump.
+
+Dist-tags exist only as npm registry plumbing (`latest`); they name no durable identity.
+The kit's machine identity remains the embedded corpus digest, asserted equal to the
+release-certified digest, versioned by digest, never by name, like every other axis in
+this inventory.
 
 ## Release identity consumer contract
 
@@ -44,6 +46,7 @@ Precedence: `protocol_revision` governs what artifacts may say (the wire
 axis); `verification_semantics_version` governs what the verifier
 concludes about previously-certified inputs (the computation axis); Hex
 semver, git tags, and the manifest version govern the release identity.
+
 The axes are independent; one event (for example an optional→critical
 registry flip, which requires a revision increment) may move more than
 one at once; none may be derived from another.

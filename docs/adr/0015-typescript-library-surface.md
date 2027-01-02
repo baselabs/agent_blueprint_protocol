@@ -1,9 +1,11 @@
 # 0015: TypeScript library surface
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+TypeScript developers import the verification functions from the package root.
+
+Status: Accepted
 
 ## Context
 

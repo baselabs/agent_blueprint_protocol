@@ -1,9 +1,11 @@
 # 0021: Federation mapping identity
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Federation implementers pin the identity of the carrier mapping when exact agreement is required.
+
+Status: Accepted
 
 ## Context
 
@@ -22,6 +24,7 @@ A producer carries the digest as an identity in the existing signed
 receiver can require an exact identity match in that list. Verification
 checks the pin after the signature, envelope binding, terminal commitment
 and addressing checks, and before conflict and freshness checks.
+
 An unmatched pin denies with `compatibility_entry_missing` on
 `["compatibility_reference"]`.
 

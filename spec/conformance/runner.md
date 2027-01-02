@@ -29,20 +29,22 @@ The index MUST be canonical JSON. Integrity checks MUST reject an incorrect
 index digest, registry mismatch, differing file set in either direction,
 incorrect raw file hash, duplicate case id, inconsistent file or total count,
 invalid case, unbound raw sidecar, or incomplete applicability floor.
+
 An empty corpus MUST NOT pass. Prior-census mode suspends only the current
 registry and current applicability-floor coupling; the prior index's own
 integrity, counts, classes, and cell counts remain enforced.
 
-`index.schema.json` and `case-file.schema.json` define the shared shapes.
-Each case MUST also validate against its `<surface>.schema.json` document
-(with dots replaced by hyphens). These separate validation layers keep each
-schema within the protocol's bounded schema complexity limit. The successful
-reconcile `evidence` member additionally validates against `evidence.schema.json`;
-its `inputs.support` member, when present, validates against `support.schema.json`. All use the
-2020-12 vocabulary subset in the protocol; the dialect is supplied by the
-caller rather than a `$schema` annotation. The schemas live in this spec
-tree, outside the corpus file census, so introducing format documentation
-does not invalidate a prior corpus's exact file set.
+`index.schema.json` and `case-file.schema.json` define the shared shapes. Each case MUST
+also validate against its `<surface>.schema.json` document (with dots replaced by
+hyphens). These separate validation layers keep each schema within the protocol's bounded
+schema complexity limit. The successful reconcile `evidence` member additionally validates
+against `evidence.schema.json`; its `inputs.support` member, when present, validates
+against `support.schema.json`.
+
+All use the 2020-12 vocabulary subset in the protocol; the dialect is supplied by the
+caller rather than a `$schema` annotation. The schemas live in this spec tree, outside the
+corpus file census, so introducing format documentation does not invalidate a prior
+corpus's exact file set.
 
 A case file has format `agent-blueprint-protocol-conformance-cases` and a
 `cases` array. Each case has string `id`, `surface`, `class`, object `input`,
@@ -89,15 +91,15 @@ nullable decoder override object; wrong shapes reach the bounds denial.
 `federation_envelope`, `signature`, `extension_schema`, `extension_registry`,
 `conformance_report`, or `corpus_index`.
 
-Support members: `revisions` (integer array, default `[1]`), `core_fields`
-(string array, default empty), `registry` (namespace-to-entry object),
-`schemas` (namespace-to-schema object). Registry-entry members: `owner`
-string, `criticality` string, `state` string, nullable `schema_digest` and
-`a2a_uri` strings, nullable integer `promoted_at_revision`. Absent overrides
-use the compiled registry. A host-supplied entry resolves a namespace absent
-from the compiled registry. For compiled entries, an override changes only
-lifecycle state; criticality and schema digest remain compiled. Held schemas
-must match the resolved entry's digest pin.
+Support members: `revisions` (integer array, default `[1]`), `core_fields` (string array,
+default empty), `registry` (namespace-to-entry object), `schemas` (namespace-to-schema
+object). Registry-entry members: `owner` string, `criticality` string, `state` string,
+nullable `schema_digest` and `a2a_uri` strings, nullable integer `promoted_at_revision`.
+Absent overrides use the compiled registry. A host-supplied entry resolves a namespace
+absent from the compiled registry.
+
+For compiled entries, an override changes only lifecycle state; criticality and schema
+digest remain compiled. Held schemas must match the resolved entry's digest pin.
 
 Bound maps use the thirteen names in the protocol. Costs are
 `{amount,currency}`; classification is `{ordinal,markers}`; other protected
@@ -109,33 +111,26 @@ marker, followed by codecs; it does not select a raw-file-only input.
 Federation codec inputs, in precedence order, are strings `from_a2a_state`,
 `to_a2a_state`, `from_mcp_state`, `to_mcp_state`, then objects
 `from_a2a_carrier`, `from_mcp_carrier`. Byte inputs take precedence over codecs.
+
 Receiving-context members are `keys` (as above), nullable `issuer`, `subject`,
 `audience` strings, nullable `issuer_key_sets` (issuer-to-key-array object),
 nullable `mapping_identity` string, nullable `created_after`, `created_before` timestamp strings, and
 `prior_receipts` (array of string `task_identity`, `terminal_state`,
 `commitment` objects). These are inputs to existing receipt checks only.
 
-Import `inputs` members: `host_bounds`, `support`, `keys` as above;
-`protected_clamp` selects deny or acknowledge; `observations` has `now`,
-which is null or a calendar-valid whole-second Z-form timestamp string
-(`YYYY-MM-DDTHH:MM:SSZ`), nullable integer `max_attestation_age_ms`, and `observed`, a map from
-logical operation to descriptor digest. The runner parses canonical bytes
-without running standalone artifact validation before the composed pass,
-so negotiation, structure, portability, signatures, binding, and bounds
-retain their pinned order. The evidence has protocol revision, both digests,
-ordered `checks` (`surface`, member-path `subject`, boolean `verified`, typed
-`detail`), `effective_bounds`, ordered `clamps`, retained optional namespaces,
-and ordered, deduplicated `not_verified`. A clamp has `field`, `class`, `unit`,
-`requested`, `effective`, `source`, and `acknowledged`. Signature detail is
-`{key_ids:[...]}` or `no_signatures_present`; binding detail has string arrays
-`checked` and `not_verified`; digest detail is a tagged digest; other details
-are null, `retained`, or `quarantined`, or procedure-specific detail.
+Import `inputs` members: `host_bounds`, `support`, `keys` as above; `protected_clamp` selects deny or acknowledge; `observations` has `now`, which is null or a calendar-valid whole-second Z-form timestamp
+string (`YYYY-MM-DDTHH:MM:SSZ`), nullable integer `max_attestation_age_ms`, and `observed`, a map from logical operation to descriptor digest. The runner parses canonical bytes without running standalone
+artifact validation before the composed pass, so negotiation, structure, portability, signatures, binding, and bounds retain their pinned order. The evidence has protocol revision, both digests, ordered
+`checks` (`surface`, member-path `subject`, boolean `verified`, typed `detail`), `effective_bounds`, ordered `clamps`, retained optional namespaces, and ordered, deduplicated `not_verified`. A clamp has
+`field`, `class`, `unit`, `requested`, `effective`, `source`, and `acknowledged`. Signature detail is `{key_ids:[...]}` or `no_signatures_present`; binding detail has string arrays `checked` and
+`not_verified`; digest detail is a tagged digest; other details are null, `retained`, or `quarantined`, or procedure-specific detail.
 
 The `procedure.verify` inputs and reconcile’s optional `inputs.procedure`
 carry `inventory`, `documents`, `children`, `accepted_profiles`, `attempt`,
 `execution_boundary` and `import_point` as defined by the procedure identity namespace.
 Inventory builds and instances use JSON records. Documents are JSON values
 keyed by commitment. Children are canonical Deployment bytes as text.
+
 `import_point` is `before_send` or `returned`. Procedure evidence projects the
 profile, attempt and execution-boundary commitments, import point, provenance basis,
 assurance, validity, child Deployment digests and checked bindings.
@@ -148,6 +143,7 @@ Negotiation and extension resolution project a nonempty subject for
 `extension_payload_forbidden` and `protocol_revision_unsupported` when one is present. An expected valid
 result has `verdict: valid` and one or more projected fields. Legacy cases
 may pin a subset of the projection. Numbers compare by mathematical value.
+
 Legacy byte fields accept their exact UTF-8 string or base64url spelling.
 A results document always uses base64url for byte-bearing projections.
 
@@ -186,6 +182,7 @@ Before corpus output, stderr has exactly one certification line:
 The label never changes stdout JSON. Readers reject symlinks and nonregular
 files, cap the tree at 1,000 entries and 5,000,000 file bytes, ignore Finder
 metadata, and disclose no unreadable path or contents in their error line.
+
 These corpus file-count and total-byte caps are tooling limits, separate
 from artifact decoder limits. They MAY be raised in a minor release without
 changing artifact limits or earlier corpus identities and claims.

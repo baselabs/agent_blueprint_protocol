@@ -1,9 +1,11 @@
 # 0017: artifacts carry requirements, hosts resolve them
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Artifact authors declare portable requirements that hosts resolve in their own environment.
+
+Status: Accepted
 
 ## Context
 

@@ -1,9 +1,11 @@
 # 0007: two-consumer rule amendment
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Maintainers use independent consumers to decide when a capability belongs in a shared surface.
+
+Status: Accepted
 
 ## Context
 
@@ -15,13 +17,12 @@ own machinery.
 
 ## Decision
 
-Protocol-mechanism members (`protocol_revision`, content digests,
-`required_core_fields`, `extensions`) are the protocol's own machinery
-and are exempt from the two-consumer rule. Everything else keeps the
-rule: a core field requires at least two independently verified
-consumers, or it rides in a registered product extension instead. The
-ceiling vector was ratified as a unit on the execution spec's own
-naming.
+Protocol-mechanism members (`protocol_revision`, content digests, `required_core_fields`,
+`extensions`) are the protocol's own machinery and are exempt from the two-consumer rule.
+Everything else keeps the rule: a core field requires at least two independently verified
+consumers, or it rides in a registered product extension instead.
+
+The ceiling vector was ratified as a unit on the execution spec's own naming.
 
 ## Consequences
 

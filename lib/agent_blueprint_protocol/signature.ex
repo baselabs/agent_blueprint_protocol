@@ -11,7 +11,7 @@ defmodule AgentBlueprintProtocol.Signature do
 
   ## Complete setup
 
-  Run stages 1 to 3 of the [compose and sign guide](compose-and-sign.md#3-sign-both-artifacts-and-reconcile-them)
+  Run stages 1 to 3 of the [compose and sign guide](../../documentation/how-to/compose-and-sign.md#3-sign-both-artifacts-and-reconcile-them)
   to obtain the valid `entry`, `public_key_record`, and `blueprint_digest` used
   below. It constructs and signs both artifacts in memory without a checkout.
   The examples below continue that setup; keys are not printed.
@@ -36,9 +36,8 @@ defmodule AgentBlueprintProtocol.Signature do
 
     ## Example
 
-    ```elixir
-    %AgentBlueprintProtocol.Signature.PublicKey{key_id: "example.key", algorithm: :ed25519, key: <<0::256>>}
-    ```
+    Use the `public_key_record` from the [complete setup](`m:AgentBlueprintProtocol.Signature#module-complete-setup`).
+    A zero-filled key is only a negative test input and cannot verify a signature.
     """
     @moduledoc since: "1.0.0"
 

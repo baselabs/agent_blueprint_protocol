@@ -1,27 +1,10 @@
 # Agent Blueprint Protocol: specification directory
 
-This directory holds the normative specification of the Agent Blueprint
-Protocol (`protocol.md`), kept deliberately self-contained: no build
-tool, package manager, or repository context is needed to read it. The
-license terms for this tree ship beside it (`LICENSE`, `NOTICE`).
-
-## Extraction
-
-The specification is extraction-ready. The two paths that constitute a
-standalone specification tree are this directory and the conformance
-corpus:
-
-```bash
-git filter-repo --path spec/ --path priv/conformance
-```
-
-The result renders with no dangling references: the document cites the
-conformance corpus and the extension registry **by digest** (the pinned
-values inside `priv/conformance/index.json`, which extracts beside this
-tree), never by a repository-relative path that would dangle once
-extracted. The repository's own build asserts this on every run, and
-its continuous-integration workflow re-proves the extraction against
-the filter command above.
+Use this directory to implement the Agent Blueprint Protocol or compare
+a release with its specification. Start with the [normative protocol](protocol.md)
+and keep the conformance corpus with this tree when distributing it.
+The license terms ship beside the specification in [LICENSE](LICENSE)
+and [NOTICE](NOTICE).
 
 ## Release identity chain
 
@@ -39,9 +22,5 @@ Every release pins the specification and its evidence together:
 | compatibility matrix | the certified verdict per prior census digest, replay-certified by the reference implementation's gate |
 | verifier kit identity | the npm kit's name and version, bound to the Hex line |
 
-These values are pinned per release in the reference implementation's
-release metadata and asserted from live state by its release-candidate
-check; a disagreement anywhere in the chain blocks the release. The
-companion release history (one append-only row per release, the
-manifest era onward) is verified against each release tag's actual
-tree by the compatibility gate.
+The release metadata records these values. The companion release history
+has one append-only row per release from the first release with a manifest.

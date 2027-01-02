@@ -1,9 +1,11 @@
 # 0004: federation lanes: A2A primary, MCP draft-tracking
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Carrier implementers use the A2A mapping and track the MCP task transport separately.
+
+Status: Accepted
 
 ## Context
 
@@ -26,6 +28,7 @@ The protocol's federation surface enforces the lossy boundaries:
 unmapped, cancellation is a request never a terminal receipt. Terminal
 Commitments digest the full terminal tuple, and ANY divergence between
 receipts for one task identity denies (`:federation_terminal_conflict`).
+
 Commitment verification compares issuer/subject/audience against the
 receiving context (`:audience_mismatch`). AgentCard signing carries a
 protobuf field-presence pre-normalization on top of JCS, documented so

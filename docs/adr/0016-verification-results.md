@@ -1,9 +1,11 @@
 # 0016: Failure records and evidence
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Verifier implementers return typed denials and explicit evidence of completed checks.
+
+Status: Accepted
 
 ## Context
 

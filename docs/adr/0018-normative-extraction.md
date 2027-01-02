@@ -1,9 +1,11 @@
 # 0018: the normative tree extracts on its own
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Specification maintainers keep the normative tree and companion corpus self-contained.
+
+Status: Accepted
 
 ## Context
 

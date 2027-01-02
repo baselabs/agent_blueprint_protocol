@@ -195,7 +195,13 @@ defmodule AgentBlueprintProtocol.BoundsAlgebra do
     ```elixir
     {:ok, bounds} = AgentBlueprintProtocol.BoundsAlgebra.BoundSet.new(%{max_tokens: 1000})
     sources = %AgentBlueprintProtocol.BoundsAlgebra.Sources{blueprint: bounds, deployment: bounds, host: bounds}
+    {:error, %AgentBlueprintProtocol.Error{code: :missing_ceiling}} =
+      AgentBlueprintProtocol.BoundsAlgebra.intersect(sources)
     ```
+
+    The example deliberately omits bounds. See
+    [host integration](../../documentation/how-to/host-integration.md)
+    for all thirteen bounds.
     """
     @moduledoc since: "1.0.0"
 
@@ -220,11 +226,8 @@ defmodule AgentBlueprintProtocol.BoundsAlgebra do
 
     This module does not authorize operations.
 
-    ## Example
-
-    ```elixir
-    result = %AgentBlueprintProtocol.BoundsAlgebra.Result{effective: %AgentBlueprintProtocol.BoundsAlgebra.BoundSet{bounds: %{}}, clamps: []}
-    ```
+    Read this struct from a successful `AgentBlueprintProtocol.BoundsAlgebra.intersect/1`
+    call. Its example uses three complete sets.
     """
     @moduledoc since: "1.0.0"
 

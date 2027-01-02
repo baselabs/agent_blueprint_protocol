@@ -1,9 +1,11 @@
 # 0023: Package contents identity
 
-Status: Accepted (2026-11-25)
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Package consumers compare installed file identities against a trusted release manifest.
+
+Status: Accepted
 
 ## Context
 
@@ -19,13 +21,14 @@ each from the actual package archive so that file selection belongs to
 the packaging tool and compiled kit files participate. The manifest
 retains the release metadata shared by both packages.
 
-Reuse the specification digest's file frame and add a domain prefix
-that binds the distribution. Omit the embedded release records from
-the file set and define the Hex installer records outside it. A verifier
-receives an explicit installation root and a checksum authenticated by
-the caller. The package contents entry point can traverse and read that
-root. Artifact verification still consumes caller-supplied bytes, and
-the registry is embedded at build time.
+Reuse the specification digest's file frame and add a domain prefix that binds the
+distribution. Omit the embedded release records from the file set and define the Hex
+installer records outside it. A verifier receives an explicit installation root and a
+checksum authenticated by the caller. The package contents entry point can traverse and
+read that root.
+
+Artifact verification still consumes caller-supplied bytes, and the registry is embedded
+at build time.
 
 ## Consequences
 

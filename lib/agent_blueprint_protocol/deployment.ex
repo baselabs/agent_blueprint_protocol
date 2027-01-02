@@ -698,7 +698,10 @@ defmodule AgentBlueprintProtocol.Deployment do
 
   @spec binds?(t(), Blueprint.t()) :: boolean()
   @doc """
-  Reports whether the Deployment names the supplied Blueprint release.
+  Reports whether the bound content digest equals the supplied Blueprint digest.
+
+  Use `verify_binding/3` to also compare the declared Blueprint ID and release
+  number.
 
   ## Example
 

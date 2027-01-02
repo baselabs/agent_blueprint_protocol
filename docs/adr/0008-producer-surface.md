@@ -1,9 +1,11 @@
 # 0008: producer surface policy
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Artifact producers construct and sign artifacts outside the verification facade.
+
+Status: Accepted
 
 ## Decision
 
@@ -15,13 +17,14 @@ guarantee a producer relies on.
 
 ## Member introspection
 
-`Blueprint.members/1`, `Deployment.members/1` and `Federation.members/1`
-return the sorted core member names of a protocol revision, read from the
-same tables the decoders use, so a host can build negotiation support
-without copying the member lists. Revision 1 is supported; another integer
-returns `protocol_revision_unsupported` and a non-integer returns
-`invalid_type`. The TypeScript verifier exports the same lists as
-`blueprintMembers`, `deploymentMembers` and `federationMembers`.
+`Blueprint.members/1`, `Deployment.members/1` and `Federation.members/1` return the sorted
+core member names of a protocol revision, read from the same tables the decoders use, so a
+host can build negotiation support without copying the member lists. Revision 1 is
+supported; another integer returns `protocol_revision_unsupported` and a non-integer
+returns `invalid_type`.
+
+The TypeScript verifier exports the same lists as `blueprintMembers`, `deploymentMembers`
+and `federationMembers`.
 
 Introspection is read only. It adds no facade constructor, and it does not
 make a revision's member set extensible: the closed world of each revision

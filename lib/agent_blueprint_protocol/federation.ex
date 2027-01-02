@@ -145,16 +145,18 @@ defmodule AgentBlueprintProtocol.Federation do
 
   defmodule Mapping.Row do
     @moduledoc """
-    This module provides the row data type for the protocol.
+    A row describes where an A2A carrier and an MCP carrier hold a task field.
 
-    Use it when constructing or inspecting row values.
-
-    This module does not authorize operations.
-
-    ## Example
+    The location strings name native fields or explain where a native
+    equivalent is missing. The verdict identifies a native match, a partial
+    counterpart, or a value carried in the extension.
 
     ```elixir
-    %AgentBlueprintProtocol.Federation.Mapping.Row{}
+    [%{logical_field: "task_identity", verdict: :native} = row | _] =
+      AgentBlueprintProtocol.Federation.mapping()
+
+    true = String.starts_with?(row.a2a_location, "Task.id")
+    true = String.starts_with?(row.mcp_location, "Task.taskId")
     ```
     """
     @moduledoc since: "1.0.0"

@@ -1,9 +1,11 @@
 # 0010: the supported OTP set
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Contributors use the supported OTP set to qualify the Elixir package.
+
+Status: Accepted
 
 ## Decision
 

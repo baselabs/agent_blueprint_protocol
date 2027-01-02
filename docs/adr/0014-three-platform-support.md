@@ -1,9 +1,11 @@
 # 0014: Three-platform support
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Package consumers use the same published artifacts across the supported operating systems.
+
+Status: Accepted
 
 ## Context
 

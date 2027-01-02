@@ -66,7 +66,10 @@ defmodule AgentBlueprintProtocol.Compatibility do
 
   @spec exact?(term()) :: boolean()
   @doc """
-  Reports whether a version spelling identifies one exact version.
+  Reports whether the version in a four-field identity map has exact spelling.
+
+  Pass the `kind`, `name`, `version`, and `digest` keys. This predicate
+  checks version spelling. Build verification also checks identity and digest.
 
   ## Example
 
@@ -76,7 +79,8 @@ defmodule AgentBlueprintProtocol.Compatibility do
     name: "example.package",
     version: "1.2.3",
     digest: "sha-256:example"
-  })
+  }) == true
+  AgentBlueprintProtocol.Compatibility.exact?("1.2.3") == false
   ```
   """
   @doc since: "1.0.0"

@@ -1,9 +1,11 @@
 # 0012: Conformance product
 
-Status: Accepted
-
 <!-- SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
      SPDX-License-Identifier: Apache-2.0 -->
+
+Verifier implementers use a separate corpus and exchange contract for conformance.
+
+Status: Accepted
 
 ## Context
 
