@@ -1,9 +1,8 @@
 # SPDX-FileCopyrightText: BaseLabs Holdings LLC
 # SPDX-License-Identifier: Apache-2.0
 
-# Deploy site/ from the default branch by an owner's dispatch only, the same act
-# as a publication. DevOps dispatches it after the Publish run is read back. No
-# tag or workflow event deploys this site. Deployment stays in Pages' own
+# The release operator dispatches Pages from the default branch after release
+# read-back. No tag or workflow event deploys the site. Pages uses the
 # github-pages environment.
 name: Pages
 

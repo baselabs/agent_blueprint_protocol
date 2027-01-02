@@ -13,9 +13,15 @@ every commit carries a Developer Certificate of Origin sign-off (`git commit -s`
 Install the development tooling declared in `.tool-versions`. For runtime
 and compiler support, see [compatibility](documentation/topics/releases/stability.md).
 
-## Clean-checkout setup
+## Clean-checkout setup on a CI runner
 
-Keep the repository release tags available because compatibility replay checks released versions. Fetch missing tags with `git fetch --tags origin` (and unshallow a shallow checkout first with `git fetch --unshallow origin`). Then prepare both toolchains:
+Build and test on pinned GitHub-hosted runners. On a workstation, use static
+inspection, actionlint, and the shell toolchain reader. Keep bare and scoped
+release tags for compatibility replay. Fetch missing tags with
+`git fetch --tags origin`. Unshallow a shallow checkout first with
+`git fetch --unshallow origin`.
+
+Use these commands on the CI runner.
 
 ```sh
 mix deps.get --check-locked
@@ -46,11 +52,12 @@ mix docs --warnings-as-errors
 mix typescript.guide
 ```
 
-CI builds both consumer packages and runs their own notebook, doctest, Elixir
-snippet, and TypeScript example gates on Linux, macOS, and Windows before a tag,
-then replays every earlier release census and the signed 0.8.x goldens through
-the installed Hex and npm verifiers. The corresponding CI verification after
-`npm run build` is:
+CI builds both packages and runs their notebook, doctest, Elixir snippet,
+and TypeScript example gates on Linux, macOS, and Windows. Compatibility
+replay uses earlier release censuses and signed 0.8.x goldens from Git
+tags.
+
+On the runner, after `npm run build`, verify the exact local archives.
 
 ```sh
 VERSION=$(node scripts/release_artifact_info.mjs version)
@@ -59,40 +66,34 @@ npm pack . --ignore-scripts --pack-destination .
 elixir scripts/verify_release_packages.exs --local package.tar "agent-blueprint-protocol-verifier-$VERSION.tgz"
 ```
 
-Remove the two archives after verification. Local mode consumes those exact
-builds without contacting either package registry and checks the npm archive's
-root files against the checked-out commit. For a published version,
-use `elixir scripts/verify_release_packages.exs --registry VERSION` with that
-release's version. Registry mode checks the Hex API release checksum and npm
-`dist.integrity` before extraction.
-The extracted Hex package supplies all four gates, and both packages supply
-their own example documents. Both modes extract archives in-process and run the
-same gates over the extracted bytes. The replay reads released inputs from the
-checkout's Git tags; keep those tags available in either mode. The Hex package
-also ships `scripts/consumer_examples.exs`, which runs the four package gates
-alone and loads nothing outside the package.
+Local mode checks the npm archive's root files against the checked-out commit
+and uses the two local archives. To replay from published archives, fetch the
+release tags in the source checkout, set `VERSION` to the published version,
+and run this on the CI runner.
+
+```sh
+elixir scripts/verify_release_packages.exs --registry "$VERSION"
+```
+
+Registry mode checks the Hex API release checksum and npm `dist.integrity`
+before extraction. Both modes run the package example gates and compatibility
+replay. The Hex package also ships `scripts/consumer_examples.exs`, which
+runs the four package example gates using only the installed package.
 
 Code fences use only the language as their info string. Mark a non-runnable excerpt with `<!-- fragment -->` on the line directly before its opening fence. The comment stays invisible in rendered documentation; the package example gates skip that block. Any other fence info suffix is an error, even on a marked fragment.
 
 The example gallery and README compare every displayed JSON member with the `priv/examples` file linked in the same section, including signatures. A reading excerpt can select complete top-level members with an `<!-- example-fields: member_name other_member -->` comment directly before its JSON fence; every selected member is compared in full.
 
-To run the corpus from the repository checkout:
+Run `mix conformance.verify` from the repository root on the CI runner.
+It prints a canonical aggregate report. Exit `0` means agreement,
+`1` means disagreement, and `2` means invalid usage or corpus data.
 
-```sh
-mix conformance.verify
-```
+CI runs separate quality partitions for conformance, packages, and analysis.
+The [CI workflow](.github/workflows/ci.yml) lists the commands in each
+partition. The coverage threshold is 100% coverage.
 
-The command prints a canonical aggregate report. Exit `0` means agreement, `1` means disagreement, `2` means invalid usage or corpus data, and `3` means an internal error.
-
-CI runs the complete quality checks with:
-
-```sh
-mix quality
-```
-
-The coverage threshold is 100% coverage.
-
-The build-free publication privacy guard runs separately in the repository's pre-push hook and CI. Both run `elixir scripts/check_public_privacy.exs scripts/public_privacy.json`. The command requires `ABP_PUBLIC_PRIVACY_HMAC_KEY` in its environment. CI supplies it from a repository secret only to that step. Builds and tests need no publication key.
+The pre-push hook and CI apply the publication privacy guard. Builds and
+tests need no publication key.
 
 Regenerate release metadata after specification, corpus, or registry changes with `mix run scripts/generate_release_metadata.exs`.
 
@@ -104,60 +105,39 @@ tag for new source and shared release asset links. Base the changelog's new
 comparison on the previous release's actual tag, end it at the new Hex tag, and
 advance the Unreleased comparison to that tag. Keep earlier comparisons intact.
 
-Maintainers dispatch **Publish** from the default branch with one required input,
-`release_commit`, a full 40-hex lowercase SHA. Publish verifies ancestry,
-a successful `qualified` check on that SHA, matching source versions, and the
-absence of both package-scoped tags and the historical bare tag. Both package
-names must already exist. A final release must pass
-`mix release.promote --check-final` against its candidate.
+The release operator dispatches **Publish** from the default branch with
+one input, `release_commit`. It is the exact 40-character lowercase Git SHA
+reachable from that branch with a successful `qualified` CI check. Publish
+checks matching versions and refuses existing release tags. A final release
+must pass `mix release.promote --check-final` against its candidate.
 
-On `kci/**`, the shared Hex action qualifies the package and ExDoc archives
-against `.github/hex-packages.json`. The docs archive contains a root
-`release.json` naming the package, version, and qualified commit. Publish
-selects the earliest successful qualification on that commit that still
-retains the archives. Its build job uses the `scripts/toolchain.sh` reader,
-builds and inspects the npm archive, and runs the consumer checks against that
-archive and the qualified Hex package.
-
-The `upload` job runs in environment `publish`. It stages missing npm
-versions with npm trusted publishing and provenance. An accepted stage ends
-the run green with the `upload` output `publication` set to `staged` and
-the staged archive's integrity in the job summary, titled "Staged for
-approval"; Hex upload and read-back do not run. A refused stage fails the
-job. After npm approval, dispatch Publish again
-with the same `release_commit`. Publish verifies the served npm bytes and
-exercises the installed verifier before Hex upload.
-
-For Hex, the shared action verifies the qualification artifact and checks
-that the package exists. It uses the BaseLabs organization inventory to
-refuse versions already released for the same OTP application. It plans
-against the served package and docs before exchanging a package-scoped
-token and uploading any missing archives. The organization read key
-`HEX_ORG_KEY_PUBLISH_API_READ` is an environment secret passed only to the
-shared action's upload step. Maintainers configure the trusted publishers
-for `publish.yml` and environment `publish`. The environment admits only the
-default branch; each job runs only when a release owner dispatched it.
+The shared Hex action qualifies the package and ExDoc archives. The docs
+archive carries a root `release.json` with the package, version, and qualified
+commit. Publish checks the retained qualification, builds and checks the npm
+archive, and uploads through environment `publish`.
 
 A second dispatch with the same `release_commit` finishes a held release
-after approval on npmjs.com or Hex. The qualification archives are retained
-for seven days. Requalification after expiry can resume publication only
-if the archives match bytes already served.
+after registry approval. The qualification archives are retained for seven
+days. Any requalification must match package bytes that already serve.
 
-The `read-back` job verifies the served Hex package and docs against the same
-qualification, verifies npm integrity, and assembles `release-assets`. The
-bundle contains both packages, the served
-`agent_blueprint_protocol-<version>-docs.tar.gz`, the standalone verifier,
-`release-manifest.json`, certified results, and SHA256SUMS. Separate jobs
-exercise the published packages on Linux, macOS, and Windows.
+The read-back job checks the served packages and docs, then assembles the
+GitHub release assets. The release operator reads the registries back and
+creates each release at the commit named in the served docs. New tags use
+`baselabs_agent_blueprint_protocol-v<version>` for Hex and
+`baselabs_agent_blueprint_protocol_verifier-v<version>` for npm. Existing bare
+tags remain valid. No workflow creates a release or tag.
 
-No workflow creates a release or tag. Maintainers read both registries back,
-create the new tags `baselabs_agent_blueprint_protocol-v<version>` for Hex and
-`baselabs_agent_blueprint_protocol_verifier-v<version>` for npm at the published
-docs commit, and create each GitHub release from the verified assets. Release
-notes come from the version section of the shipped changelog. Existing bare
-tags remain valid. Pages accepts only `workflow_dispatch` from the default
-branch and uses its own `github-pages` environment.
-No tag push or workflow event starts Pages.
+The release operator dispatches Pages from the default branch after release
+read-back. Pages accepts only `workflow_dispatch` and uses its own
+`github-pages` environment. No tag push or workflow event starts Pages.
+Contributors and agents never publish, tag, deploy, or dispatch workflows.
+
+## Registry changes
+
+Product and third-party registrations live in host support. For a
+protocol-owned registration, follow the
+[registry policy](spec/registry/OPERATIONS.md) and use the
+[registry request form](https://github.com/baselabs/agent_blueprint_protocol/issues/new?template=registry_request.yml).
 
 ## Next steps
 
