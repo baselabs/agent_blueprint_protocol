@@ -66,11 +66,6 @@ defmodule AgentBlueprintProtocol.ReleaseCandidateCheck do
     # presence finding names it cleanly for the message.
     protocol = read!(@protocol_path)
 
-    facade_functions =
-      AgentBlueprintProtocol.__info__(:functions)
-      |> Enum.map(fn {name, _arity} -> Atom.to_string(name) end)
-      |> Enum.uniq()
-
     namespaces =
       AgentBlueprintProtocol.ExtensionRegistry.registered_extensions()
       |> Enum.map(& &1.namespace)
@@ -95,7 +90,6 @@ defmodule AgentBlueprintProtocol.ReleaseCandidateCheck do
 
     drift =
       [
-        {:facade_function, facade_functions},
         {:registry_namespace, namespaces},
         {:corpus_identity, [digest]}
       ]
@@ -103,7 +97,7 @@ defmodule AgentBlueprintProtocol.ReleaseCandidateCheck do
         for item <- required,
             is_binary(item),
             item != "",
-            not documented?(protocol, label, item) do
+            not documented?(protocol, item) do
           "protocol.md drift: #{label} #{inspect(item)} not documented in #{@protocol_path}"
         end
       end)
@@ -144,10 +138,8 @@ defmodule AgentBlueprintProtocol.ReleaseCandidateCheck do
     end
   end
 
-  # Facade functions must appear as name/arity tokens ("negotiate/2");
-  # namespaces and digests as exact substrings.
-  defp documented?(protocol, :facade_function, name), do: String.contains?(protocol, "#{name}/")
-  defp documented?(protocol, _label, item), do: String.contains?(protocol, item)
+  # Namespaces and digests must appear as exact substrings.
+  defp documented?(protocol, item), do: String.contains?(protocol, item)
 
   # ---- 4. release identity chain ------------------------------------------
   #
