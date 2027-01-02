@@ -1218,7 +1218,7 @@ endpoints resolve host-side and are unrepresentable in self-fulfilling artifacts
 The package ships a portable conformance corpus (`priv/conformance/`): 766 cases covering
 every required cell of the 19-surface × 31-class applicability floor, full-registry golden
 artifacts, RFC 8785 number vectors, and deterministic Ed25519 fixtures, at corpus digest
-`sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI`. Corpus identity is the digest of
+`sha-256:LxVnsFSYzoU5CIXSYjMmLWusyYiNuU87h_zQZEUY7x4`. Corpus identity is the digest of
 the domain-separated index, versioned by digest, not by name.
 
 The loader is pure over an in-memory path-to-bytes map and verifies per-file hashes, exact

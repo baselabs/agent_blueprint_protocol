@@ -52,13 +52,13 @@ An [execution adapter](../topics/protocol/glossary.md) reads one JSON object per
 The following transcript was captured while the npm package's harness ran its own `--serve` adapter over its shipped corpus. The handshake request was:
 
 ```json
-{"corpus_digest":"sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI","protocol":"agent-blueprint-protocol-conformance-execution","registry_digest":"sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI","version":1}
+{"corpus_digest":"sha-256:LxVnsFSYzoU5CIXSYjMmLWusyYiNuU87h_zQZEUY7x4","protocol":"agent-blueprint-protocol-conformance-execution","registry_digest":"sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI","version":1}
 ```
 
 The adapter answered:
 
 ```json
-{"corpus_digest":"sha-256:NClk-MPh3jWuEitZxGxikAI43hGe_7bqP9hCrbNdqSI","protocol":"agent-blueprint-protocol-conformance-execution","registry_digest":"sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI","version":1}
+{"corpus_digest":"sha-256:LxVnsFSYzoU5CIXSYjMmLWusyYiNuU87h_zQZEUY7x4","protocol":"agent-blueprint-protocol-conformance-execution","registry_digest":"sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI","version":1}
 ```
 
 The first case request was:
