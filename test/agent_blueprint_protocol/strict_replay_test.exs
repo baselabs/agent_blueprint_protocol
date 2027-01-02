@@ -33,10 +33,12 @@ defmodule AgentBlueprintProtocol.StrictReplayTest do
     Scratch.with_dir("strict-replay", fn root ->
       recipe_path = Path.join(root, "checked.etf")
       scope_path = Path.join(root, "scope.etf")
+      program_path = Path.join(root, "replay.exs")
       File.write!(recipe_path, :erlang.term_to_binary(checked))
       File.write!(scope_path, :erlang.term_to_binary(scope))
 
-      program = """
+      # The Windows launcher is a batch file, which cuts an inline program at its first newline.
+      File.write!(program_path, """
       :ok = Application.load(:agent_blueprint_protocol)
       for module <- Application.spec(:agent_blueprint_protocol, :modules), do: Code.ensure_loaded!(module)
       [recipe_path, scope_path] = System.argv()
@@ -44,14 +46,14 @@ defmodule AgentBlueprintProtocol.StrictReplayTest do
       scope = scope_path |> File.read!() |> :erlang.binary_to_term([:safe])
       {:ok, evidence} = AgentBlueprintProtocol.Reconcile.evidence(checked, scope)
       IO.write(AgentBlueprintProtocol.Digest.to_tagged(evidence.scope.input_digest))
-      """
+      """)
 
       app = Application.app_dir(:agent_blueprint_protocol, "ebin")
 
       assert {out, 0} =
                System.cmd(
                  "elixir",
-                 ["--erl", "+S 2:2", "-pa", app, "-e", program, "--", recipe_path, scope_path],
+                 ["--erl", "+S 2:2", "-pa", app, program_path, recipe_path, scope_path],
                  stderr_to_stdout: true
                )
 
