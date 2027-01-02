@@ -16,7 +16,7 @@ Formatted JSON is for reading, not wire-ready bytes. Download the exact canonica
 
 ## Echo Blueprint
 
-[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/echo-blueprint.json).
+[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/priv/examples/echo-blueprint.json).
 
 This Blueprint declares one read capability, one input port, one output port, and operational ceilings. Its cost amount is expressed in millionths of USD.
 
@@ -122,7 +122,7 @@ bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples
 
 ## Echo Deployment Manifest
 
-[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/echo-deployment.json).
+[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/priv/examples/echo-deployment.json).
 
 This manifest records environment-specific bindings and bounds for the echo Blueprint.
 
@@ -258,7 +258,7 @@ bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples
 
 ## Signed Blueprint
 
-[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/signed-blueprint.json).
+[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/priv/examples/signed-blueprint.json).
 
 This example adds a signature entry to the echo Blueprint. Use it to
 inspect the signature envelope. For a signature check with a matching
@@ -302,7 +302,7 @@ This shipped signature uses the accepted `EdDSA` header spelling. The [compose g
 
 ## Extension Blueprint
 
-[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/extension-blueprint.json).
+[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/priv/examples/extension-blueprint.json).
 
 This example carries an optional classification-labels namespace in the extension member.
 
@@ -333,7 +333,7 @@ bytes = File.read!(Application.app_dir(:agent_blueprint_protocol, "priv/examples
 
 ## Federation TaskEnvelope
 
-[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/priv/examples/federation-envelope.json).
+[Download the exact canonical file](https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/priv/examples/federation-envelope.json).
 
 This decode-only TaskEnvelope shows task identity, state, and receipt
 members. The receipt signature is an all-zero placeholder. The code below

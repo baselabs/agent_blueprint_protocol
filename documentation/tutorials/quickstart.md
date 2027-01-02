@@ -23,7 +23,7 @@ Replace the generated `deps/0` function with:
 <!-- fragment -->
 ```elixir
 defp deps do
-  [{:agent_blueprint_protocol, "~> 1.6.0-rc.1"}]
+  [{:agent_blueprint_protocol, "~> 1.7.0-rc.1"}]
 end
 ```
 

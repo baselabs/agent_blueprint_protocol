@@ -2,7 +2,7 @@
 livebook:{"persist_outputs":true}
 -->
 
-[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/docs/livebooks/abp-walkthrough.livemd)
+[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/documentation/tutorials/livebooks/abp-walkthrough.livemd)
 
 # Agent Blueprint Protocol walkthrough
 
@@ -25,7 +25,7 @@ supplies the example and corpus files.
 The first cell installs the published package. Resources are read from the installed application with `Application.app_dir/2`.
 
 ```elixir
-Mix.install([{:agent_blueprint_protocol, "== 1.6.0-rc.1"}])
+Mix.install([{:agent_blueprint_protocol, "== 1.7.0-rc.1"}])
 ```
 
 This cell checks that the installed application includes its example artifacts.

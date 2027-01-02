@@ -2,7 +2,7 @@
 livebook:{"persist_outputs":true}
 -->
 
-[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/docs/livebooks/producing-artifacts.livemd)
+[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/documentation/tutorials/livebooks/producing-artifacts.livemd)
 
 # Producing artifacts
 
@@ -23,7 +23,7 @@ supplies the example and corpus files.
 The first cell installs the published package. Resources are read from the installed application with `Application.app_dir/2`.
 
 ```elixir
-Mix.install([{:agent_blueprint_protocol, "== 1.6.0-rc.1"}])
+Mix.install([{:agent_blueprint_protocol, "== 1.7.0-rc.1"}])
 ```
 
 Locate the shipped examples from the installed package or the current source checkout.
@@ -394,8 +394,8 @@ With Node.js 24 or newer, change to the directory printed by the export cell
 and check the two artifact files.
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact blueprint.json
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact deployment.json
+npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact blueprint.json
+npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact deployment.json
 ```
 
 Both commands print a valid artifact report and exit `0`. Use the

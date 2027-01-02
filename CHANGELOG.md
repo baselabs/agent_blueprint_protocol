@@ -10,6 +10,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0-rc.1] - 2027-01-02
+
+The 1.6.0 line has no final release. This candidate includes the changes
+from its candidate.
+
+### Added
+
+- Add checked Blueprint and Deployment snapshots, scoped signature checks,
+  strict import, and scoped import evidence in Elixir and TypeScript.
+- Check required host semantics, release and lifecycle pins, observed builds,
+  per-operation bindings and authoritative recovery. Acknowledge only
+  specific omissions permitted by the host.
+- Add opt-in protocol revision 2 with adapter schema linkage and per-call
+  model limits. Check calls before sending and on return, and compare
+  proposed run steps with host-supplied usage.
+- Add checked Procedure inventories and commitments that cover attempt,
+  execution boundary and phase. Expose `Procedure.namespace/0` and
+  `procedureNamespace()`.
+- Export the npm schema-instance and predicate validation helpers. Add
+  conformance cases for exact text, percent-encoded schema references,
+  output byte ceilings, digest domains and partial binding.
+
+### Changed
+
+- Set verification semantics to 6. Advance the public corpus to 766 cases.
+- Keep the earlier import calls available and document their migration to
+  checked APIs.
+- Organize the Hex documentation under `documentation/` and ship the
+  usage rules and five Livebooks there. Update the package file declaration,
+  public examples, provenance guide, contributor guide and source links.
+- Add SPDX licensing information across the repository and ship the
+  corresponding license text.
+- Run qualification on pinned GitHub-hosted runners. Qualify the package
+  and documentation archives before publication, and verify archive identity
+  on registry read-back.
+
+### Fixed
+
+- Percent-decode local schema references before interpreting JSON Pointer
+  tokens.
+- Refuse incomplete corpus reports, compare text projections exactly, and
+  return disagreement status when `--results` writes a disagreeing result.
+- Report the empty npm build inventory at `["build_identities"]`, enforce
+  the canonical byte ceiling during output and report incomplete bindings
+  as incomplete.
+
+### Security
+
+- Update the locked `yaml_elixir` dependency to 2.14.0 for the alias
+  expansion advisory.
+
 ## [1.6.0-rc.1] - 2026-12-01
 
 ### Added
@@ -1310,7 +1361,8 @@ second-language verifier.
   raise. Multi-failure reasons follow a fixed canonical keyword order
   (mirrored for the TS verifier).
 
-[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.6.0-rc.1...HEAD
+[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.7.0-rc.1...HEAD
+[1.7.0-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.6.0-rc.1...baselabs_agent_blueprint_protocol-v1.7.0-rc.1
 [1.6.0-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.5.1-rc.1...baselabs_agent_blueprint_protocol-v1.6.0-rc.1
 [1.5.1-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0...baselabs_agent_blueprint_protocol-v1.5.1-rc.1
 [1.5.0]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0-rc.1...v1.5.0

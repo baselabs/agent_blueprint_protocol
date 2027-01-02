@@ -22,16 +22,16 @@ The Hex and npm packages carry the same complete version, including prerelease i
 
 <!-- fragment -->
 ```elixir
-{:agent_blueprint_protocol, "== 1.6.0-rc.1"}
+{:agent_blueprint_protocol, "== 1.7.0-rc.1"}
 ```
 
 Install the exact release from npm:
 
 ```sh
-npm install @agent-blueprint-protocol/verifier@1.6.0-rc.1
+npm install @agent-blueprint-protocol/verifier@1.7.0-rc.1
 ```
 
-Use `~> 1.6.0-rc.1` when later compatible 1.6 patches are acceptable, and use the resolved lockfile version for identity comparisons.
+Use `~> 1.7.0-rc.1` when later compatible releases are acceptable, and use the resolved lockfile version for identity comparisons.
 
 ## Release identity
 
@@ -165,7 +165,7 @@ Replace deep imports using this table.
 | `dist/verifier/corpus.js`: `load` | `loadCorpus` |
 | `dist/verifier/runner.js`: `run` | `runCorpus` |
 | `dist/verifier/report.js`: `build` | `buildReport` with `(corpus, results)` returns the aggregate report as a `Result<Report>`. |
-| `dist/verifier/report.js`: `toBytes` | No package-root byte encoder. Use `npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --corpus <dir> > report.json` for canonical aggregate-report bytes. |
+| `dist/verifier/report.js`: `toBytes` | No package-root byte encoder. Use `npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --corpus <dir> > report.json` for canonical aggregate-report bytes. |
 
 `buildResultsDocument(corpus)` builds the separate per-case results document, not the aggregate report. `JSON.stringify(report.value)` is JSON but does not guarantee canonical report bytes.
 

@@ -53,8 +53,8 @@ end
 Use Node.js 24 or newer. Run these commands from the export directory. They read the named files and print canonical JSON reports on stdout (without a trailing newline):
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact blueprint.json
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact deployment.json
+npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact blueprint.json
+npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact deployment.json
 ```
 
 Use the filenames saved by the [producer walkthrough](compose-and-sign.md), or substitute your build outputs. A valid report has `format: "agent-blueprint-protocol-artifact-report"`, `verdict: "valid"`, and `kind: "blueprint"` or `"deployment"`. Invalid reports have `verdict: "invalid"` and each decoder's denial code. Treat every nonzero status as failure.
@@ -79,8 +79,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npx --yes @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact blueprint.json
-      - run: npx --yes @agent-blueprint-protocol/verifier@1.6.0-rc.1 --artifact deployment.json
+      - run: npx --yes @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact blueprint.json
+      - run: npx --yes @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact deployment.json
 ```
 
 If your project generates artifacts, run its producer build before these checks. An artifact check needs the actual output files.
@@ -168,7 +168,7 @@ The command writes the canonical results document to standard output and a corpu
 From the repository root, run the npm CLI against the repository corpus:
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --results --corpus ./priv/conformance > results.json
+npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --results --corpus ./priv/conformance > results.json
 ```
 
 The results document has the format name, corpus and registry digests, and one result row per case. It contains no implementation identity.
@@ -205,7 +205,7 @@ The [runner contract](../../spec/conformance/runner.md) defines result projectio
 Copy the corpus to `./conformance` from `node_modules/@agent-blueprint-protocol/verifier/dist/corpus/` or the release asset's `conformance/` directory. Then run the npm harness with the adapter executable after `--`, replacing `./example-adapter` with the implementation's adapter.
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 conformance run --corpus ./conformance --results results.json -- ./example-adapter
+npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 conformance run --corpus ./conformance --results results.json -- ./example-adapter
 ```
 
 The harness compares the adapter's complete result projections. It writes a results document after a clean run.

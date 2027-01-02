@@ -427,7 +427,7 @@ console.log(blueprint.value.length, deployment.value.length, federation.value.le
 Run the installed verifier against its embedded corpus:
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.6.0-rc.1
+npx @agent-blueprint-protocol/verifier@1.7.0-rc.1
 ```
 
 The command prints an aggregate report. If it exits `2` because the embedded
@@ -437,7 +437,7 @@ and the key file for verifying terminal receipts.
 
 ## Package-root reference
 
-All fallible functions below return `Result<T>`. `procedureNamespace()` returns a string directly. On denial, read `error.code` and the value-free `error.subject` path; never read `value` before checking `ok`. Parameters are required unless a default is shown. Read-only types describe data, not permission. The source contracts are [facade.ts](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/verifier/facade.ts) and [index.ts](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.6.0-rc.1/verifier/index.ts).
+All fallible functions below return `Result<T>`. `procedureNamespace()` returns a string directly. On denial, read `error.code` and the value-free `error.subject` path; never read `value` before checking `ok`. Parameters are required unless a default is shown. Read-only types describe data, not permission. The source contracts are [facade.ts](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/verifier/facade.ts) and [index.ts](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/verifier/index.ts).
 
 | Export and signature (outer return is `Result<…>`) | Inputs, defaults, and success value |
 |---|---|
@@ -611,7 +611,7 @@ assert.deepEqual(mismatch?.result, {verdict: "invalid", code: "invalid_type"});
 console.log(report.value.agreement, document.value.results.length === run.value.flat().length);
 ```
 
-To write canonical results, use `npx @agent-blueprint-protocol/verifier@1.6.0-rc.1 --results --corpus node_modules/@agent-blueprint-protocol/verifier/dist/corpus > results.json`. `JSON.stringify(document.value)` produces JSON but is not a canonical-byte guarantee.
+To write canonical results, use `npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --results --corpus node_modules/@agent-blueprint-protocol/verifier/dist/corpus > results.json`. `JSON.stringify(document.value)` produces JSON but is not a canonical-byte guarantee.
 
 ## Upgrading
 
