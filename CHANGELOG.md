@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2027-01-02
+
+Promotes 1.7.0-rc.1 without behavior changes. This is the first final release
+since 1.5.0 and includes the changes listed under 1.5.1-rc.1, 1.6.0-rc.1 and
+1.7.0-rc.1. Protocol revision 1 remains the default, and revision 2 is opt-in.
+Verification semantics is 6. The corpus contains 766 cases, digest
+`sha-256:LxVnsFSYzoU5CIXSYjMmLWusyYiNuU87h_zQZEUY7x4`; the registry digest is
+`sha-256:twXxkjjJ_xwDcZ5I5ef2fGsGYR0meUQ-6gxe2PwOMbI`; the specification digest
+is `sha-256:tFJuj7siA7-LXyAnIajdmUmHJ5iex7rbGe_iX3ro5-c`.
+
 ## [1.7.0-rc.1] - 2027-01-02
 
 The 1.6.0 line has no final release. This candidate includes the changes
@@ -1362,7 +1372,8 @@ second-language verifier.
   raise. Multi-failure reasons follow a fixed canonical keyword order
   (mirrored for the TS verifier).
 
-[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.7.0-rc.1...HEAD
+[Unreleased]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.7.0...HEAD
+[1.7.0]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.7.0-rc.1...baselabs_agent_blueprint_protocol-v1.7.0
 [1.7.0-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.6.0-rc.1...baselabs_agent_blueprint_protocol-v1.7.0-rc.1
 [1.6.0-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/baselabs_agent_blueprint_protocol-v1.5.1-rc.1...baselabs_agent_blueprint_protocol-v1.6.0-rc.1
 [1.5.1-rc.1]: https://github.com/baselabs/agent_blueprint_protocol/compare/v1.5.0...baselabs_agent_blueprint_protocol-v1.5.1-rc.1

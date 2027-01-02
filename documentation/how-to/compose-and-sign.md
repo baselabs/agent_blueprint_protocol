@@ -291,8 +291,8 @@ With Node.js 24 or newer, change to the directory printed as `output_dir`
 and check the two artifact files.
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact blueprint.json
-npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 --artifact deployment.json
+npx @agent-blueprint-protocol/verifier@1.7.0 --artifact blueprint.json
+npx @agent-blueprint-protocol/verifier@1.7.0 --artifact deployment.json
 ```
 
 Both commands print a valid artifact report and exit `0`. Use the

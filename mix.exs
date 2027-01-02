@@ -4,7 +4,7 @@
 defmodule AgentBlueprintProtocol.MixProject do
   use Mix.Project
 
-  @version "1.7.0-rc.1"
+  @version "1.7.0"
   @package_name :agent_blueprint_protocol
   @release_tag "baselabs_#{@package_name}-v#{@version}"
   @source_url "https://github.com/baselabs/agent_blueprint_protocol"

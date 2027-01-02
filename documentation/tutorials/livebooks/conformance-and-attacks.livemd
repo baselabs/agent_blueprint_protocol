@@ -2,7 +2,7 @@
 livebook:{"persist_outputs":true}
 -->
 
-[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/documentation/tutorials/livebooks/conformance-and-attacks.livemd)
+[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0/documentation/tutorials/livebooks/conformance-and-attacks.livemd)
 
 # Conformance and attacks
 
@@ -23,7 +23,7 @@ supplies the example and corpus files.
 The first cell installs the published package. Resources are read from the installed application with `Application.app_dir/2`.
 
 ```elixir
-Mix.install([{:agent_blueprint_protocol, "== 1.7.0-rc.1"}])
+Mix.install([{:agent_blueprint_protocol, "== 1.7.0"}])
 ```
 
 Locate the package files and load the shipped conformance corpus.
@@ -127,9 +127,9 @@ Use a supported [Node.js version](../../topics/releases/stability.md) and npm. I
 
 ```sh
 npm init -y
-npm install @agent-blueprint-protocol/verifier@1.7.0-rc.1
+npm install @agent-blueprint-protocol/verifier@1.7.0
 node --input-type=module -e "import fs from 'node:fs'; fs.cpSync('node_modules/@agent-blueprint-protocol/verifier/dist/corpus', 'conformance', {recursive: true});"
-npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 conformance run --corpus ./conformance --results results.json -- node node_modules/@agent-blueprint-protocol/verifier/dist/kit/cli.mjs --serve --corpus ./conformance
+npx @agent-blueprint-protocol/verifier@1.7.0 conformance run --corpus ./conformance --results results.json -- node node_modules/@agent-blueprint-protocol/verifier/dist/kit/cli.mjs --serve --corpus ./conformance
 node --input-type=module -e "import fs from 'node:fs'; const r=JSON.parse(fs.readFileSync('results.json','utf8')); console.log(r.format, r.results.length);"
 ```
 
@@ -140,7 +140,7 @@ The harness performs the handshake and all request/response exchanges against th
 Rerun with all claim metadata to produce an unsigned claim. These generic labels describe this demonstration; replace them with your implementation's actual source revision, version, platform, and run date when making your own claim:
 
 ```sh
-npx @agent-blueprint-protocol/verifier@1.7.0-rc.1 conformance run --corpus ./conformance --results results.json --claim claim.json --implementation example-verifier --implementation-version 1 --source https://github.com/baselabs/agent_blueprint_protocol/tree/baselabs_agent_blueprint_protocol-v1.7.0-rc.1 --platform "$(node -p '"node-"+process.versions.node+"-"+process.platform')" --date "$(node -p 'new Date().toISOString().slice(0,10)')" -- node node_modules/@agent-blueprint-protocol/verifier/dist/kit/cli.mjs --serve --corpus ./conformance
+npx @agent-blueprint-protocol/verifier@1.7.0 conformance run --corpus ./conformance --results results.json --claim claim.json --implementation example-verifier --implementation-version 1 --source https://github.com/baselabs/agent_blueprint_protocol/tree/baselabs_agent_blueprint_protocol-v1.7.0 --platform "$(node -p '"node-"+process.versions.node+"-"+process.platform')" --date "$(node -p 'new Date().toISOString().slice(0,10)')" -- node node_modules/@agent-blueprint-protocol/verifier/dist/kit/cli.mjs --serve --corpus ./conformance
 node --input-type=module -e "import fs from 'node:fs'; const c=JSON.parse(fs.readFileSync('claim.json','utf8')); console.log(c.format, c.implementation, c.results_digest);"
 ```
 

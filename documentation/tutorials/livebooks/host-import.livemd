@@ -2,7 +2,7 @@
 livebook:{"persist_outputs":true}
 -->
 
-[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/documentation/tutorials/livebooks/host-import.livemd)
+[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https://raw.githubusercontent.com/baselabs/agent_blueprint_protocol/baselabs_agent_blueprint_protocol-v1.7.0/documentation/tutorials/livebooks/host-import.livemd)
 
 # Host import
 
@@ -15,7 +15,7 @@ and evaluate the cells in order. The notebook uses published examples as
 producer inputs and keeps all exercise data in memory.
 
 ```elixir
-Mix.install([{:agent_blueprint_protocol, "== 1.7.0-rc.1"}])
+Mix.install([{:agent_blueprint_protocol, "== 1.7.0"}])
 ```
 
 ## Prepare the producer handoff

@@ -56,7 +56,7 @@ The 1.x runtime and compiler floors stay fixed. See
 
 | Version | Supported |
 | --- | --- |
-| 1.7.0-rc.1 | yes |
+| 1.7.x | yes |
 | 1.6.0-rc.1 | yes |
 | 1.5.x | yes |
 | 1.1.x | yes |

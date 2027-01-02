@@ -12,7 +12,7 @@ npm, `tar`, GitHub CLI (`gh`), and GNU `sha256sum`. Set these values once in
 the same shell for the release you verify.
 
 ```sh
-VERSION=1.7.0-rc.1
+VERSION=1.7.0
 RELEASE_TAG="baselabs_agent_blueprint_protocol-v$VERSION"
 ```
 
@@ -71,7 +71,7 @@ The package release metadata includes package_version and corpus_digest. The con
 For the Hex package, extract the package archive, then compare priv/release-metadata.json with priv/conformance/index.json:
 
 ```sh
-VERSION=1.7.0-rc.1
+VERSION=1.7.0
 mkdir -p hex-wrapper hex-package
 tar -xf "agent_blueprint_protocol-$VERSION.tar" -C hex-wrapper
 tar -xzf hex-wrapper/contents.tar.gz -C hex-package
@@ -81,7 +81,7 @@ node --input-type=module -e 'import fs from "node:fs"; const [version, metadataP
 For the npm package, compare dist/release-metadata.json with dist/corpus/index.json after installing the exact version:
 
 ```sh
-VERSION=1.7.0-rc.1
+VERSION=1.7.0
 node --input-type=module -e 'import fs from "node:fs"; const [version, metadataPath, indexPath] = process.argv.slice(1); const m = JSON.parse(fs.readFileSync(metadataPath, "utf8")); const i = JSON.parse(fs.readFileSync(indexPath, "utf8")); const p = JSON.parse(fs.readFileSync("node_modules/@agent-blueprint-protocol/verifier/package.json", "utf8")); if (p.version !== version || m.package_version !== version || m.corpus_digest !== i.corpus_digest) process.exit(1); console.log(m.package_version + " " + m.corpus_digest);' "$VERSION" node_modules/@agent-blueprint-protocol/verifier/dist/release-metadata.json node_modules/@agent-blueprint-protocol/verifier/dist/corpus/index.json
 ```
 

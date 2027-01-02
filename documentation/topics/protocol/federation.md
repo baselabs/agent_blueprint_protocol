@@ -112,7 +112,7 @@ TypeScript functions for envelopes, carriers, and commitments.
 
 ## Terminal commitments
 
-The public `AgentBlueprintProtocol.Federation.verify_commitment/2` function performs federation commitment verification. The shipped fixtures demonstrate a valid terminal commitment and cases that return `federation_terminal_conflict`. See the [federation commitment cases](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.7.0-rc.1/priv/conformance/cases/federation-verify_commitment.json).
+The public `AgentBlueprintProtocol.Federation.verify_commitment/2` function performs federation commitment verification. The shipped fixtures demonstrate a valid terminal commitment and cases that return `federation_terminal_conflict`. See the [federation commitment cases](https://github.com/baselabs/agent_blueprint_protocol/blob/baselabs_agent_blueprint_protocol-v1.7.0/priv/conformance/cases/federation-verify_commitment.json).
 
 ### Receiver context and returned facts
 
