@@ -58,7 +58,8 @@ Supply product and third-party entries in the host's per-side
 Each rule combines a registration, the held schema and a predicate that
 tests content under `body`. For a compiled namespace, keep its criticality
 and schema pin. The [Procedure extension](procedure-identity.md) uses its own
-semantic check and the host's expected attempt context.
+semantic check and the host's expected attempt context. A predicate you supply
+for it is evaluated as well, and both must pass.
 
 This Elixir example checks a hypothetical registration whose schema requires
 a string and whose host accepts the value `"one"`. The producer prepares its

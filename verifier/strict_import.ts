@@ -5,7 +5,7 @@ import { types } from "node:util";
 import type { BoundSet, Result, Cost, Classification, Intersection, JsonValue } from './facade.ts';
 import { intersect } from './facade.ts';
 import {
-  checkedArtifact, dataFields, freezeJson, guarded, keyIdentifier, ownedBytes, scopedKeys,
+  checkedArtifact, dataFields, freezeJson, guarded, isPlainRecord, keyIdentifier, ownedBytes, scopedKeys,
   verifyCheckedSignatures, type ArtifactKind, type CheckedBlueprint, type CheckedDeployment,
   type CheckedState, type ScopedKey, type VerifiedSignature,
 } from './checked_artifact.ts';
@@ -773,9 +773,11 @@ function ruleTerms(document: JsonValue, expression: JsonValue): boolean {
 }
 
 function validateSupport(posture: StrictSupport): void {
+  ensure(isPlainRecord(posture), 'invalid_type', ['support']);
   fields(posture, ['revisions','coreFields','requiredCoreFields','requiredExtensions','extensions','eligibility']);
   ensure(unique(posture.revisions, 2) && posture.revisions.every(revision => [1,2].includes(revision)) &&
-    names(posture.coreFields) && names(posture.requiredCoreFields) && names(posture.requiredExtensions),
+    names(posture.coreFields) && names(posture.requiredCoreFields) && names(posture.requiredExtensions) &&
+    isPlainRecord(posture.extensions) && isPlainRecord(posture.eligibility) && Object.keys(posture.eligibility).length <= 3,
     'invalid_type', ['support']);
   const extensions = Object.entries(posture.extensions);
   ensure(extensions.length <= 128, 'invalid_type', ['support']);
@@ -808,8 +810,10 @@ function validateSupport(posture: StrictSupport): void {
 }
 
 const mandatoryCore = {
-  blueprint: ['blueprint_id','release_number','producer','capability_requirements','effect_intents','ceilings','classification_ceiling'],
-  deployment: ['blueprint_release','build_identities','eligibility','effect_owner','lifecycle','tool_bindings','host_bounds','model_policy'],
+  blueprint: ['blueprint_id','release_number','producer','capability_requirements','effect_intents','ceilings',
+    'classification_ceiling','input_ports','output_ports','output_contract','protocol_revision','required_core_fields','extensions'],
+  deployment: ['blueprint_release','build_identities','eligibility','effect_owner','lifecycle',
+    'tool_bindings','host_bounds','model_policy','protocol_revision','required_core_fields','extensions'],
 };
 
 function sideCheck<T>(side: Side, action: () => T): T {
@@ -880,7 +884,7 @@ function negotiateSnapshot(snapshot: CheckedState, posture: StrictSupport, conte
       if (namespace === NAMESPACE) {
         ensure(context !== null, 'invalid_type', [...subject, 'inventory']);
         procedureFacts = verifyInventory(snapshot, context, subject);
-        semanticRule = 'procedure';
+        semanticRule = rule && rule.predicate !== null ? applyRule(rule, body, subject) : 'procedure';
       } else if (rule && rule.predicate !== null) {
         semanticRule = applyRule(rule, body, subject);
       } else {
@@ -960,14 +964,13 @@ function capturedChildren(value: unknown): string[] {
 }
 
 function captureDocuments(input: unknown, limit: number): Readonly<Record<string, JsonValue>> {
-  ensure(input !== null && typeof input === 'object' && !types.isProxy(input) &&
-    [Object.prototype, null].includes(Object.getPrototypeOf(input)), 'invalid_type', ['inputs','documents']);
+  ensure(isPlainRecord(input), 'invalid_type', ['inputs']);
   const names = Reflect.ownKeys(input);
-  ensure(names.length <= 1024, 'invalid_type', ['inputs','documents']);
+  ensure(names.length <= 1024, 'invalid_type', ['inputs']);
   let size = 0;
   const documents: [string, JsonValue][] = [];
   for (const name of names) {
-    ensure(typeof name === 'string' && hasDigest(name), 'invalid_type', ['inputs','documents']);
+    ensure(typeof name === 'string', 'invalid_type', ['inputs']);
     const property = Object.getOwnPropertyDescriptor(input, name);
     ensure(property?.enumerable && Object.hasOwn(property, 'value'), 'invalid_type', ['inputs','documents']);
     const read = snapshotJson(property.value);
@@ -1027,10 +1030,10 @@ function verifyInventory(
     ensure(inputs[field] === inventory[field], 'binding_incomplete', [...subject,'inventory',wire]);
   }
 
-  ensure(unique(inputs.acceptedProfiles, 256) && inputs.acceptedProfiles.every(hasDigest),
-    'invalid_type', [...subject, 'inputs']);
   const critical = member(member(snapshot.value, 'extensions')!, 'critical');
   ensure(critical && member(critical, NAMESPACE), 'missing_required_field', [...subject, 'extensions', 'critical', NAMESPACE]);
+  validateProcedureProfiles(inputs, subject);
+  procedureDocumentIdentities(inputs.documents, subject);
   const result = procedure.verify({value: snapshot.value}, {
     import_point: inputs.phase,
     inventory: {
@@ -1100,11 +1103,11 @@ function bindingInputsShape(inputs: BindingInputs): void {
   fields(inputs.timeLimits, ['lifecycle','signature','attestation','observation']);
   ensure(Number.isSafeInteger(inputs.clock) && Object.values(inputs.timeLimits).every(safe), 'invalid_type', ['clock']);
   ensure(names(inputs.requiredOperations), 'invalid_type', ['required_operations']);
+  ensure(isPlainRecord(inputs.recoveryProfiles), 'invalid_type', ['recovery_profiles']);
   const profiles = Object.entries(inputs.recoveryProfiles);
   ensure(profiles.length <= 128 && profiles.every(([operation, digest]) => keyIdentifier(operation) && hasDigest(digest)),
     'invalid_type', ['recovery_profiles']);
   ensure(Array.isArray(inputs.observations) && inputs.observations.length <= 128, 'invalid_type', ['observations']);
-  ensure(Array.isArray(inputs.recovery) && inputs.recovery.length <= 128, 'invalid_type', ['recovery']);
   for (const row of inputs.observations) {
     fields(row, ['deploymentDigest','operation','adapter','observedAt','descriptorDigest','argumentSchema','resultSchema']);
     ensure(hasDigest(row.deploymentDigest) && keyIdentifier(row.operation) && keyIdentifier(row.adapter) &&
@@ -1112,13 +1115,14 @@ function bindingInputsShape(inputs: BindingInputs): void {
       schemaPair(row.argumentSchema, row.resultSchema) && (row.argumentSchema !== null || row.descriptorDigest !== null),
       'invalid_type', ['observations']);
   }
+  ensure(unique(inputs.observations, 128, row => row.operation), 'duplicate_member', ['observations']);
+  ensure(Array.isArray(inputs.recovery) && inputs.recovery.length <= 128, 'invalid_type', ['recovery']);
   for (const row of inputs.recovery) {
     fields(row, ['deploymentDigest','operation','adapter','effectOwnerAdapter','observedAt','build','interfaceDigest','statusLookup']);
     ensure(hasDigest(row.deploymentDigest) && hasDigest(row.interfaceDigest) &&
       [row.operation,row.adapter,row.effectOwnerAdapter].every(keyIdentifier) && Number.isSafeInteger(row.observedAt) &&
       checkBuild(row.build) && ['observed','unsupported','indeterminate'].includes(row.statusLookup), 'invalid_type', ['recovery']);
   }
-  ensure(unique(inputs.observations, 128, row => row.operation), 'duplicate_member', ['observations']);
   ensure(unique(inputs.recovery, 128, row => row.operation), 'duplicate_member', ['recovery']);
   if (inputs.installedBuilds !== null) installedShape(inputs.installedBuilds);
 }
@@ -1402,16 +1406,28 @@ function lifecycleIdentity(snapshot: LifecycleSnapshot): LifecycleSnapshot {
     keys: sortObject(snapshot.keys, keyLifecycleKey)};
 }
 
+function validateProcedureProfiles(inputs: ProcedureInventoryInputs, subject: readonly string[] = []): void {
+  ensure(unique(inputs.acceptedProfiles, 256) && inputs.acceptedProfiles.every(hasDigest),
+    'invalid_type', [...subject, 'inputs']);
+}
+
+function procedureDocumentIdentities(documents: ProcedureInventoryInputs['documents'], subject: readonly string[] = []) {
+  return Object.fromEntries(Object.entries(documents).sort(([a],[b]) => utf8(a,b)).map(([key, value]) => {
+    const commitment = procedure.documentCommitment(tagged(value));
+    if (!commitment.ok) fail(commitment, subject);
+    ensure(commitment.v === key, 'digest_mismatch', [...subject,'procedure','documents']);
+    return [key, commitment.v];
+  }));
+}
+
 function procedureIdentity(inputs: ProcedureInventoryInputs | null) {
   if (inputs === null) return null;
   const {inventory, attempt, executionBoundary, phase} = inputs;
-  const documents = Object.fromEntries(Object.entries(inputs.documents).sort(([a],[b]) => utf8(a,b)).map(([key, value]) => {
-    const commitment = procedure.documentCommitment(tagged(value));
-    ensure(commitment.ok && commitment.v === key, 'digest_mismatch', ['procedure','documents']);
-    return [key, commitment.v];
-  }));
+  const commitment = inventoryCommitment(inventory);
+  validateProcedureProfiles(inputs);
+  const documents = procedureDocumentIdentities(inputs.documents);
   return {
-    inventoryCommitment: inventoryCommitment(inventory), attempt, executionBoundary, phase,
+    inventoryCommitment: commitment, attempt, executionBoundary, phase,
     acceptedProfiles: [...inputs.acceptedProfiles].sort(utf8),
     children: inputs.children.map(child => toTagged(hash('artifact_snapshot', Buffer.from(child)))).sort(utf8),
     documents,
@@ -1741,7 +1757,7 @@ function callBounds(state: ImportState, operation: OperationBinding, capability:
   const ordinal = classification[Math.min(classification.indexOf(root), classification.indexOf(capabilityCeiling))]!;
   const need = capability === null ? {} : plain(capability);
   const blueprint = {...lift({value: state.blueprint.value}), classification_ceiling: {ordinal, markers: []},
-    effect_impact_ceiling: operation.impact, approval_trait: need.approval_trait ?? 'none', authority_trait: need.authority_trait ?? 'none'};
+    effect_impact_ceiling: call.impact, approval_trait: need.approval_trait ?? 'none', authority_trait: need.authority_trait ?? 'none'};
   const {effective} = intersectChecked(blueprint as BoundSet, state.deployment, policy);
   const ceiling = effective.classification_ceiling!;
   const callOrdinal = classification[Math.min(classification.indexOf(ceiling.ordinal),

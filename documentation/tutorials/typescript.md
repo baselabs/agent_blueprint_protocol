@@ -447,7 +447,7 @@ All fallible functions below return `Result<T>`. `procedureNamespace()` returns 
 | `checkBlueprint(draft: BlueprintDraft, limits: Bounds = {})`, `checkDeployment(draft: DeploymentDraft, limits: Bounds = {})` | Checked local encoding with an encoded-draft source. |
 | `blueprintSnapshot(artifact: CheckedBlueprint)`, `deploymentSnapshot(artifact: CheckedDeployment)` | `ArtifactSnapshot` with revision, content digest, snapshot digest, source, parser bounds, frozen value and a fresh byte array. |
 | `signatureAttributes(entry: JsonValue)` → `ParsedSignature` | Parsed attributes. |
-| `signerFingerprint(key: PublicKey)` → `string` | Tagged fingerprint of raw Ed25519 public bytes. |
+| `signerFingerprint(key: PublicKey \| ScopedKey)` → `string` | Tagged fingerprint of raw Ed25519 public bytes. |
 | `verifyArtifactSignatures(artifact: CheckedBlueprint \| CheckedDeployment, target: SignatureTarget, keys: readonly ScopedKey[])` → `readonly VerifiedSignature[]` | Every carried signature checked for purpose, digest and independent signer scope. |
 | `strictImport(blueprint: CheckedBlueprint, deployment: CheckedDeployment, input: ImportInputs)` → `CheckedImport` | Host policy and all required import inputs. |
 | `importScope(checked: CheckedImport)` → `ImportScope` | Scope of an import the host just performed. |

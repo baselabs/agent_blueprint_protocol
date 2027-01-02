@@ -225,6 +225,7 @@ defmodule AgentBlueprintProtocol.Procedure do
          :ok <- compare_inventory_context(inputs, inventory),
          {:ok, _} <- body_of(deployment),
          :ok <- check_inventory_inputs(inputs),
+         {:ok, _, _} <- inventory_documents(inputs, 32_000_000),
          {:ok, observed} <- verify(deployment, procedure_inputs(inputs)),
          :ok <-
            ensure(
@@ -307,6 +308,33 @@ defmodule AgentBlueprintProtocol.Procedure do
   end
 
   def check_inventory_inputs(_), do: error(:invalid_type, ["inputs", "children"])
+
+  @doc false
+  @spec inventory_documents(InventoryInputs.t(), integer()) ::
+          {:ok, %{binary() => binary()}, non_neg_integer()} | {:error, Error.t()}
+  def inventory_documents(inputs, limit) do
+    child_size = Enum.reduce(inputs.children, 0, &(byte_size(&1) + &2))
+
+    with :ok <- ensure(child_size <= limit, {:ceiling, :bytes}, ["inputs"]) do
+      Enum.reduce_while(
+        Enum.sort(inputs.documents),
+        {:ok, %{}, child_size},
+        &inventory_document(&1, &2, limit)
+      )
+    end
+  end
+
+  defp inventory_document({key, document}, {:ok, acc, size}, limit) do
+    with {:ok, bytes} <- Projection.bytes(document),
+         total = size + byte_size(bytes),
+         :ok <- ensure(total <= limit, {:ceiling, :bytes}, ["inputs"]),
+         {:ok, commitment} <- document_commitment(document),
+         :ok <- ensure(key == commitment, :digest_mismatch, ["procedure", "documents"]) do
+      {:cont, {:ok, Map.put(acc, key, commitment), total}}
+    else
+      {:error, _} = failure -> {:halt, failure}
+    end
+  end
 
   defp bounded_children?(children) do
     max = Bounds.maximum().bytes

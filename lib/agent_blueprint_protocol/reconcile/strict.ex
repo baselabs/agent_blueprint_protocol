@@ -598,10 +598,7 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
   defp procedure_identity(%Procedure.InventoryInputs{} = inputs, limit) do
     with {:ok, commitment} <- Procedure.inventory_commitment(inputs.inventory),
          :ok <- Procedure.check_inventory_inputs(inputs),
-         size = Enum.reduce(inputs.children, 0, &(byte_size(&1) + &2)),
-         :ok <- expect(size <= limit, {:ceiling, :bytes}, ["inputs"]),
-         {:ok, documents, document_size} <-
-           procedure_document_identities(inputs.documents, limit - size) do
+         {:ok, documents, size} <- Procedure.inventory_documents(inputs, limit) do
       {:ok,
        %{
          inventory_commitment: commitment,
@@ -614,25 +611,11 @@ defmodule AgentBlueprintProtocol.Reconcile.Strict do
            |> Enum.map(&Digest.hash(:artifact_snapshot, &1))
            |> Enum.sort_by(&Digest.to_tagged/1),
          documents: documents
-       }, size + document_size}
+       }, size}
     end
   end
 
   defp procedure_identity(_, _), do: error(:invalid_type, ["procedure"])
-
-  defp procedure_document_identities(documents, limit) do
-    Enum.reduce_while(Enum.sort(documents), {:ok, %{}, 0}, fn {key, document}, {:ok, acc, size} ->
-      with {:ok, bytes} <- Projection.bytes(document),
-           proposed = size + byte_size(bytes),
-           :ok <- expect(proposed <= limit, {:ceiling, :bytes}, ["inputs"]),
-           {:ok, ^key} <- Procedure.document_commitment(document) do
-        {:cont, {:ok, Map.put(acc, key, key), proposed}}
-      else
-        {:error, _} = failure -> {:halt, failure}
-        _ -> {:halt, error(:digest_mismatch, ["procedure", "documents"])}
-      end
-    end)
-  end
 
   defp artifact_identity(snapshot) do
     %ArtifactIdentity{

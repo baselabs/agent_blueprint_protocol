@@ -88,7 +88,9 @@ inside documents. `exact` identifies version members that require exact version 
 configuration member itself.
 
 A document that fails its schema or exactness denies `invalid_constraint` with a document
-subject. Missing or incorrectly keyed documents deny `binding_incomplete`.
+subject. A missing document denies `binding_incomplete`. In the checked and
+strict calls, a document stored under the wrong commitment denies
+`digest_mismatch` at `["procedure", "documents"]`.
 
 ## Inventory and import points
 

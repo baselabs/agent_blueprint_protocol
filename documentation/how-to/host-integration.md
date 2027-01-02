@@ -32,6 +32,11 @@ each artifact and requires every pinned required signer.
 | Binding and limits | Select required operations, configure all thirteen host bounds, choose a protected-clamp posture and maximum impact, and list authoritative recovery interface digests for mutations. |
 | Time and omissions | Set separate maximum ages for lifecycle, signature, binding attestation and observation, in milliseconds. Allow omissions by exact check key. |
 
+Strict import refuses an artifact when your support omits a core field the
+verifier relies on, including the Blueprint's ports and output contract.
+`Blueprint.members/1` and `Deployment.members/1`, or `blueprintMembers` and
+`deploymentMembers`, return every core field for a protocol revision.
+
 Supply the following per import in `Reconcile.StrictInputs` or `ImportInputs`:
 
 | Input | Source |
@@ -70,8 +75,9 @@ remain denials.
 Before sending, submit the selected operation's adapter, descriptor and schema
 digests and exact arguments to `Reconcile.call_check/3` or `checkCall`.
 Supply the retained scope, current clock and lifecycle, and the call's
-impact, classification and disclosure inputs. Act on the returned bounds
-in the host. Keep the pre-send commitment under the host's call identity.
+impact, classification and disclosure inputs. A call with a stricter impact
+than its operation declares returns the obligations for the stricter impact.
+Act on the returned bounds in the host. Keep the pre-send commitment under the host's call identity.
 
 On return, use the current clock and lifecycle again. Supply the original
 request fields and saved commitment, then supply the actual result bytes

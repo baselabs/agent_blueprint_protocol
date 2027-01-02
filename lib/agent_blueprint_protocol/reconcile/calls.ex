@@ -294,7 +294,7 @@ defmodule AgentBlueprintProtocol.Reconcile.Calls do
              :invalid_constraint,
              ["call", "impact"]
            ),
-         {:ok, blueprint} <- operation_bounds(state.blueprint, operation.impact, capability),
+         {:ok, blueprint} <- operation_bounds(state.blueprint, call.impact, capability),
          {:ok, deployment} <-
            BoundsAlgebra.from_deployment(%Deployment{value: state.deployment.value}),
          {:ok, result} <-

@@ -10,8 +10,12 @@ defmodule AgentBlueprintProtocol.StrictImportTest do
     Deployment,
     Digest,
     Error,
+    ExtensionRegistry,
     Json,
+    Negotiation,
+    Procedure,
     Reconcile,
+    Signature,
     StrictImportFixture
   }
 
@@ -28,6 +32,549 @@ defmodule AgentBlueprintProtocol.StrictImportTest do
     Skip,
     StrictInputs
   }
+
+  @standalone_entries ~w(artifact binding call_context call_outcome compatibility lifecycle negotiation omission parity procedure replay signature)
+  @vectors_path "test/support/strict_import_cases.json"
+  @external_resource @vectors_path
+  {:ok, vectors} = @vectors_path |> File.read!() |> Json.decode()
+
+  for vector <- Projection.plain(vectors),
+      vector["entry"] in @standalone_entries,
+      vector["only"] != "typescript" do
+    test vector["name"] do
+      vector = unquote(Macro.escape(vector))
+      check_vector(standalone(vector), vector)
+    end
+  end
+
+  defp check_vector(result, %{"code" => expected_code, "subject" => expected_subject}) do
+    actual =
+      case result do
+        {:error, error} -> {wire_code(error.code), error.subject}
+        {:ok, _} -> :accepted
+      end
+
+    assert actual == {expected_code, expected_subject}
+  end
+
+  defp check_vector(result, _vector), do: assert(match?({:ok, _}, result))
+
+  defp standalone(%{"entry" => "parity", "replace" => [before, after_text]}) do
+    {bp, _, _} = StrictImportFixture.pair(2)
+    {:ok, snapshot} = Blueprint.snapshot(bp)
+    assert String.contains?(snapshot.bytes, before)
+    Blueprint.decode_checked(String.replace(snapshot.bytes, before, after_text, global: false))
+  end
+
+  defp standalone(%{"entry" => "artifact", "change" => "stale_draft_digest"} = vector) do
+    {bp, _, _} = StrictImportFixture.pair(2)
+    {:ok, snapshot} = Blueprint.snapshot(bp)
+
+    with {:ok, draft} <-
+           Blueprint.draft(
+             snapshot.value
+             |> Projection.plain()
+             |> patch(vector)
+             |> Projection.tagged()
+           ) do
+      Blueprint.check(draft)
+    end
+  end
+
+  defp standalone(%{"entry" => "artifact", "side" => side, "bounds" => bounds}) do
+    {bp, dep, _inputs} = StrictImportFixture.pair(2)
+    {module, artifact} = if side == "blueprint", do: {Blueprint, bp}, else: {Deployment, dep}
+    {:ok, snapshot} = module.snapshot(artifact)
+    {:ok, bytes} = Projection.bytes(snapshot.value)
+    limits = if bounds, do: %{bytes: bounds["bytes"]}
+    module.decode_checked(bytes, limits)
+  end
+
+  defp standalone(%{"entry" => "signature", "change" => "unsigned_deployment"}) do
+    {bp, dep, inputs} = StrictImportFixture.pair(2)
+    Reconcile.strict_import(bp, unsigned(dep, Deployment), inputs)
+  end
+
+  defp standalone(%{"entry" => "signature", "change" => change}) do
+    {bp, _, input} = StrictImportFixture.pair(2)
+    pins = input.policy.blueprint_signers
+    [key] = pins.keys
+    target = %Signature.Target{signer_scope: pins.signer_scope, purpose: :blueprint}
+
+    case change do
+      "duplicate_key" ->
+        Signature.verify(bp, target, [key, key])
+
+      "malformed_key" ->
+        Signature.verify(bp, target, [%{key | key: <<0>>}])
+
+      "wrong_purpose" ->
+        Signature.verify(bp, %{target | purpose: :deployment}, [key])
+
+      "wrong_producer_scope" ->
+        Signature.verify(bp, %{target | signer_scope: "example.other"}, [key])
+
+      "invalid_scoped_key_fingerprint" ->
+        Signature.fingerprint(%{key | signer_scope: ""})
+
+      "scoped_key_fingerprint" ->
+        assert {:ok, fingerprint} = Signature.fingerprint(key)
+        assert [fingerprint] == pins.required
+        {:ok, fingerprint}
+    end
+  end
+
+  defp standalone(%{"entry" => "negotiation", "change" => "procedure_" <> change} = vector) do
+    {bp, dep, input} = StrictImportFixture.procedure_pair()
+    namespace = Procedure.namespace()
+    support = input.policy.deployment_support
+    rule = support.extensions[namespace]
+
+    case change do
+      "missing_schema" ->
+        support = put_in(support.extensions[namespace].schema, nil)
+        Negotiation.negotiate_checked(dep, support, input.procedure)
+
+      "mismatched_schema" ->
+        support =
+          put_in(
+            support.extensions[namespace].registration.schema_digest,
+            Digest.to_tagged(input.policy.release.content_digest)
+          )
+
+        Negotiation.negotiate_checked(dep, support, input.procedure)
+
+      "predicate_false" ->
+        predicate = procedure_predicate("example.profiles/other")
+        input = put_in(input.policy.deployment_support.extensions[namespace].predicate, predicate)
+        Reconcile.strict_import(bp, dep, input)
+
+      _ ->
+        predicate = if change == "predicate_true", do: procedure_predicate("example.profiles/one")
+        rule = %{rule | predicate: predicate}
+        support = put_in(support.extensions[namespace], rule)
+
+        assert {:ok, %{extensions: [extension], procedure: %Procedure.InventoryFacts{}} = outcome} =
+                 Negotiation.negotiate_checked(dep, support, input.procedure)
+
+        assert extension.disposition == :checked
+
+        assert {:string, vector["semantic_rule"]} == Projection.tagged(extension.semantic_rule)
+        {:ok, outcome}
+    end
+  end
+
+  defp standalone(%{
+         "entry" => "negotiation",
+         "change" => "unknown_critical_extension",
+         "namespace" => namespace
+       }) do
+    {bp, _, inputs} =
+      StrictImportFixture.pair(2,
+        blueprint: &put_in(&1["extensions"]["critical"][namespace], %{})
+      )
+
+    Negotiation.negotiate_checked(bp, inputs.policy.blueprint_support, nil)
+  end
+
+  defp standalone(%{"entry" => "negotiation", "change" => change} = vector) do
+    {bp, dep, input} = StrictImportFixture.pair(2)
+
+    {artifact, support} =
+      if vector["side"] == "deployment",
+        do: {dep, input.policy.deployment_support},
+        else: {bp, input.policy.blueprint_support}
+
+    support =
+      case change do
+        "unsupported_revision" -> %{support | revisions: [1]}
+        "required_evidence_field" -> %{support | required_core_fields: ["signatures"]}
+        "required_extension_absent" -> %{support | required_extensions: [Procedure.namespace()]}
+        "extensions_array" -> %{support | extensions: []}
+        "eligibility_array" -> %{support | eligibility: []}
+        _ -> %{support | core_fields: List.delete(support.core_fields, vector["field"])}
+      end
+
+    Negotiation.negotiate_checked(artifact, support, nil)
+  end
+
+  defp standalone(%{"entry" => "procedure"} = vector) do
+    {bp, dep, input} = StrictImportFixture.procedure_pair()
+    inputs = procedure_vector_inputs(input.procedure, vector)
+
+    if vector["standalone"],
+      do: Procedure.verify_checked(dep, inputs),
+      else: Reconcile.strict_import(bp, dep, %{input | procedure: inputs})
+  end
+
+  defp standalone(%{"entry" => "binding", "change" => change} = vector) do
+    {bp, dep, input} =
+      StrictImportFixture.pair(2,
+        blueprint: &patch(&1, vector["blueprintPatch"]),
+        deployment: &patch(&1, vector["deploymentPatch"])
+      )
+
+    [read, mutation] = input.binding_observations
+    options = binding_inputs(input)
+
+    {bp, options} =
+      case change do
+        "duplicate_observation_malformed_recovery" ->
+          {bp,
+           %{
+             options
+             | observations: [read, read],
+               recovery: [%{hd(input.recovery) | adapter: ""}]
+           }}
+
+        "recovery_profiles_array" ->
+          {bp, %{options | recovery_profiles: []}}
+
+        "duplicate_recovery" ->
+          {bp, %{options | recovery: options.recovery ++ options.recovery}}
+
+        "unknown_observation" ->
+          {bp, %{options | observations: [%{read | operation: "example.missing"}, mutation]}}
+
+        "effect_schema_mismatch" ->
+          {bp,
+           %{
+             options
+             | observations: [
+                 read,
+                 %{mutation | result_schema: Projection.tagged(%{"type" => "array"})}
+               ]
+           }}
+
+        "mixed_revisions" ->
+          {other, _, _} = StrictImportFixture.pair(1)
+          {other, options}
+
+        _ ->
+          {bp, options}
+      end
+
+    Deployment.verify_checked_binding(dep, bp, options)
+  end
+
+  defp standalone(%{"entry" => "compatibility"}) do
+    {_, dep, input} = StrictImportFixture.pair(2)
+
+    Compatibility.verify_checked(dep, %Compatibility.Inputs{
+      observation: input.installed_builds,
+      clock: input.clock + input.policy.time_limits.observation + 1,
+      maximum_age: input.policy.time_limits.observation
+    })
+  end
+
+  defp standalone(%{"entry" => "lifecycle", "change" => change} = vector) do
+    {bp, dep, input} =
+      StrictImportFixture.pair(2,
+        created: vector["created"],
+        deployment: &patch(&1, vector["patch"])
+      )
+
+    input =
+      case change do
+        "future_lifecycle_observation" ->
+          put_in(input.lifecycle.observed_at, input.clock + vector["value"])
+
+        "expired_snapshot" ->
+          %{
+            input
+            | lifecycle: %{
+                input.lifecycle
+                | observed_at: input.clock - 2,
+                  valid_until: input.clock + vector["value"]
+              }
+          }
+
+        "key_not_valid_at_creation" ->
+          [key, other] = input.lifecycle.keys
+          put_in(input.lifecycle.keys, [%{key | not_before: input.clock}, other])
+
+        _ ->
+          input
+      end
+
+    Reconcile.strict_import(bp, dep, input)
+  end
+
+  defp standalone(%{"entry" => "omission", "change" => change})
+       when change in ["unacknowledged_draft", "allowed_unacknowledged_draft"] do
+    {bp, dep, input} = StrictImportFixture.pair(2)
+
+    input =
+      if change == "allowed_unacknowledged_draft",
+        do: put_in(input.policy.skippable, [{:received_bytes, :blueprint}]),
+        else: input
+
+    Reconcile.strict_import(encoded_blueprint(bp), dep, input)
+  end
+
+  defp standalone(%{"entry" => "omission"} = vector) do
+    namespace = vector["namespace"]
+
+    {bp, dep, input} =
+      StrictImportFixture.pair(2,
+        blueprint: &put_in(&1["extensions"]["optional"][namespace], %{})
+      )
+
+    check = {:optional_extension, :blueprint, namespace}
+
+    input = %{
+      input
+      | policy: %{input.policy | skippable: [check]},
+        acknowledgments: [%Skip{check: check, reason: String.to_existing_atom(vector["reason"])}]
+    }
+
+    input =
+      if vector["state"] == "reserved" do
+        registration = %ExtensionRegistry{
+          namespace: namespace,
+          owner: "example.demo",
+          criticality: :optional,
+          state: :reserved
+        }
+
+        rule = %Negotiation.ExtensionRule{registration: registration, schema: nil, predicate: nil}
+        put_in(input.policy.blueprint_support.extensions[namespace], rule)
+      else
+        input
+      end
+
+    case Reconcile.strict_import(bp, dep, input) do
+      {:ok, checked} ->
+        assert {:ok, scope} = Reconcile.scope(checked)
+        assert {:ok, evidence} = Reconcile.evidence(checked, scope)
+        [blueprint, _] = evidence.negotiation
+        assert [fact] = blueprint.extensions
+
+        assert {fact.disposition, vector["reason"]} in [
+                 {:retained, "payload_retained"},
+                 {:quarantined, "payload_quarantined"}
+               ]
+
+        {:ok, evidence}
+
+      failure ->
+        failure
+    end
+  end
+
+  defp standalone(%{"entry" => "replay", "change" => change}) do
+    {bp, dep, input} = StrictImportFixture.pair(2)
+    assert {:ok, original} = Reconcile.strict_import(bp, dep, input)
+    assert {:ok, scope} = Reconcile.scope(original)
+
+    case change do
+      "changed_byte_source" ->
+        Reconcile.evidence(original, put_in(scope.blueprint.source, :encoded_draft))
+
+      _ ->
+        changed =
+          case change do
+            "changed_policy" ->
+              put_in(input.policy.maximum_impact, :money)
+
+            "changed_observations" ->
+              change_observation(input, &%{&1 | observed_at: &1.observed_at - 1})
+          end
+
+        assert {:ok, alternate} = Reconcile.strict_import(bp, dep, changed)
+        Reconcile.evidence(alternate, scope)
+    end
+  end
+
+  defp standalone(%{"entry" => "call_context", "change" => change}) do
+    {bp, dep, input} = StrictImportFixture.pair(2)
+
+    input = call_vector_inputs(input, change)
+    result = Reconcile.strict_import(bp, dep, input)
+
+    if change == "invalid_result_schema" do
+      result
+    else
+      assert {:ok, checked} = result
+      assert {:ok, scope} = Reconcile.scope(checked)
+      assert {:ok, evidence} = Reconcile.evidence(checked, scope)
+      context = %CallContext{scope: scope, clock: input.clock, lifecycle: input.lifecycle}
+      {context, operation} = call_vector_context(context, evidence.binding.operations, change)
+      Reconcile.call_check(checked, context, call(scope, operation))
+    end
+  end
+
+  defp standalone(%{"entry" => "call_outcome"}) do
+    {bp, dep, input} = StrictImportFixture.pair(2)
+    input = put_in(input.policy.maximum_impact, :money)
+    assert {:ok, checked} = Reconcile.strict_import(bp, dep, input)
+    assert {:ok, scope} = Reconcile.scope(checked)
+    assert {:ok, evidence} = Reconcile.evidence(checked, scope)
+    [operation | _] = evidence.binding.operations
+    assert operation.impact == :ordinary
+    context = %CallContext{scope: scope, clock: input.clock, lifecycle: input.lifecycle}
+    request = %{call(scope, operation) | impact: :money, maximum_impact: :money}
+    assert {:ok, sent} = Reconcile.call_check(checked, context, request)
+    assert {:ok, %{effect_impact_ceiling: :money}} = BoundSet.to_map(sent.bounds)
+
+    returned = %{
+      request
+      | phase: :returned,
+        result_bytes: "{}",
+        expected_commitment: sent.commitment,
+        result_classification: classification()
+    }
+
+    assert {:ok, received} = Reconcile.call_check(checked, context, returned)
+    assert sent.commitment == received.commitment
+    assert sent.bounds == received.bounds
+
+    assert {:error, %Error{code: :digest_mismatch, subject: ["call", "expected_commitment"]}} =
+             Reconcile.call_check(checked, context, %{returned | impact: :ordinary})
+
+    {:ok, received}
+  end
+
+  defp procedure_vector_inputs(inputs, %{"field" => "manifest_digest"}),
+    do: put_in(inputs.inventory.manifest_digest, inputs.attempt)
+
+  defp procedure_vector_inputs(inputs, %{"field" => "attempt"}),
+    do: %{inputs | attempt: inputs.execution_boundary}
+
+  defp procedure_vector_inputs(inputs, %{"field" => "execution_boundary"}),
+    do: %{inputs | execution_boundary: inputs.attempt}
+
+  defp procedure_vector_inputs(inputs, %{"field" => "phase"}),
+    do: %{inputs | phase: :returned}
+
+  defp procedure_vector_inputs(inputs, %{"change" => "malformed_profiles"}),
+    do: %{inputs | accepted_profiles: ["bad"]}
+
+  defp procedure_vector_inputs(inputs, %{"change" => "duplicate_profiles"}),
+    do: %{inputs | accepted_profiles: inputs.accepted_profiles ++ inputs.accepted_profiles}
+
+  defp procedure_vector_inputs(inputs, %{"change" => "procedure_documents_array"}),
+    do: %{inputs | documents: []}
+
+  defp procedure_vector_inputs(inputs, %{"change" => "bad_document_key"}),
+    do: %{inputs | documents: %{"bad" => Projection.tagged(procedure_document())}}
+
+  defp procedure_vector_inputs(inputs, %{"change" => "document_missing_nonce"}) do
+    document = procedure_document() |> Map.delete("nonce") |> Projection.tagged()
+    %{inputs | documents: %{inputs.attempt => document}}
+  end
+
+  defp procedure_vector_inputs(inputs, %{"change" => "procedure_aggregate_bytes"}) do
+    child = String.duplicate("a", 4_590_000)
+    data = String.duplicate("x", 99_000)
+    children = for index <- 0..5, do: child <> Integer.to_string(index)
+
+    documents =
+      Map.new(0..45, fn index ->
+        document =
+          procedure_document()
+          |> Map.put("data", data <> Integer.to_string(index))
+          |> Projection.tagged()
+
+        {:ok, digest} = Procedure.document_commitment(document)
+        {digest, document}
+      end)
+
+    %{inputs | children: children, documents: documents}
+  end
+
+  defp procedure_document do
+    %{
+      "type" => "agent-blueprint-protocol/procedure-configuration",
+      "nonce" => String.duplicate("a", 64)
+    }
+  end
+
+  defp call_vector_inputs(input, "invalid_result_schema") do
+    schema = Projection.tagged(%{"type" => "nonesuch"})
+    change_observation(input, &%{&1 | result_schema: schema})
+  end
+
+  defp call_vector_inputs(input, "stale_recovery") do
+    [row] = input.recovery
+    %{input | recovery: [%{row | observed_at: input.clock - 1}]}
+  end
+
+  defp call_vector_inputs(input, "stale_builds"),
+    do: put_in(input.installed_builds.observed_at, input.clock - 1)
+
+  defp call_vector_inputs(input, "selected_operation_missing_observation") do
+    [read, mutation] = input.binding_observations
+
+    skips =
+      for kind <- [:descriptor_observation, :schema_observation, :observation_freshness],
+          do: {kind, read.operation}
+
+    %{
+      input
+      | binding_observations: [mutation],
+        policy: %{input.policy | skippable: skips},
+        acknowledgments: Enum.map(skips, &%Skip{check: &1, reason: :missing_observation})
+    }
+  end
+
+  defp call_vector_inputs(input, _change), do: input
+
+  defp call_vector_context(context, [read, _], "clock_regression"),
+    do: {%{context | clock: context.clock - 1}, read}
+
+  defp call_vector_context(context, [read, _], "snapshot_regression"),
+    do: {put_in(context.lifecycle.observed_at, context.clock - 1), read}
+
+  defp call_vector_context(context, [read, _], "stale_operation") do
+    clock = context.clock + 1_001
+    lifecycle = %{context.lifecycle | observed_at: clock, valid_until: clock}
+    {%{context | clock: clock, lifecycle: lifecycle}, read}
+  end
+
+  defp call_vector_context(context, [_, mutation], "stale_recovery"),
+    do: {%{context | clock: context.clock + 1_000}, mutation}
+
+  defp call_vector_context(context, [read, _], "stale_builds"),
+    do: {%{context | clock: context.clock + 1_000}, read}
+
+  defp call_vector_context(context, [read, _], _change), do: {context, read}
+
+  defp patch(value, nil), do: value
+
+  defp patch(value, %{"path" => path, "value" => replacement}) do
+    accessors =
+      Enum.map(path, fn key -> if is_integer(key), do: Access.at!(key), else: Access.key!(key) end)
+
+    put_in(value, accessors, replacement)
+  end
+
+  defp encoded_blueprint(bp) do
+    {:ok, snapshot} = Blueprint.snapshot(bp)
+    {:ok, draft} = Blueprint.draft(snapshot.value)
+    {:ok, checked} = Blueprint.check(draft)
+    checked
+  end
+
+  defp binding_inputs(input) do
+    %Deployment.BindingInputs{
+      required_operations: input.policy.required_operations,
+      clock: input.clock,
+      time_limits: input.policy.time_limits,
+      recovery_profiles: input.policy.recovery_profiles,
+      observations: input.binding_observations,
+      installed_builds: input.installed_builds,
+      recovery: input.recovery
+    }
+  end
+
+  defp procedure_predicate(profile_id) do
+    Projection.tagged(%{
+      "op" => "eq",
+      "path" => ["body", "profile", "profile_id"],
+      "value" => profile_id
+    })
+  end
 
   test "shared checked decode and strict import vectors pin the first denial in both revisions" do
     expected = expected_vectors()
@@ -238,9 +785,16 @@ defmodule AgentBlueprintProtocol.StrictImportTest do
           vector["entry"] == "call",
           Map.get(vector, "revision", revision) == revision do
         candidate =
-          if vector["change"] == "call_effect_only",
-            do: call(scope, mutation),
-            else: mutate_call(request, returned, scope, vector["change"])
+          case vector["change"] do
+            "call_effect_only" ->
+              call(scope, mutation)
+
+            "call_wrong_mutation_recovery" ->
+              %{call(scope, mutation) | effect_owner_adapter: "example.other"}
+
+            change ->
+              mutate_call(request, returned, scope, change)
+          end
 
         assert {:error, error} = Reconcile.call_check(checked, ctx, candidate), vector["name"]
         assert wire_code(error.code) == vector["code"], vector["name"]
@@ -481,6 +1035,20 @@ defmodule AgentBlueprintProtocol.StrictImportTest do
     {:ok, document} = "test/support/strict_import_cases.json" |> File.read!() |> Json.decode()
     Projection.plain(document)
   end
+
+  defp mutate_call(_, returned, _, "call_changed_argument"),
+    do: %{returned | argument_bytes: " {}"}
+
+  defp mutate_call(request, _, _, "call_invalid_argument_instance"),
+    do: %{request | argument_bytes: "[]"}
+
+  defp mutate_call(_, returned, _, "call_invalid_result_instance"),
+    do: %{returned | result_bytes: "[]"}
+
+  defp mutate_call(request, _, _, "call_excessive_impact"), do: %{request | impact: :money}
+
+  defp mutate_call(request, _, _, "call_classification_above_ceiling"),
+    do: %{request | classification: %{ordinal: :confidential, markers: MapSet.new()}}
 
   defp mutate_call(request, _, _, "call_operation"), do: %{request | operation: "example.missing"}
 

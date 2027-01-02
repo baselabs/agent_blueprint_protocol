@@ -137,6 +137,13 @@ function profile(bounds: Bounds): Profile {
   return result.v;
 }
 
+function decodeProfile(options: DecodeOptions): Profile {
+  if (!isPlainRecord(options)) throw new SnapshotError('invalid_type');
+  if (Reflect.ownKeys(options).length === 0) return profile({});
+  const {bounds} = dataFields(options, ['bounds']);
+  return profile(bounds === undefined ? {} : bounds as Bounds);
+}
+
 const byteView = Object.getPrototypeOf(Uint8Array.prototype);
 
 export function ownedBytes(input: Uint8Array | string, limit: number): Uint8Array {
@@ -227,7 +234,7 @@ function issueChecked<K extends ArtifactKind>(kind: K, input: Uint8Array, bounds
  */
 export function decodeCheckedBlueprint(input: Uint8Array | string, options: DecodeOptions = {}): Result<CheckedBlueprint> {
   return guarded(() => {
-    const bounds = profile(options.bounds ?? {});
+    const bounds = decodeProfile(options);
     return issueChecked('blueprint', ownedBytes(input, bounds.bytes), bounds, 'received_bytes');
   });
 }
@@ -238,7 +245,7 @@ export function decodeCheckedBlueprint(input: Uint8Array | string, options: Deco
  */
 export function decodeCheckedDeployment(input: Uint8Array | string, options: DecodeOptions = {}): Result<CheckedDeployment> {
   return guarded(() => {
-    const bounds = profile(options.bounds ?? {});
+    const bounds = decodeProfile(options);
     return issueChecked('deployment', ownedBytes(input, bounds.bytes), bounds, 'received_bytes');
   });
 }
@@ -307,12 +314,14 @@ export function deploymentSnapshot(artifact: CheckedDeployment): Result<Artifact
 }
 
 
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || types.isProxy(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 export function dataFields(value: unknown, names: readonly string[]): Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || types.isProxy(value)) {
-    throw new SnapshotError('invalid_type');
-  }
-  const proto = Object.getPrototypeOf(value);
-  if ((proto !== Object.prototype && proto !== null) || Reflect.ownKeys(value).length !== names.length) {
+  if (!isPlainRecord(value) || Reflect.ownKeys(value).length !== names.length) {
     throw new SnapshotError('invalid_type');
   }
   return Object.fromEntries(names.map(name => {
@@ -327,29 +336,47 @@ export function keyIdentifier(value: unknown): value is string {
     Buffer.from(value).toString('utf8') === value;
 }
 
+const publicKeyFields = ['algorithm', 'keyId', 'key'];
+const scopedKeyFields = [...publicKeyFields, 'purpose', 'signerScope'];
+
+function publicKey(fields: Record<string, unknown>): PublicKey {
+  const {algorithm, keyId, key} = fields;
+  const length = Object.getOwnPropertyDescriptor(byteView, 'byteLength')!.get!;
+  if (algorithm !== 'ed25519' || !keyIdentifier(keyId) || !types.isUint8Array(key) || length.call(key) !== 32) {
+    throw new SnapshotError('invalid_type');
+  }
+  return {algorithm, keyId, key: ownedBytes(key, 32)};
+}
+
+function scopedKey(input: unknown): ScopedKey {
+  const fields = dataFields(input, scopedKeyFields);
+  const {purpose, signerScope} = fields;
+  if ((purpose !== 'blueprint' && purpose !== 'deployment') || !keyIdentifier(signerScope)) {
+    throw new SnapshotError('invalid_type');
+  }
+  return {...publicKey(fields), purpose, signerScope};
+}
+
 export function scopedKeys(input: readonly ScopedKey[]): ScopedKey[] {
   if (types.isProxy(input) || !Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype ||
       input.length > 64 || Reflect.ownKeys(input).length !== input.length + 1) {
-    throw new SnapshotError('invalid_type');
+    throw new SnapshotError('invalid_type', ['keys']);
   }
   const rows: ScopedKey[] = [];
   const seen = new Set<string>();
   for (let index = 0; index < input.length; index++) {
     const row = Object.getOwnPropertyDescriptor(input, String(index));
-    if (!row?.enumerable || !Object.hasOwn(row, 'value')) throw new SnapshotError('invalid_type');
-    const fields = dataFields(row.value, ['purpose', 'signerScope', 'keyId', 'algorithm', 'key']);
-    const {purpose, signerScope, keyId, algorithm, key} = fields;
-    if ((purpose !== 'blueprint' && purpose !== 'deployment') || !keyIdentifier(signerScope) ||
-        !keyIdentifier(keyId) || algorithm !== 'ed25519' || !types.isUint8Array(key)) {
-      throw new SnapshotError('invalid_type');
+    if (!row?.enumerable || !Object.hasOwn(row, 'value')) throw new SnapshotError('invalid_type', ['keys']);
+    try {
+      const key = scopedKey(row.value);
+      seen.add(JSON.stringify([key.purpose, key.signerScope, key.keyId, Buffer.from(key.key).toString('base64url')]));
+      rows.push(key);
+    } catch (error) {
+      if (error instanceof SnapshotError) throw new SnapshotError('invalid_type', ['keys']);
+      throw error;
     }
-    const raw = ownedBytes(key, 32);
-    if (raw.length !== 32) throw new SnapshotError('invalid_type');
-    const identity = JSON.stringify([purpose, signerScope, keyId, Buffer.from(raw).toString('base64url')]);
-    if (seen.has(identity)) throw new SnapshotError('duplicate_member');
-    seen.add(identity);
-    rows.push({purpose, signerScope, keyId, algorithm, key: raw});
   }
+  if (seen.size !== rows.length) throw new SnapshotError('duplicate_member', ['keys']);
   return rows;
 }
 
@@ -374,14 +401,11 @@ export function signatureAttributes(entry: JsonValue): Result<ParsedSignature> {
  * Identifies the exact Ed25519 public-key encoding.
  * @since 1.7.0
  */
-export function signerFingerprint(key: PublicKey): Result<string> {
+export function signerFingerprint(key: PublicKey | ScopedKey): Result<string> {
   return guarded<string>(() => {
-    const fields = dataFields(key, ['algorithm', 'keyId', 'key']);
-    if (fields.algorithm !== 'ed25519' || !keyIdentifier(fields.keyId) || !types.isUint8Array(fields.key)) {
-      return {ok: false, e: 'invalid_type'};
-    }
-    const raw = ownedBytes(fields.key, 32);
-    return raw.length === 32 ? sig.fingerprint({keyId: fields.keyId, key: raw}) : {ok: false, e: 'invalid_type'};
+    if (!isPlainRecord(key)) return {ok: false, e: 'invalid_type'};
+    const scoped = Object.hasOwn(key, 'purpose') || Object.hasOwn(key, 'signerScope');
+    return sig.fingerprint(scoped ? scopedKey(key) : publicKey(dataFields(key, publicKeyFields)));
   });
 }
 

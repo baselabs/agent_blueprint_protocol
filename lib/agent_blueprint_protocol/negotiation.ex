@@ -313,9 +313,9 @@ defmodule AgentBlueprintProtocol.Negotiation do
 
   @mandatory %{
     blueprint:
-      ~w(blueprint_id release_number producer capability_requirements effect_intents ceilings classification_ceiling),
+      ~w(blueprint_id release_number producer capability_requirements effect_intents ceilings classification_ceiling input_ports output_ports output_contract protocol_revision required_core_fields extensions),
     deployment:
-      ~w(blueprint_release build_identities eligibility effect_owner lifecycle tool_bindings host_bounds model_policy)
+      ~w(blueprint_release build_identities eligibility effect_owner lifecycle tool_bindings host_bounds model_policy protocol_revision required_core_fields extensions)
   }
 
   @doc "Checks the host's required support and semantic rules over a checked artifact."
@@ -651,7 +651,8 @@ defmodule AgentBlueprintProtocol.Negotiation do
     cond do
       ns == Procedure.namespace() and snapshot.kind == :deployment ->
         with {:ok, facts} <- Procedure.verify_inventory(snapshot, procedure),
-             do: {:ok, :procedure, facts}
+             {:ok, semantic} <- optional_semantics(true, rule, body),
+             do: {:ok, semantic || :procedure, facts}
 
       not is_nil(rule) and not is_nil(rule.predicate) ->
         with {:ok, digest} <- apply_semantic_rule(rule, body), do: {:ok, digest, nil}

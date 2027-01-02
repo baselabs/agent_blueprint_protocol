@@ -431,8 +431,9 @@ structure validation. A successful standalone signature verification
 returns its verified signed attributes, including purpose and content digest.
 
 `created_at` is signed and format-checked as a valid RFC 3339 Z-form
-whole-second timestamp; standalone signature verification and reconcile
-never judge its time.
+whole-second timestamp. Standalone signature verification and permissive
+reconciliation leave time validity to the host. Strict import compares
+the timestamp to the host clock and signing-key validity (§13).
 
 ## 7. Evolution and negotiation
 
@@ -482,6 +483,18 @@ outcomes, and signature verification behavior. A security correction or registry
 implementation carries it in its release manifest), and its release history MUST record the increment and prior-census equivalence or divergence; a release whose semantics version is unchanged MUST produce, for every input certified under a prior census of the same semantics
 version, the same verdict that prior release produced. A registry change that alters negotiation outcomes for previously-certified artifacts (for example a newly registered critical namespace flipping `extension_unknown_critical` denials to supported) is a verification-semantics
 change; registry census growth that moves no previously-certified artifact's verdict is not. The two axes are independent of `protocol_revision`, which governs what artifacts may say; one event may move more than one axis.
+
+Verification-semantics version 5 tightens revision, bounds, timestamp,
+and predicate validation and improves the precision of evidence for
+binding observations and federation receipts. Protocol revision remains 1.
+The release manifest records the verdict comparisons for prior censuses.
+
+Verification-semantics version 6 adds checked artifacts, strict import,
+and call checks. Strict import compares host-pinned signatures, lifecycle,
+release, negotiation, and binding evidence. Protocol revision 2 opt-in
+adds exact adapter schema linkage and per-call model policy checks.
+Prior-census verdicts are compared through their original entry points
+and recorded in the release manifest.
 
 Released identities are immutable: a published digest, corpus, registry,
 manifest, or release-history row is never mutated in place; a correction
@@ -1077,11 +1090,9 @@ The cases `reconcile-descriptors-absent`, `reconcile-descriptors-partial`,
 and `reconcile-descriptor-other-operation` exercise descriptor coverage.
 `signature_created_at`, `lifecycle_state`, and `signature_time_validity` MUST
 appear in `not_verified`, in that order after the other host-owned facts.
-
-The signature timestamp is signed and format-checked but never judged;
-lifecycle state is shape-checked and never judged. The validity periods of
-the signing key and the signature are host-owned and MUST NOT be judged by
-reconcile.
+Permissive reconciliation format-checks the signed signature timestamp
+and shape-checks lifecycle state. It leaves the validity periods of the
+signing key and the signature to the host.
 
 Federation receipt verification separately supports the existing explicit
 `created_after` and `created_before` receiving-context pins. Both are
@@ -1131,6 +1142,8 @@ side, namespace, lifecycle, schema comparison, disposition and notices.
 A Procedure inventory identifies its manifest and binds the attempt, execution
 boundary and phase. Compare all three context fields to the host expectation.
 The procedure-inventory digest identifies the exact inventory as an output.
+When the host supplies a Procedure predicate, also evaluate it and report
+its rule identity alongside the inventory facts.
 
 Binding returns the exact linked Blueprint release and the operations and
 identities compared. Every host-required operation must have a binding.
@@ -1170,9 +1183,10 @@ For one call from the checked operation set, supply the artifact, adapter,
 descriptor and schema identities, current clock and lifecycle snapshot.
 Refuse clock or snapshot regression, stale observations and changed
 identities. Check argument and result bytes against the applicable schemas.
-Intersect the per-call impact maximum with the imported rule and return the
-applicable classification, disclosure, approval, authority and recovery
-obligations for the operation. For a returned call, match the commitment the
+Intersect the per-call impact maximum with the imported rule. Combine the
+validated actual call impact with the other sources of impact obligations
+using the strictest value. Return the applicable classification, disclosure,
+approval, authority and recovery obligations for the operation. For a returned call, match the commitment the
 host stored before sending. The commitment binds the call identity, artifact
 snapshots, policy, `argument_digest` and the applicable Procedure context
 (§10).

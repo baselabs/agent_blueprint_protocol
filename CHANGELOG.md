@@ -42,6 +42,7 @@ from its candidate.
   public examples, provenance guide, contributor guide and source links.
 - Add SPDX licensing information across the repository and ship the
   corresponding license text.
+- Direct conduct reports to GitHub private reports.
 - Run qualification on pinned GitHub-hosted runners. Qualify the package
   and documentation archives before publication, and verify archive identity
   on registry read-back.

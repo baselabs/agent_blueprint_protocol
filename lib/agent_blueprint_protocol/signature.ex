@@ -202,12 +202,21 @@ defmodule AgentBlueprintProtocol.Signature do
   @doc "Identifies the exact Ed25519 public-key encoding."
   @doc since: "1.7.0"
   @spec fingerprint(PublicKey.t() | ScopedKey.t()) :: {:ok, Digest.t()} | {:error, Error.t()}
-  def fingerprint(%module{algorithm: :ed25519, key: <<_::256>> = raw})
-      when module in [PublicKey, ScopedKey] do
-    {:ok, Digest.hash(:signer_fingerprint, ["Ed25519", <<0>>, raw])}
+  def fingerprint(%PublicKey{algorithm: :ed25519, key: <<_::256>>, key_id: key_id} = key)
+      when map_size(key) == 4 and is_binary(key_id) and byte_size(key_id) in 1..512 do
+    if String.valid?(key_id), do: fingerprint_bytes(key.key), else: invalid_fingerprint_key()
   end
 
-  def fingerprint(_), do: {:error, %Error{code: :invalid_type}}
+  def fingerprint(%ScopedKey{} = key) do
+    if scoped_key?(key), do: fingerprint_bytes(key.key), else: invalid_fingerprint_key()
+  end
+
+  def fingerprint(_), do: invalid_fingerprint_key()
+
+  defp fingerprint_bytes(raw),
+    do: {:ok, Digest.hash(:signer_fingerprint, ["Ed25519", <<0>>, raw])}
+
+  defp invalid_fingerprint_key, do: {:error, %Error{code: :invalid_type}}
 
   @doc "Verifies every carried signature against a checked artifact and the specified signer scope."
   @doc since: "1.7.0"

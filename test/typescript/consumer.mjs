@@ -157,14 +157,14 @@ const strictDigest = (domain, bytes) => 'sha-256:' + createHash('sha256')
 const signatureTime = '2026-08-20T00:00:00Z';
 const strictClock = Date.parse(signatureTime) + 1000;
 
-function signedArtifact(input, side, signerScope, testByte) {
+function signedArtifact(input, side, signerScope, testByte, createdAt = signatureTime) {
   const body = {...input};
   const digestField = side === 'blueprint' ? 'content_digest' : 'deployment_digest';
   delete body[digestField];
   const contentDigest = strictDigest(side + '-content', jcs(body));
   const kid = 'test-key';
   const protectedHeader = {alg: 'EdDSA', b64: false, crit: ['b64'], kid};
-  const attributes = {algorithm: 'Ed25519', content_digest: contentDigest, created_at: signatureTime, key_id: kid, purpose: side};
+  const attributes = {algorithm: 'Ed25519', content_digest: contentDigest, created_at: createdAt, key_id: kid, purpose: side};
   const fixtureKey = createPrivateKey({
     format: 'der', type: 'pkcs8', key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.alloc(32, testByte)]),
   });
@@ -179,9 +179,9 @@ function signedArtifact(input, side, signerScope, testByte) {
   return {text: jcs(value), contentDigest, signers};
 }
 
-function strictFixture(revision, blueprintTransform = value => value, deploymentTransform = value => value) {
+function strictFixture(revision, blueprintTransform = value => value, deploymentTransform = value => value, createdAt) {
   const bpSource = blueprintTransform({...blueprint.value, protocol_revision: revision});
-  const bp = signedArtifact(bpSource, 'blueprint', bpSource.producer.identity, 5);
+  const bp = signedArtifact(bpSource, 'blueprint', bpSource.producer.identity, 5, createdAt);
   const {argument_schema, result_schema} = bpSource.capability_requirements[0];
   const link = strictDigest('binding-schema', jcs({argument_schema, result_schema}));
   const recoveryBuild = {kind: 'adapter', name: 'recovery-client', version: '1.0.0',
@@ -344,6 +344,325 @@ function mutateStrict(input, change) {
   return input;
 }
 
+const procedureNamespace = 'io.github.baselabs/procedure';
+
+function procedurePair() {
+  const original = procedures.find(row => row.id === 'procedure-valid').input;
+  const body = JSON.parse(original.text).extensions.critical[procedureNamespace];
+  const {bp, dep, input} = strictFixture(2, source => source, source => ({
+    ...source, extensions: {...source.extensions, critical: {[procedureNamespace]: body}},
+  }));
+  const raw = original.inputs;
+  const inventory = {
+    manifestDigest: input.installedBuilds.deploymentDigest, attempt: raw.inventory.attempt,
+    executionBoundary: raw.execution_boundary, phase: 'before_send',
+    builds: input.installedBuilds.builds, instances: raw.inventory.instances,
+  };
+  input.procedure = {inventory, attempt: inventory.attempt, executionBoundary: inventory.executionBoundary,
+    phase: inventory.phase, acceptedProfiles: raw.accepted_profiles, children: raw.children, documents: {}};
+  const {schema_digest, a2a_uri, promoted_at_revision, ...entry} =
+    JSON.parse(readFileSync(join(root, 'spec', 'registry', 'registry.json'))).entries
+      .find(row => row.namespace === procedureNamespace);
+  input.policy.deploymentSupport.extensions[procedureNamespace] = {
+    schema: value(api.procedureSchema()), predicate: null,
+    registration: {...entry, schemaDigest: schema_digest, a2aUri: a2a_uri, promotedAtRevision: promoted_at_revision},
+  };
+  return {bp, dep, input};
+}
+
+function patchArtifact(source, patch) {
+  if (!patch) return source;
+  const copy = structuredClone(source);
+  const parent = patch.path.slice(0, -1).reduce((current, key) => current[key], copy);
+  parent[patch.path.at(-1)] = patch.value;
+  return copy;
+}
+
+function encodedBlueprint(bp) {
+  return value(api.checkBlueprint(value(api.draftBlueprint(value(api.blueprintSnapshot(bp)).value))));
+}
+
+function callFor(scope, operation) {
+  const classification = {ordinal: 'internal', markers: []};
+  return {
+    phase: 'before_send', id: 'example.call', blueprintDigest: scope.blueprint.contentDigest,
+    deploymentDigest: scope.deployment.contentDigest, operation: operation.operation, kind: operation.kind,
+    adapter: operation.adapter, descriptorDigest: operation.descriptorDigest, schemaDigest: operation.schemaDigest,
+    impact: 'ordinary', maximumImpact: 'ordinary', classification, classificationCeiling: classification,
+    disclosureCeiling: 'summary', argumentBytes: Buffer.from('{}'), resultBytes: null,
+    resultClassification: null, expectedCommitment: null, attempt: null, executionBoundary: null,
+    effectOwnerAdapter: operation.recovery?.effectOwnerAdapter ?? null,
+    recoveryInterfaceDigest: operation.recovery?.interfaceDigest ?? null,
+  };
+}
+
+function callContextVector(change, bp, dep, input) {
+  const [initialRead, initialMutation] = input.bindingObservations;
+  switch (change) {
+    case 'invalid_result_schema': initialRead.resultSchema = {type: 'nonesuch'}; break;
+    case 'stale_recovery': input.recovery[0].observedAt = input.clock - 1; break;
+    case 'stale_builds': input.installedBuilds.observedAt = input.clock - 1; break;
+    case 'selected_operation_missing_observation': {
+      const skips = ['descriptor_observation','schema_observation','observation_freshness']
+        .map(kind => [kind, initialRead.operation]);
+      input.bindingObservations = [initialMutation];
+      input.policy.skippable = skips;
+      input.acknowledgments = skips.map(check => ({check, reason: 'missing_observation'}));
+      break;
+    }
+  }
+  const imported = api.strictImport(bp, dep, input);
+  if (change === 'invalid_result_schema') return imported;
+  const checked = value(imported);
+  const scope = value(api.importScope(checked));
+  const {binding: {operations: [read, mutation]}} = value(api.importEvidence(checked, scope));
+  const context = {scope, clock: input.clock, lifecycle: {...input.lifecycle}};
+  let operation = read;
+  switch (change) {
+    case 'clock_regression': context.clock--; break;
+    case 'snapshot_regression': context.lifecycle.observedAt--; break;
+    case 'stale_operation':
+      context.clock += 1001;
+      context.lifecycle.observedAt = context.clock;
+      context.lifecycle.validUntil = context.clock;
+      break;
+    case 'stale_recovery': operation = mutation;
+    case 'stale_builds': context.clock += 1000; break;
+  }
+  return api.checkCall(checked, context, callFor(scope, operation));
+}
+
+function standaloneVector(vector) {
+  const {entry, change} = vector;
+  const {bp, dep, input} = change.startsWith('procedure_') || entry === 'procedure'
+    ? procedurePair()
+    : strictFixture(2, source => {
+      if (entry === 'omission' && vector.namespace) {
+        source.extensions = {...source.extensions, optional: {[vector.namespace]: {}}};
+      }
+      if (change === 'unknown_critical_extension') {
+        source.extensions = {...source.extensions, critical: {[vector.namespace]: {}}};
+      }
+      return patchArtifact(source, vector.blueprintPatch);
+    }, source => patchArtifact(source, vector.deploymentPatch ?? vector.patch), vector.created);
+  const depSupport = input.policy.deploymentSupport;
+  const support = vector.side === 'deployment' ? depSupport : input.policy.blueprintSupport;
+  const procedure = input.procedure;
+  const rule = depSupport.extensions[procedureNamespace];
+  const [read, mutation] = input.bindingObservations;
+  const bindings = {
+    requiredOperations: input.policy.requiredOperations, clock: input.clock, timeLimits: input.policy.timeLimits,
+    recoveryProfiles: input.policy.recoveryProfiles, observations: input.bindingObservations,
+    installedBuilds: input.installedBuilds, recovery: input.recovery,
+  };
+  if (entry === 'artifact' || entry === 'parity') {
+    const blueprint = vector.side === 'blueprint';
+    const decode = blueprint ? api.decodeCheckedBlueprint : api.decodeCheckedDeployment;
+    const snapshot = value(blueprint ? api.blueprintSnapshot(bp) : api.deploymentSnapshot(dep));
+    if (vector.replace) {
+      const [before, after] = vector.replace;
+      const text = Buffer.from(snapshot.bytes).toString();
+      assert.ok(text.includes(before), vector.name);
+      return decode(text.replace(before, () => after));
+    }
+    if (change === 'stale_draft_digest') {
+      const draft = api.draftBlueprint(patchArtifact(snapshot.value, vector));
+      return draft.ok ? api.checkBlueprint(draft.value) : draft;
+    }
+    let reads = 0;
+    const noRead = () => { reads++; return undefined; };
+    let options = {bounds: vector.bounds};
+    if (change.endsWith('_bounds_getter')) options = Object.defineProperty({}, 'bounds', {enumerable: true, get: noRead});
+    if (change.endsWith('_options_proxy')) options = new Proxy({}, {get: noRead, ownKeys: noRead, getPrototypeOf: noRead});
+    const result = decode(snapshot.bytes, options);
+    assert.equal(reads, 0, 'Options must be read as data');
+    return result;
+  }
+  if (entry === 'call_context') return callContextVector(change, bp, dep, input);
+  if (entry === 'lifecycle') {
+    if (change === 'future_lifecycle_observation') input.lifecycle.observedAt = input.clock + vector.value;
+    if (change === 'expired_snapshot') {
+      input.lifecycle.observedAt = input.clock - 2;
+      input.lifecycle.validUntil = input.clock + vector.value;
+    }
+    if (change === 'key_not_valid_at_creation') input.lifecycle.keys[0].notBefore = input.clock;
+    return api.strictImport(bp, dep, input);
+  }
+  if (entry === 'replay') {
+    const original = value(api.strictImport(bp, dep, input));
+    const scope = value(api.importScope(original));
+    if (change === 'changed_byte_source') {
+      return api.importEvidence(original, {...scope, blueprint: {...scope.blueprint, source: 'encoded_draft'}});
+    }
+    if (change === 'changed_policy') input.policy.maximumImpact = 'money';
+    if (change === 'changed_observations') read.observedAt--;
+    const alternate = value(api.strictImport(bp, dep, input));
+    return api.importEvidence(alternate, scope);
+  }
+  if (entry === 'omission') {
+    if (change === 'unacknowledged_draft' || change === 'allowed_unacknowledged_draft') {
+      if (change === 'allowed_unacknowledged_draft') input.policy.skippable = [['received_bytes', 'blueprint']];
+      return api.strictImport(encodedBlueprint(bp), dep, input);
+    }
+    const {namespace, state, reason} = vector;
+    const check = ['optional_extension', 'blueprint', namespace];
+    input.policy.skippable = [check];
+    input.acknowledgments = [{check, reason}];
+    if (state === 'reserved') {
+      support.extensions = {[namespace]: {registration: {namespace, owner: 'example.demo', criticality: 'optional',
+        state, schemaDigest: null, a2aUri: null, promotedAtRevision: null}, schema: null, predicate: null}};
+    }
+    const imported = api.strictImport(bp, dep, input);
+    if (imported.ok) {
+      const {negotiation: [{extensions: [fact]}]} = value(api.importEvidence(imported.value, value(api.importScope(imported.value))));
+      assert.equal(fact.disposition, reason === 'payload_retained' ? 'retained' : 'quarantined');
+    }
+    return imported;
+  }
+  switch (change) {
+    case 'unknown_critical_extension': break;
+    case 'unsigned_deployment': {
+      const {value: document} = value(api.deploymentSnapshot(dep));
+      const unsigned = value(api.decodeCheckedDeployment(jcs(withoutSignatures(document))));
+      return api.strictImport(bp, unsigned, input);
+    }
+    case 'linked_release_id':
+    case 'linked_release_number':
+    case 'contradictory_kinds':
+    case 'stale_attestation':
+      return api.verifyCheckedBinding(dep, bp, bindings);
+    case 'unsupported_revision': support.revisions = [1]; break;
+    case 'required_evidence_field': support.requiredCoreFields = ['signatures']; break;
+    case 'required_extension_absent': support.requiredExtensions = [procedureNamespace]; break;
+    case 'extensions_array': support.extensions = []; break;
+    case 'eligibility_array': support.eligibility = []; break;
+    case 'procedure_missing_schema':
+      rule.schema = null;
+      return api.negotiateChecked(dep, depSupport, procedure);
+    case 'procedure_mismatched_schema':
+      rule.registration.schemaDigest = input.policy.release.contentDigest;
+      return api.negotiateChecked(dep, depSupport, procedure);
+    case 'procedure_predicate_false':
+      rule.predicate = {op: 'eq', path: ['body','profile','profile_id'], value: 'example.profiles/other'};
+      return api.strictImport(bp, dep, input);
+    case 'procedure_predicate_true':
+    case 'procedure_inventory_only': {
+      if (change === 'procedure_predicate_true') {
+        rule.predicate = {op: 'eq', path: ['body','profile','profile_id'], value: 'example.profiles/one'};
+      }
+      const result = api.negotiateChecked(dep, depSupport, procedure);
+      const outcome = value(result);
+      const [extension] = outcome.extensions;
+      assert.equal(extension.disposition, 'checked');
+      assert.ok(outcome.procedure);
+      assert.equal(extension.semanticRule, vector.semantic_rule);
+      return result;
+    }
+    case 'duplicate_key':
+    case 'malformed_key':
+    case 'wrong_purpose':
+    case 'wrong_producer_scope':
+    case 'scoped_key_fingerprint':
+    case 'invalid_scoped_key_fingerprint': {
+      const {signerScope, keys, required} = input.policy.blueprintSigners;
+      const [key] = keys;
+      const target = {purpose: 'blueprint', signerScope};
+      if (change === 'scoped_key_fingerprint') {
+        const result = api.signerFingerprint(key);
+        assert.equal(value(result), required[0]);
+        return result;
+      }
+      if (change === 'invalid_scoped_key_fingerprint') return api.signerFingerprint({...key, signerScope: ''});
+      if (change === 'duplicate_key') keys.push(key);
+      if (change === 'malformed_key') key.key = Buffer.alloc(1);
+      if (change === 'wrong_purpose') target.purpose = 'deployment';
+      if (change === 'wrong_producer_scope') target.signerScope = 'example.other';
+      return api.verifyArtifactSignatures(bp, target, keys);
+    }
+    case 'duplicate_observation_malformed_recovery':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, observations: [read, read],
+        recovery: [{...input.recovery[0], adapter: ''}]});
+    case 'recovery_profiles_array':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, recoveryProfiles: []});
+    case 'duplicate_recovery':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, recovery: [...bindings.recovery, ...bindings.recovery]});
+    case 'unknown_observation':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, observations: [{...read, operation: 'example.missing'}, mutation]});
+    case 'effect_schema_mismatch':
+      return api.verifyCheckedBinding(dep, bp, {...bindings, observations: [read, {...mutation, resultSchema: {type: 'array'}}]});
+    case 'mixed_revisions':
+      return api.verifyCheckedBinding(dep, strictFixture(1).bp, bindings);
+    case 'stale_installed_build':
+      return api.verifyCheckedCompatibility(dep, {observation: input.installedBuilds,
+        clock: input.clock + input.policy.timeLimits.observation + 1, maximumAge: input.policy.timeLimits.observation});
+    case 'wrong_manifest_digest':
+      return api.verifyCheckedProcedure(dep, {...procedure, inventory: {...procedure.inventory, manifestDigest: procedure.attempt}});
+    case 'wrong_attempt':
+      return api.verifyCheckedProcedure(dep, {...procedure, attempt: procedure.executionBoundary});
+    case 'wrong_execution_boundary':
+      return api.verifyCheckedProcedure(dep, {...procedure, executionBoundary: procedure.attempt});
+    case 'wrong_phase':
+      return api.verifyCheckedProcedure(dep, {...procedure, phase: 'returned'});
+    case 'malformed_profiles':
+      return api.verifyCheckedProcedure(dep, {...procedure, acceptedProfiles: ['bad']});
+    case 'duplicate_profiles':
+      return api.verifyCheckedProcedure(dep, {...procedure, acceptedProfiles: [...procedure.acceptedProfiles, ...procedure.acceptedProfiles]});
+    case 'procedure_documents_array':
+      return api.verifyCheckedProcedure(dep, {...procedure, documents: []});
+    case 'bad_document_key':
+      procedure.documents = {bad: {type: 'agent-blueprint-protocol/procedure-configuration', nonce: 'a'.repeat(64)}};
+      return vector.standalone ? api.verifyCheckedProcedure(dep, procedure) : api.strictImport(bp, dep, input);
+    case 'document_missing_nonce':
+      procedure.documents = {[procedure.attempt]: {type: 'agent-blueprint-protocol/procedure-configuration'}};
+      return vector.standalone ? api.verifyCheckedProcedure(dep, procedure) : api.strictImport(bp, dep, input);
+    case 'procedure_aggregate_bytes':
+      procedure.children = Array.from({length: 6}, (_, i) => 'a'.repeat(4590000) + i);
+      procedure.documents = Object.fromEntries(Array.from({length: 46}, (_, i) => {
+        const document = {type: 'agent-blueprint-protocol/procedure-configuration', nonce: 'a'.repeat(64), data: 'x'.repeat(99000) + i};
+        return [value(api.procedureDocumentCommitment(document)), document];
+      }));
+      return api.strictImport(bp, dep, input);
+    case 'actual_money_obligation': {
+      input.policy.maximumImpact = 'money';
+      const checked = value(api.strictImport(bp, dep, input));
+      const scope = value(api.importScope(checked));
+      const {binding: {operations: [operation]}} = value(api.importEvidence(checked, scope));
+      assert.equal(operation.impact, 'ordinary');
+      const context = {scope, clock: input.clock, lifecycle: input.lifecycle};
+      const request = {...callFor(scope, operation), impact: 'money', maximumImpact: 'money'};
+      const sent = value(api.checkCall(checked, context, request));
+      assert.equal(sent.bounds.effect_impact_ceiling, 'money');
+      const result = api.checkCall(checked, context, {...request, phase: 'returned', resultBytes: Buffer.from('{}'),
+        expectedCommitment: sent.commitment, resultClassification: request.classification});
+      const returned = value(result);
+      assert.equal(returned.commitment, sent.commitment);
+      assert.deepEqual(returned.bounds, sent.bounds);
+      const changed = {...request, impact: 'ordinary', phase: 'returned', resultBytes: Buffer.from('{}'),
+        expectedCommitment: sent.commitment, resultClassification: request.classification};
+      assert.deepEqual(api.checkCall(checked, context, changed),
+        {ok: false, error: {code: 'digest_mismatch', subject: ['call','expected_commitment']}});
+      return result;
+    }
+    default:
+      assert.ok(vector.field, vector.name);
+      support.coreFields = support.coreFields.filter(field => field !== vector.field);
+  }
+  return api.negotiateChecked(vector.side === 'deployment' ? dep : bp, support);
+}
+
+const standaloneEntries = new Set(['artifact','binding','call_context','call_outcome','compatibility','lifecycle','negotiation','omission','parity','procedure','replay','signature']);
+const standaloneFailures = [];
+for (const vector of strictVectors.filter(row => standaloneEntries.has(row.entry))) {
+  try {
+    const result = standaloneVector(vector);
+    if (vector.code) assert.deepEqual(result, {ok: false, error: {code: vector.code, subject: vector.subject}}, vector.name);
+    else value(result);
+  } catch (error) {
+    standaloneFailures.push(new Error(vector.name, {cause: error}));
+  }
+}
+if (standaloneFailures.length) throw new AggregateError(standaloneFailures, 'Shared strict vectors');
+
 for (const revision of [1, 2]) {
   const prefix = strictFixture(revision, source => source, source => ({
     ...source, build_identities: [...source.build_identities, ...['tool kit', 'tool'].map(name => ({
@@ -407,16 +726,7 @@ for (const revision of [1, 2]) {
       assert.deepEqual(value(api.importEvidence(checked, scope)), evidence);
 
       const context = {scope, clock: input.clock, lifecycle: input.lifecycle};
-      const makeCall = operation => ({
-        phase: 'before_send', id: 'example.call', blueprintDigest: scope.blueprint.contentDigest,
-        deploymentDigest: scope.deployment.contentDigest, operation: operation.operation, kind: operation.kind,
-        adapter: operation.adapter, descriptorDigest: operation.descriptorDigest, schemaDigest: operation.schemaDigest,
-        impact: 'ordinary', maximumImpact: 'ordinary', classification: {ordinal: 'internal', markers: []},
-        classificationCeiling: {ordinal: 'internal', markers: []}, disclosureCeiling: 'summary',
-        argumentBytes: Buffer.from('{}'), resultBytes: null, resultClassification: null, expectedCommitment: null,
-        attempt: null, executionBoundary: null, effectOwnerAdapter: operation.recovery?.effectOwnerAdapter ?? null,
-        recoveryInterfaceDigest: operation.recovery?.interfaceDigest ?? null,
-      });
+      const makeCall = operation => callFor(scope, operation);
       const [read, mutation] = evidence.binding.operations;
       assert.equal(mutation.recovery.effectOwnerCheck, 'matched');
       assert.equal(mutation.recovery.buildCheck, 'matched');
@@ -463,6 +773,12 @@ for (const revision of [1, 2]) {
         call_adapter: {...call, adapter: 'example.other'},
         call_read_recovery: {...call, effectOwnerAdapter: 'example.other'},
         call_attempt: {...call, attempt: scope.inputDigest},
+        call_changed_argument: {...returned, argumentBytes: Buffer.from(' {}')},
+        call_invalid_argument_instance: {...call, argumentBytes: Buffer.from('[]')},
+        call_invalid_result_instance: {...returned, resultBytes: Buffer.from('[]')},
+        call_excessive_impact: {...call, impact: 'money'},
+        call_classification_above_ceiling: {...call, classification: {ordinal: 'confidential', markers: []}},
+        call_wrong_mutation_recovery: {...makeCall(mutation), effectOwnerAdapter: 'example.other'},
         call_returned_id: {...returned, id: 'example.other'},
         call_returned_commitment: {...returned, expectedCommitment: scope.inputDigest},
         call_oversize_unknown: {...call, operation: 'example.missing', argumentBytes: oversize},

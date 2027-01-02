@@ -10,8 +10,10 @@ defmodule AgentBlueprintProtocol.StrictImportFixture do
     BoundsAlgebra,
     Deployment,
     Digest,
+    ExtensionRegistry,
     Json,
     Negotiation,
+    Procedure,
     Signature
   }
 
@@ -37,7 +39,14 @@ defmodule AgentBlueprintProtocol.StrictImportFixture do
     deployment =
       transform(with_recovery_build(source("deployment", revision)), changes[:deployment])
 
-    {bp, bp_pin} = sign(blueprint, :blueprint, blueprint["producer"]["identity"], 5)
+    {bp, bp_pin} =
+      sign(
+        blueprint,
+        :blueprint,
+        blueprint["producer"]["identity"],
+        5,
+        changes[:created] || @created
+      )
 
     release =
       Map.put(
@@ -48,7 +57,7 @@ defmodule AgentBlueprintProtocol.StrictImportFixture do
 
     deployment = %{deployment | "blueprint_release" => release}
     deployment = if revision == 2, do: bind_schema(deployment, blueprint), else: deployment
-    {dep, dep_pin} = sign(deployment, :deployment, "example.deployment", 6)
+    {dep, dep_pin} = sign(deployment, :deployment, "example.deployment", 6, @created)
     {:ok, bp_fields} = Blueprint.members(1)
     {:ok, dep_fields} = Deployment.members(1)
     {:ok, bounds} = BoundsAlgebra.from_deployment(%Deployment{value: dep.value})
@@ -98,6 +107,57 @@ defmodule AgentBlueprintProtocol.StrictImportFixture do
     {bp.checked, dep.checked, inputs}
   end
 
+  def procedure_pair do
+    {:ok, corpus} = Json.decode(File.read!("priv/conformance/cases/procedure-verify.json"))
+
+    original =
+      corpus
+      |> Projection.plain()
+      |> Map.fetch!("cases")
+      |> Enum.find(&(&1["id"] == "procedure-valid"))
+      |> Map.fetch!("input")
+
+    {:ok, document} = Json.decode(original["text"])
+    namespace = Procedure.namespace()
+    body = Projection.plain(document)["extensions"]["critical"][namespace]
+
+    {blueprint, deployment, inputs} =
+      pair(2, deployment: &put_in(&1["extensions"]["critical"][namespace], body))
+
+    source = original["inputs"]
+    inventory = source["inventory"]
+
+    checked = %Procedure.Inventory{
+      manifest_digest: Digest.to_tagged(inputs.installed_builds.deployment_digest),
+      attempt: inventory["attempt"],
+      execution_boundary: source["execution_boundary"],
+      phase: :before_send,
+      builds: inputs.installed_builds.builds,
+      instances: Enum.map(inventory["instances"], &Projection.tagged/1)
+    }
+
+    procedure = %Procedure.InventoryInputs{
+      inventory: checked,
+      attempt: checked.attempt,
+      execution_boundary: checked.execution_boundary,
+      phase: checked.phase,
+      accepted_profiles: source["accepted_profiles"],
+      children: source["children"],
+      documents: %{}
+    }
+
+    {:ok, registration} = ExtensionRegistry.entry(namespace)
+
+    rule = %Negotiation.ExtensionRule{
+      registration: registration,
+      schema: Procedure.schema(),
+      predicate: nil
+    }
+
+    posture = put_in(inputs.policy.deployment_support.extensions[namespace], rule)
+    {blueprint, deployment, %{posture | procedure: procedure}}
+  end
+
   defp transform(value, nil), do: value
   defp transform(value, fun), do: fun.(value)
 
@@ -119,7 +179,7 @@ defmodule AgentBlueprintProtocol.StrictImportFixture do
     Map.put(Projection.plain(value), "protocol_revision", revision)
   end
 
-  defp sign(plain, side, scope, test_byte) do
+  defp sign(plain, side, scope, test_byte, created) do
     module = if side == :blueprint, do: Blueprint, else: Deployment
     field = if side == :blueprint, do: "content_digest", else: "deployment_digest"
     {:ok, draft} = module.from_value(Projection.tagged(plain))
@@ -129,7 +189,7 @@ defmodule AgentBlueprintProtocol.StrictImportFixture do
     attrs = %{
       "algorithm" => "Ed25519",
       "content_digest" => Digest.to_tagged(digest),
-      "created_at" => @created,
+      "created_at" => created,
       "key_id" => "test-key",
       "purpose" => Atom.to_string(side)
     }
