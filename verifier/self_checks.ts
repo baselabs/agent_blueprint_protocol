@@ -57,7 +57,11 @@ for (const [name, values] of Object.entries(facade).filter(([name]) => name.star
       if (nested !== null && typeof nested === "object") inspect(nested, path + "." + key);
     }
   };
-  inspect(values, name);
+  if (values === null || typeof values !== "object") {
+    check(name + ": object", false, true);
+  } else {
+    inspect(values, name);
+  }
 }
 
 // The installable CLI accepts a signed artifact through the shared parser.

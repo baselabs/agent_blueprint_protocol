@@ -390,7 +390,12 @@ function meterData(value: Value, depth: number, acc: Meter): Meter {
 function refTokens(ref: string): string[] | null {
   if (ref === "#") return [];
   if (!ref.startsWith("#")) return null;
-  const rest = ref.slice(1);
+  let rest: string;
+  try {
+    rest = decodeURIComponent(ref.slice(1));
+  } catch {
+    return null;
+  }
   if (!rest.startsWith("/")) return null;
   const tokens = rest.split("/").slice(1);
   const decoded: string[] = [];

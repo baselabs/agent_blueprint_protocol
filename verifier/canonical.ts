@@ -38,12 +38,9 @@ export function encode(
   const normalized = coerce(bounds === undefined ? maximum() : bounds);
   if (!normalized.ok) return normalized;
   const profile = normalized.v;
-  const parts: string[] = [];
-  const walked = walk(value as Value, parts, profile, 0, { nodes: 0 });
-  if (!walked.ok) return walked;
-  const out = parts.join("");
-  if (Buffer.byteLength(out, "utf8") > profile.bytes) return err("ceiling:bytes");
-  return ok(out);
+  const out: Output = { parts: [], remaining: profile.bytes };
+  const walked = walk(value as Value, out, profile, 0, { nodes: 0 });
+  return walked.ok ? ok(out.parts.join("")) : walked;
 }
 
 export function verify(
@@ -70,7 +67,24 @@ export function number(f: number): string {
 
 // ---- encode walk ----------------------------------------------------------------
 
-function walk(value: Value, out: string[], bounds: Bounds, depth: number, counter: { nodes: number }): { ok: true } | { ok: false; e: string } {
+interface Output {
+  parts: string[];
+  remaining: number;
+}
+
+function spend(out: Output, bytes: number): boolean {
+  if (bytes > out.remaining) return false;
+  out.remaining -= bytes;
+  return true;
+}
+
+function emit(out: Output, token: string) {
+  if (!spend(out, token.length)) return err("ceiling:bytes");
+  out.parts.push(token);
+  return ok(undefined);
+}
+
+function walk(value: Value, out: Output, bounds: Bounds, depth: number, counter: { nodes: number }): { ok: true } | { ok: false; e: string } {
   if (value === null || typeof value !== "object") return err("invalid_type");
   if (++counter.nodes > bounds.nodes) return err("ceiling:nodes");
   if (value.t === "arr" || value.t === "obj") {
@@ -81,12 +95,10 @@ function walk(value: Value, out: string[], bounds: Bounds, depth: number, counte
   }
   switch (value.t) {
     case "null":
-      out.push("null");
-      return ok(undefined);
+      return emit(out, "null");
     case "bool":
       if (typeof value.v !== "boolean") return err("invalid_type");
-      out.push(value.v ? "true" : "false");
-      return ok(undefined);
+      return emit(out, value.v ? "true" : "false");
     case "int":
       if (!Number.isSafeInteger(value.v) || Math.abs(value.v) > IJSON_MAX) {
         return err("integer_magnitude");
@@ -98,21 +110,20 @@ function walk(value: Value, out: string[], bounds: Bounds, depth: number, counte
       return emitNumber(number(value.v), out, bounds.number_lexeme);
     case "str": {
       if (typeof value.v !== "string") return err("invalid_type");
-      if (Buffer.byteLength(value.v) > bounds.bytes) return err("ceiling:bytes");
-      if (Buffer.byteLength(value.v) > bounds.string) return err("ceiling:string");
-      const escaped = escapeString(value.v);
-      if (!escaped.ok) return escaped;
-      out.push('"' + escaped.v + '"');
-      return ok(undefined);
+      const bytes = Buffer.byteLength(value.v);
+      if (bytes > bounds.bytes) return err("ceiling:bytes");
+      if (bytes > bounds.string) return err("ceiling:string");
+      return emitString(out, value.v, bytes, '"');
     }
     case "arr": {
-      out.push("[");
+      if (!spend(out, 2 + Math.max(value.v.length - 1, 0))) return err("ceiling:bytes");
+      out.parts.push("[");
       for (let i = 0; i < value.v.length; i++) {
-        if (i > 0) out.push(",");
+        if (i > 0) out.parts.push(",");
         const element = walk(value.v[i]!, out, bounds, depth + 1, counter);
         if (!element.ok) return element;
       }
-      out.push("]");
+      out.parts.push("]");
       return ok(undefined);
     }
     case "obj": {
@@ -126,40 +137,52 @@ function walk(value: Value, out: string[], bounds: Bounds, depth: number, counte
       for (let i = 1; i < sorted.length; i++) {
         if (sorted[i - 1]![0] === sorted[i]![0]) return err("duplicate_member");
       }
-      out.push("{");
+      if (!spend(out, 2 + sorted.length + Math.max(sorted.length - 1, 0))) return err("ceiling:bytes");
+      out.parts.push("{");
       for (let i = 0; i < sorted.length; i++) {
-        if (i > 0) out.push(",");
-        const key = escapeString(sorted[i]![0]);
+        if (i > 0) out.parts.push(",");
+        const [name, value] = sorted[i]!;
+        const key = emitString(out, name, Buffer.byteLength(name), '":');
         if (!key.ok) return key;
-        out.push('"' + key.v + '":');
-        const member = walk(sorted[i]![1], out, bounds, depth + 1, counter);
+        const member = walk(value, out, bounds, depth + 1, counter);
         if (!member.ok) return member;
       }
-      out.push("}");
+      out.parts.push("}");
       return ok(undefined);
     }
     default: return err("invalid_type");
   }
 }
 
-function emitNumber(token: string, out: string[], limit: number) {
+function emitNumber(token: string, out: Output, limit: number) {
   if (token.length > limit) return err("ceiling:number_lexeme");
-  out.push(token);
+  return emit(out, token);
+}
+
+function emitString(out: Output, text: string, bytes: number, suffix: '"' | '":') {
+  if (!validString(text)) return err("invalid_encoding");
+  if (!spend(out, bytes + 2)) return err("ceiling:bytes");
+  out.parts.push('"');
+
+  // Raw spans already count toward the UTF-8 total. Charge only the
+  // expansion of each escape before adding it.
+  let start = 0;
+  for (const match of text.matchAll(/["\\\u0000-\u001f]/g)) {
+    const replacement = escapeByte(match[0].charCodeAt(0));
+    if (!spend(out, replacement.length - 1)) return err("ceiling:bytes");
+    if (match.index > start) out.parts.push(text.slice(start, match.index));
+    out.parts.push(replacement);
+    start = match.index + 1;
+  }
+  out.parts.push(text.slice(start), suffix);
   return ok(undefined);
 }
 
-function escapeString(s: string): { ok: true; v: string } | { ok: false; e: string } {
-  if (!validString(s)) return err("invalid_encoding");
-  let out = "";
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c === 0x22) out += '\\"';
-    else if (c === 0x5c) out += "\\\\";
-    else if (SHORT_ESCAPES[c] !== undefined) out += "\\" + SHORT_ESCAPES[c];
-    else if (c < 0x20) out += "\\u" + c.toString(16).padStart(4, "0");
-    else out += s[i];
-  }
-  return ok(out);
+function escapeByte(code: number): string {
+  if (code === 0x22) return '\\"';
+  if (code === 0x5c) return "\\\\";
+  const short = SHORT_ESCAPES[code];
+  return short === undefined ? "\\u" + code.toString(16).padStart(4, "0") : "\\" + short;
 }
 
 // Valid for canonical emission: no lone surrogates. JS strings built by the

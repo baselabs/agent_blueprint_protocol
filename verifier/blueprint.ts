@@ -746,7 +746,7 @@ export { attributes as signatureAttributes } from "./signature.ts";
 
 /** Sorted artifact vocabulary for a supported protocol revision. */
 export function members(revision: unknown) {
-  if (revision === 1) return {ok:true as const,v:table().map(spec=>spec.name!).sort()};
+  if (revision === 1 || revision === 2) return {ok:true as const,v:table().map(spec=>spec.name!).sort()};
   if (typeof revision === 'number' && Number.isInteger(revision)) return {ok:false as const,e:'protocol_revision_unsupported',subject:['protocol_revision']};
   return {ok:false as const,e:'invalid_type'};
 }

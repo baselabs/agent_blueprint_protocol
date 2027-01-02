@@ -32,7 +32,12 @@ export interface Observations {
 
 type Failure = { ok: false; e: string; subject?: (string|number)[] };
 type VResult = { ok: true } | Failure;
-type BindingChecks = { stalenessChecked: boolean; descriptorsCompared: ReadonlySet<string> };
+type BindingChecks = {
+  stalenessChecked: boolean;
+  descriptorsCompared: ReadonlySet<string>;
+  completenessChecked: boolean;
+  recoveryCovered: boolean;
+};
 
 const CEILING_TOOL_BINDINGS = 128;
 const CEILING_DATA_BINDINGS = 64;
@@ -463,7 +468,19 @@ export function verifyBinding(
   if (!staleness.ok) return staleness;
 
   const descriptors = stageRugPull(bindings.v, obs);
-  return descriptors.ok ? { ...descriptors, stalenessChecked: staleness.checked } : descriptors;
+  if (!descriptors.ok) return descriptors;
+
+  const names = new Set(bindings.v.map(entry => memberString(entry, "logical_operation")));
+  const families = blueprintFamilyKinds(bound);
+  const effects = blueprintEffectKinds(bound);
+  const declared = [...blueprintFamilies(bound), ...blueprintEffects(bound)];
+  return {
+    ...descriptors,
+    stalenessChecked: staleness.checked,
+    completenessChecked: declared.every(name => names.has(name)),
+    recoveryCovered: declared.every(name =>
+      names.has(name) || (families[name] !== "mutation" && effects[name] !== "mutation")),
+  };
 }
 
 function stageReleaseDigest(deployment: Deployment, bound: blueprint.Blueprint): VResult {
@@ -891,7 +908,7 @@ function normalizeBounds(bounds?: Bounds | Record<string, unknown>): { ok: true;
 
 /** Sorted artifact vocabulary for a supported protocol revision. */
 export function members(revision: unknown) {
-  if (revision === 1) return {ok:true as const,v:table().map(spec=>spec.name!).sort()};
+  if (revision === 1 || revision === 2) return {ok:true as const,v:table().map(spec=>spec.name!).sort()};
   if (typeof revision === 'number' && Number.isInteger(revision)) return {ok:false as const,e:'protocol_revision_unsupported',subject:['protocol_revision']};
   return {ok:false as const,e:'invalid_type'};
 }

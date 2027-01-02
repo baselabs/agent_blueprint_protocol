@@ -16,7 +16,16 @@ export type Domain =
   | "extension_schema"
   | "extension_registry"
   | "conformance_report"
-  | "corpus_index";
+  | "corpus_index"
+  | "artifact_snapshot"
+  | "signer_fingerprint"
+  | "import_policy"
+  | "import_input"
+  | "binding_schema"
+  | "procedure_inventory"
+  | "call_argument"
+  | "call_input"
+  | "call_result";
 
 export const SEPARATORS: Record<Domain, string> = {
   blueprint_content: "agent-blueprint-protocol/blueprint-content",
@@ -27,6 +36,15 @@ export const SEPARATORS: Record<Domain, string> = {
   extension_registry: "agent-blueprint-protocol/extension-registry",
   conformance_report: "agent-blueprint-protocol/conformance-report",
   corpus_index: "agent-blueprint-protocol/corpus-index",
+  artifact_snapshot: "agent-blueprint-protocol/artifact-snapshot",
+  signer_fingerprint: "agent-blueprint-protocol/signer-fingerprint",
+  import_policy: "agent-blueprint-protocol/import-policy",
+  import_input: "agent-blueprint-protocol/import-input",
+  binding_schema: "agent-blueprint-protocol/binding-schema",
+  procedure_inventory: "agent-blueprint-protocol/procedure-inventory",
+  call_argument: "agent-blueprint-protocol/call-argument",
+  call_input: "agent-blueprint-protocol/call-input",
+  call_result: "agent-blueprint-protocol/call-result",
 };
 
 const SIZES: Record<string, number> = { "sha-256": 32 };

@@ -89,7 +89,7 @@ const DEPLOYMENT_CORE_MEMBERS = [
 const BLUEPRINT_EVIDENCE_MEMBERS = ["content_digest", "signatures", "attestations"];
 const DEPLOYMENT_EVIDENCE_MEMBERS = ["deployment_digest", "signatures", "attestations"];
 
-const VOCABULARIES = new Map([
+export const VOCABULARIES = new Map([
   [1, {
     blueprint: { core: BLUEPRINT_CORE_MEMBERS, evidence: BLUEPRINT_EVIDENCE_MEMBERS },
     deployment: { core: DEPLOYMENT_CORE_MEMBERS, evidence: DEPLOYMENT_EVIDENCE_MEMBERS },
@@ -279,7 +279,7 @@ function extensionsCheck(value: Value, support: Support): { ok: true; v: Extensi
 // The host-pinned view is LIFECYCLE-ONLY over compiled entries: state may be
 // supplied, but criticality and the schema digest pin are the registry's
 // alone. Uncompiled third-party entries pass through as host registrations.
-function resolveEntry(namespace: string, support: Support): ResolvedEntry | null {
+export function resolveEntry(namespace: string, support: Support): ResolvedEntry | null {
   const override = Object.hasOwn(support.registry, namespace) ? support.registry[namespace] : undefined;
   if (override !== undefined) {
     const valid =
@@ -338,7 +338,7 @@ function criticalJudgment(
   return { ok: true, deprecated: entry.state === "deprecated" };
 }
 
-function criticalBodyCheck(entry: ResolvedEntry, body: Value, support: Support, namespace: string): VResult {
+export function criticalBodyCheck(entry: ResolvedEntry, body: Value, support: Support, namespace: string): VResult {
   if (entry.schemaDigest === null) return { ok: false, e: "extension_schema_unavailable" };
   const schemaDocument = Object.hasOwn(support.schemas, namespace) ? support.schemas[namespace] : undefined;
   if (schemaDocument === undefined) return { ok: false, e: "extension_schema_unavailable" };
@@ -359,7 +359,7 @@ type OptionalJudgment =
   | "quarantine"
   | { notice: string | null };
 
-function optionalJudgment(ns: string, support: Support): OptionalJudgment {
+export function optionalJudgment(ns: string, support: Support): OptionalJudgment {
   const entry = resolveEntry(ns, support);
   if (entry === null) return "quarantine";
 
@@ -379,7 +379,7 @@ function optionalJudgment(ns: string, support: Support): OptionalJudgment {
 
 // ---- reserved-semantics denylist --------------------------------------------------------
 
-function reservedSemanticsCheck(regions: [string, Value][]): VResult {
+export function reservedSemanticsCheck(regions: [string, Value][]): VResult {
   for (const [, region] of regions) {
     if (region.t !== "obj") continue;
     for (const [, body] of region.v) {

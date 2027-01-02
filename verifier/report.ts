@@ -5,6 +5,7 @@
 // refuses vacuous green (agreement requires total > 0 AND zero disagreements)
 // and emits deterministic JCS report bytes identity-bound to the corpus.
 
+import type { LoadedCorpus } from "./corpus.ts";
 import { encode } from "./canonical.ts";
 import { bool, int, obj, str } from "./value.ts";
 
@@ -23,24 +24,36 @@ export interface Report {
   disagreed: number;
 }
 
-export function build(results: CaseResult[][]): Report;
-export function build(results: unknown): Report | { ok: false; e: string };
-export function build(input: unknown): Report | { ok: false; e: string } {
-  const results = input as CaseResult[][];
-  if (!Array.isArray(results) || results.some((rows) => !Array.isArray(rows) || rows.some((row) => !row || typeof row.caseId !== "string" || typeof row.agree !== "boolean"))) return { ok: false, e: "invalid_type" };
-  const all = results.flat();
-  const total = all.length;
-  const agreed = all.filter((r) => r.agree).length;
+export function build(corpus: LoadedCorpus, results: unknown): Report | { ok: false; e: string } {
+  const invalid = { ok: false, e: "invalid_type" } as const;
+  if (!Array.isArray(results) || results.length !== corpus.cases.length) return invalid;
+
+  let total = 0;
+  let agreed = 0;
+  for (const [index, file] of corpus.cases.entries()) {
+    const rows = results[index];
+    if (!Array.isArray(rows) || rows.length !== file.cases.length) return invalid;
+
+    const remaining = new Set(file.cases.map(row => row.id));
+    for (const row of rows) {
+      if (!row) return invalid;
+      const { caseId, agree } = row as Partial<CaseResult>;
+      if (typeof caseId !== "string" || typeof agree !== "boolean" || !remaining.delete(caseId)) {
+        return invalid;
+      }
+      total++;
+      if (agree) agreed++;
+    }
+    if (remaining.size !== 0) return invalid;
+  }
+
   const disagreed = total - agreed;
   const agreement = total > 0 && disagreed === 0;
   return { agreement, exitStatus: agreement ? 0 : 1, total, agreed, disagreed };
 }
 
-export function toBytes(corpusIdentity: string, results: CaseResult[][]): string;
-export function toBytes(corpusIdentity: unknown, results: unknown): string | { ok: false; e: string };
-export function toBytes(corpusIdentity: unknown, results: unknown): string | { ok: false; e: string } {
-  if (typeof corpusIdentity !== "string") return { ok: false, e: "invalid_type" };
-  const report = build(results as unknown);
+export function toBytes(corpus: LoadedCorpus, results: unknown): string | { ok: false; e: string } {
+  const report = build(corpus, results);
   if ("ok" in report) return report;
   const encoded = encode(
     obj([
@@ -50,7 +63,7 @@ export function toBytes(corpusIdentity: unknown, results: unknown): string | { o
       ["total", int(report.total)],
       ["agreed", int(report.agreed)],
       ["disagreed", int(report.disagreed)],
-      ["corpus_digest", str(corpusIdentity)],
+      ["corpus_digest", str(corpus.identity)],
     ]),
   );
   if (!encoded.ok) return encoded;

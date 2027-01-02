@@ -57,6 +57,37 @@ export function verify(entry: Value, keys: PublicKey[]): VerifyResult {
   return result.ok ? { ok: true, v: parts.v.attributes } : result;
 }
 
+export function fingerprint(key: PublicKey): string {
+  return digest.toTagged(digest.hash('signer_fingerprint',
+    Buffer.concat([Buffer.from('Ed25519\0'), Buffer.from(key.key)])));
+}
+
+export function verifyForArtifact(
+  entry: Value,
+  purpose: 'blueprint' | 'deployment',
+  contentDigest: string,
+  keys: PublicKey[],
+): {ok: true; v: {attributes: Attributes; fingerprint: string}} | Failure {
+  const result = parseParts(entry);
+  if (!result.ok) return result;
+  const parts = result.v;
+  if (parts.attributes.purpose !== purpose) return {ok: false, e: 'signature_not_verified'};
+  if (digest.toTagged(parts.attributes.contentDigest) !== contentDigest) {
+    return {ok: false, e: 'digest_mismatch'};
+  }
+
+  const candidates = keys.filter(key => key.keyId === parts.keyId);
+  if (candidates.length === 0) return {ok: false, e: 'signature_key_unsupported'};
+  const usable = candidates.filter(key => usableEd25519Key(key.key));
+  if (usable.length === 0) return {ok: false, e: 'signature_algorithm_unsupported'};
+  if (!strictSignature(parts.signature)) return {ok: false, e: 'signature_not_verified'};
+
+  const input = Buffer.from(parts.headerB64 + "." + parts.payload, "utf8");
+  const matches = new Set(usable.filter(key => verifies(input, key, parts.signature)).map(fingerprint));
+  if (matches.size !== 1) return {ok: false, e: 'signature_not_verified'};
+  return {ok: true, v: {attributes: parts.attributes, fingerprint: [...matches][0]!}};
+}
+
 export function attributes(entry: Value): VerifyResult {
   const parts = parseParts(entry);
   return parts.ok ? { ok: true, v: parts.v.attributes } : parts;
@@ -207,11 +238,15 @@ function check(
 
   const inputBytes = Buffer.from(input, "utf8");
   for (const key of usable) {
-    if (cryptoVerify(null, inputBytes, keyObject(key.key), signature)) {
+    if (verifies(inputBytes, key, signature)) {
       return { ok: true };
     }
   }
   return { ok: false, e: "signature_not_verified" };
+}
+
+function verifies(input: Buffer, key: PublicKey, signature: Buffer): boolean {
+  return cryptoVerify(null, input, keyObject(key.key), signature);
 }
 
 // Parsed KeyObjects are cached per raw key, bounded at

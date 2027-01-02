@@ -10,7 +10,7 @@
 // 0/1/2 contract, exactly as an escript crash is, loud, never laundered
 // into "disagreement").
 
-import { resultsDocument, canonical } from "./results.ts";
+import { resultsWithStatus, canonical } from "./results.ts";
 import { serve } from "./execution.ts";
 import { runHarness } from "./harness.ts";
 import { readdirSync, readFileSync, lstatSync, openSync, closeSync, readSync, fstatSync } from "node:fs";
@@ -91,12 +91,19 @@ async function main(argv: string[]): Promise<number> {
 
   const certified = corpus.v.identity === releaseMetadata().corpus_digest ? "matches" : "does not match";
   process.stderr.write(`corpus digest ${certified} the release-certified corpus\n`);
-  if(mode==="serve")return serve(corpus.v);
+  if (mode === "serve") return serve(corpus.v);
+  if (mode === "results") {
+    const { document, exitStatus } = resultsWithStatus(corpus.v);
+    process.stdout.write(canonical(document));
+    return exitStatus;
+  }
+
   const results = run(corpus.v);
-  const bytes = toBytes(corpus.v.identity, results);
+  const bytes = toBytes(corpus.v, results);
+  if (typeof bytes !== "string") throw new Error(bytes.e);
 
   // exitCode (not process.exit) so piped stdout drains before exit.
-  process.stdout.write(mode==="results"?canonical(resultsDocument(corpus.v)):bytes);
+  process.stdout.write(bytes);
   const agreed = results.flat().filter((r) => r.agree).length;
   return agreed === results.flat().length && agreed > 0 ? 0 : 1;
 }

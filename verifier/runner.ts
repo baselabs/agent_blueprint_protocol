@@ -34,6 +34,12 @@ import * as portability from "./portability.ts";
 import * as schema from "./schema.ts";
 import * as signature from "./signature.ts";
 
+const BYTE_PROJECTIONS = new Map([
+  ["base64url.decode", "decoded"],
+  ["canonicalization.encode", "encoded"],
+  ["federation.decode", "canonical"],
+]);
+
 export interface CaseResult {
   caseId: string;
   agree: boolean;
@@ -70,41 +76,52 @@ export function execute(
   data: Map<string, Value>,
   raws: Map<string, Buffer>,
 ): { actual: SurfaceResult; agree: boolean } {
-  if (!caseObj || typeof caseObj !== "object" || !isValue(caseObj.input) || !isValue(caseObj.expected) || !(data instanceof Map) || !(raws instanceof Map)) return { actual: { ok: false, e: "invalid_type" }, agree: false };
-  const input = caseObj.input;
-  const strict = caseObj.expected.t === "obj" ? member(caseObj.expected, "strict_signature") : null;
-  const expected: Value =
-    caseObj.expected.t === "obj"
-      ? { t: "obj", v: caseObj.expected.v.filter(([k]) => k !== "strict_signature") }
-      : caseObj.expected;
-  const actual = dispatch(caseObj.surface, input, data, raws);
-  return { actual, agree: agrees(expected, actual) && strictAgrees(caseObj.surface, strict, input) };
+  if (!caseShape(caseObj, data, raws)) return { actual: { ok: false, e: "invalid_type" }, agree: false };
+  const { actual, agree } = executeCase(caseObj, data, raws, false);
+  return { actual, agree };
 }
 
-// A signature.verify case may pin the strict signature predicate's
-// verdict on its 64 signature bytes (mirrors the Elixir twin); any other
-// surface, a non-boolean, or an entry without 64 decodable signature
-// bytes disagrees.
-function strictAgrees(surface: string, want: Value | null, input: Value): boolean {
-  if (want === null) return true;
-  if (surface !== "signature.verify" || want.t !== "bool") return false;
+function caseShape(caseObj: CaseObj, data: Map<string, Value>, raws: Map<string, Buffer>): boolean {
+  return !!caseObj && typeof caseObj === "object" && isValue(caseObj.input) &&
+    isValue(caseObj.expected) && data instanceof Map && raws instanceof Map;
+}
+
+function executeCase(
+  caseObj: CaseObj,
+  data: Map<string, Value>,
+  raws: Map<string, Buffer>,
+  project: boolean,
+): { actual: SurfaceResult; agree: boolean; strict: boolean | null } {
+  const expectation = caseObj.expected;
+  const strictExpected = member(expectation, "strict_signature");
+  const expected: Value = expectation.t === "obj"
+    ? { t: "obj", v: expectation.v.filter(([key]) => key !== "strict_signature") }
+    : expectation;
+  const actual = dispatch(caseObj.surface, caseObj.input, data, raws);
+  const strict = caseObj.surface === "signature.verify" && (project || strictExpected?.t === "bool")
+    ? strictProjection(caseObj.input)
+    : null;
+  const agree = agrees(expected, actual, caseObj.surface) &&
+    (strictExpected === null || (strictExpected.t === "bool" && strictExpected.v === strict));
+  return { actual, agree, strict };
+}
+
+function strictProjection(input: Value): boolean | null {
   const entryText = memberString(input, "entry");
-  if (entryText === null) return false;
-  const { decode } = require_decode();
+  if (entryText === null) return null;
   const entry = decode(entryText);
-  if (!entry.ok || entry.v.t !== "obj") return false;
+  if (!entry.ok || entry.v.t !== "obj") return null;
   const body = memberString(entry.v, "signature");
-  if (body === null) return false;
+  if (body === null) return null;
   const bytes = b64.decodeStrict(body);
-  if (!bytes.ok || bytes.v.length !== 64) return false;
-  return signature.strictSignature(bytes.v) === want.v;
+  return bytes.ok && bytes.v.length === 64 ? signature.strictSignature(bytes.v) : null;
 }
 
 export type SurfaceResult = { ok: true; v: Record<string, unknown> } | { ok: false; e: string; subject?: (string|number)[] };
 
 // --- agreement -------------------------------------------------------------------
 
-function agrees(expected: Value, actual: SurfaceResult): boolean {
+function agrees(expected: Value, actual: SurfaceResult, surface: string): boolean {
   if (expected.t !== "obj") return false;
   const verdict = memberString(expected, "verdict");
 
@@ -123,24 +140,20 @@ function agrees(expected: Value, actual: SurfaceResult): boolean {
       if (!Object.hasOwn(actual.v, key)) return false;
       const got = actual.v[key];
       if (got === undefined) return false;
-      return compare(want, got);
+      return compare(want, got, key === BYTE_PROJECTIONS.get(surface));
     });
   }
 
   return false;
 }
 
-function compare(want: Value, got: unknown): boolean {
-  if (want.t === "str" && typeof got === "string") {
+function compare(want: Value, got: unknown, byteField: boolean): boolean {
+  if (byteField && want.t === "str" && (typeof got === "string" || Buffer.isBuffer(got))) {
     if (want.v === got) return true;
+    const bytes = typeof got === "string" ? Buffer.from(got, "utf8") : got;
+    if (Buffer.isBuffer(got) && Buffer.from(want.v, "utf8").equals(got)) return true;
     const decoded = b64.decodeLenient(want.v);
-    return decoded.ok && decoded.v.equals(Buffer.from(got, "utf8"));
-  }
-  // Byte-bearing projections keep Buffers: the expected b64url spelling
-  // decodes to the actual bytes (the twin's byte_fallback).
-  if (want.t === "str" && Buffer.isBuffer(got)) {
-    const decoded = b64.decodeLenient(want.v);
-    return decoded.ok && decoded.v.equals(got);
+    return decoded.ok && decoded.v.equals(bytes);
   }
   // Numeric-tolerant deep comparison (Elixir == semantics: int 2 == float 2.0).
   return deepEqual(want, got);
@@ -178,6 +191,15 @@ const DIGEST_DOMAINS = [
   "extension_registry",
   "conformance_report",
   "corpus_index",
+  "artifact_snapshot",
+  "signer_fingerprint",
+  "import_policy",
+  "import_input",
+  "binding_schema",
+  "procedure_inventory",
+  "call_argument",
+  "call_input",
+  "call_result",
 ] as const;
 
 const LOGICAL_STATES = [
@@ -870,21 +892,35 @@ function toPlainValue(value: Value): unknown {
 
 export { str, int, float, nil };
 
-export function project(caseObj:CaseObj,data:Map<string,Value>,raws:Map<string,Buffer>):Record<string,unknown> {
-  if(!caseObj||typeof caseObj.surface!=="string"||!isValue(caseObj.input)||!isValue(caseObj.expected)||!(data instanceof Map)||!(raws instanceof Map))return {verdict:"invalid",code:"invalid_type"};
-  const result=execute(caseObj,data,raws).actual;
+export function project(caseObj: CaseObj, data: Map<string, Value>, raws: Map<string, Buffer>): Record<string, unknown> {
+  return projectWithAgreement(caseObj, data, raws).projection;
+}
+
+export function projectWithAgreement(
+  caseObj: CaseObj,
+  data: Map<string, Value>,
+  raws: Map<string, Buffer>,
+): { projection: Record<string, unknown>; agree: boolean } {
+  if (!caseShape(caseObj, data, raws) || typeof caseObj.surface !== "string") {
+    return { projection: { verdict: "invalid", code: "invalid_type" }, agree: false };
+  }
+
+  const { actual: result, agree, strict } = executeCase(caseObj, data, raws, true);
   const includeSubject =
     ["reconcile", "procedure.verify"].includes(caseObj.surface) ||
     (!result.ok &&
       ["extension_payload_forbidden", "protocol_revision_unsupported"].includes(result.e) &&
       ["negotiation.negotiate", "extension.resolve"].includes(caseObj.surface) &&
       (result.subject?.length ?? 0) > 0);
-  const output:Record<string,unknown>=result.ok?{verdict:'valid',...jsonValue(result.v)}:{verdict:'invalid',code:result.e,...(includeSubject?{subject:result.subject??[]}: {})};
-  if(result.ok && caseObj.surface==='federation.decode' && typeof result.v.canonical==='string')output.canonical=Buffer.from(result.v.canonical).toString('base64url');
-  if(result.ok && caseObj.surface==='canonicalization.encode')output.encoded=Buffer.from(result.v.encoded as string).toString('base64url');
-  if(caseObj.surface==='signature.verify') {
-    const text=memberString(caseObj.input,'entry');const entry=text===null?null:decode(text);
-    if(entry?.ok) {const body=memberString(entry.v,'signature');const bytes=body===null?null:b64.decodeStrict(body);if(bytes?.ok&&bytes.v.length===64)output.strict_signature=signature.strictSignature(bytes.v);}
+  const projection: Record<string, unknown> = result.ok
+    ? { verdict: "valid", ...jsonValue(result.v) }
+    : { verdict: "invalid", code: result.e, ...(includeSubject ? { subject: result.subject ?? [] } : {}) };
+
+  const byteField = BYTE_PROJECTIONS.get(caseObj.surface);
+  if (result.ok && byteField !== undefined) {
+    const value = result.v[byteField];
+    if (typeof value === "string") projection[byteField] = Buffer.from(value).toString("base64url");
   }
-  return output;
+  if (strict !== null) projection.strict_signature = strict;
+  return { projection, agree };
 }

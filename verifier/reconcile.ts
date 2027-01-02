@@ -34,7 +34,7 @@ export const HOST_OWNED=['tenancy','live_policy','authority','effect_ownership',
 export type HostOwnedFact=typeof HOST_OWNED[number];
 const CLASSIFICATION=['public','internal','confidential','restricted'];
 function failure(e:string,subject:(string|number)[]=[]):Failure{return {ok:false,e,subject};}
-function lift(bp:blueprint.Blueprint):Record<string,unknown> {
+export function lift(bp:blueprint.Blueprint):Record<string,unknown> {
   const b=plain(bp.value);
   const sites=[b.classification_ceiling,b.output_contract.classification_ceiling,...b.input_ports.map((p:any)=>p.classification_ceiling),...b.output_ports.map((p:any)=>p.classification_ceiling),...b.capability_requirements.map((p:any)=>p.classification_ceiling)];
   const strongest=(values:string[],order:string[])=>order[Math.max(0,...values.map(x=>order.indexOf(x)))];
@@ -100,9 +100,17 @@ export function reconcile(bp:blueprint.Blueprint,dep:deployment.Deployment,input
   const bindings=member(dep.value,'tool_bindings') as Value & {t:'arr'};
   const names=bindings.v.map(x=>memberString(x,'logical_operation')!);
   const descriptors=names.length>0&&names.every(x=>binding.descriptorsCompared.has(x));
-  const extra=[['binding_staleness',binding.stalenessChecked],['binding_descriptors',descriptors]] as const;
-  const skipped=extra.filter(x=>!x[1]).map(x=>x[0]);
-  checked('bind','deployment',skipped.length===0,{checked:['release_binding','binding_completeness','effect_recovery',...extra.filter(x=>x[1]).map(x=>x[0])],not_verified:skipped});
+  const coverage = [
+    ['binding_completeness', binding.completenessChecked],
+    ['effect_recovery', binding.recoveryCovered],
+    ['binding_staleness', binding.stalenessChecked],
+    ['binding_descriptors', descriptors],
+  ] as const;
+  const skipped = coverage.filter(([, compared]) => !compared).map(([name]) => name);
+  checked('bind', 'deployment', skipped.length === 0, {
+    checked: ['release_binding', ...coverage.filter(([, compared]) => compared).map(([name]) => name)],
+    not_verified: skipped,
+  });
   if(criticalNamespaces((dep.value as Value & {t:'obj'}).v).has(procedure.NAMESPACE)){
     if(inputs.procedure==null)return failure('binding_incomplete',['deployment','procedure']);
     const result=procedure.verify(dep,inputs.procedure);
